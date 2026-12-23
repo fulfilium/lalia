@@ -4,7 +4,8 @@
 import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import type { Sub } from "../wire/generated/prosopon"
-import type { Handle } from "../wire/generated/viewtree"
+import writes from "../prosopon/writes"
+import type { Answer, At, Handle } from "../wire/generated/viewtree"
 import device from "./device"
 import init, { code, LaliaPage } from "./lalia.js"
 import mail from "./mail"
@@ -40,6 +41,13 @@ const line = (path: string): mail.T | undefined => {
   return lines.get(path)
 }
 
+// What is kept and came in no letter is what the person wrote.
+const kept = (change: device.Change): Answer => {
+  const answer = device.change(change)
+  if (change.type === "Keep" && change.read === null) change.prints.forEach(([name]) => writes.wrote(name))
+  return answer
+}
+
 await init({ module_or_path: new URL("./lalia_bg.wasm", import.meta.url) })
 // A link opened in this same page, and a seat that another page of this person changed, start the program again.
 addEventListener("hashchange", () => location.reload())
@@ -51,15 +59,18 @@ plain.mount<never, Sub<"End", never>>({
   door: { plain: () => document.createElement("div"), held: link => Promise.resolve(() => picture(link)), owns: () => false },
   ports: {
     post: (path, parcel) =>
-      path === "/device" ? Promise.resolve(device.change(parcel as device.Change)) : (line(path)?.post(JSON.stringify(parcel)) ?? Promise.resolve({ type: "Unreached" })),
+      path === "/device" ? Promise.resolve(kept(parcel as device.Change)) : (line(path)?.post(JSON.stringify(parcel)) ?? Promise.resolve({ type: "Unreached" })),
   },
   listen: (ask: Handle, source, send) => {
     const arrived = (frame: string): void => send({ type: "Heard", ask, frame, at: null })
     if (source.type === "Stream" && source.path === "/device") return device.listen({ added: arrived, moved: () => {} })
     if (source.type === "Stream")
       return line(source.path)?.listen(device.read, { opened: () => send({ type: "Opened", ask }), lost: () => send({ type: "Lost", ask }), arrived }) ?? (() => {})
-    const seen = (): void => send({ type: "Held", ask, reading: { type: "Val", v: effects.done(atTheEnd()) }, behind: null, at: null })
-    addEventListener("scroll", seen, { passive: true })
-    return () => removeEventListener("scroll", seen)
+    const seen = (at: At | null): void => send({ type: "Held", ask, reading: { type: "Val", v: effects.done(atTheEnd()) }, behind: null, at })
+    const scrolled = (): void => seen(null)
+    addEventListener("scroll", scrolled, { passive: true })
+    // A page that is behind its talk shows the talk as it is once it hears of a state that holds what the person wrote.
+    const unwritten = writes.hear(name => seen({ read: { device: [name] }, waiting: [], refused: [] }))
+    return () => (unwritten(), removeEventListener("scroll", scrolled))
   },
 })

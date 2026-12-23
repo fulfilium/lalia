@@ -230,7 +230,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         act("Leave", Msg::Leave),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = lazy(messages, (chat.shown(), model.zone));
+    let messages = lazy(messages, (chat.talk.said().clone(), model.zone));
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",

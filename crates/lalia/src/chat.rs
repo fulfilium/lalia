@@ -1,6 +1,6 @@
 //! One person's side of an open talk: what they read, what they write, and what they have not seen.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
 use prosopon::ToastKind;
@@ -11,7 +11,7 @@ use crate::flags::Store;
 use crate::letter::Delivery;
 use crate::meeting::Line;
 use crate::said::{Unfit, Words};
-use crate::talk::{Message, Place, Talk};
+use crate::talk::{Place, Talk};
 
 const NO_CLOCK: &str = "Not sent: the clock of this device is not set. Set it, then send again.";
 
@@ -34,19 +34,11 @@ pub enum Reader {
     FurtherUp,
 }
 
-/// Where a message stands that arrived out of view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unseen {
-    /// Before one that was shown already. It is not drawn until the person asks, because it would move what they read.
-    Above,
-    /// After the last one, where a reader further up does not see it.
-    Below,
-}
-
 #[derive(Clone)]
 pub struct Chat {
     pub talk: Talk,
-    pub unseen: BTreeMap<Place, Unseen>,
+    /// What arrived after the last message while the reader was further up.
+    pub unseen: BTreeSet<Place>,
     pub draft: String,
     pub reader: Reader,
     /// How many letters could not be opened since the person last said that they know.
@@ -62,7 +54,7 @@ impl Chat {
     pub fn open(line: Line, talk: Talk) -> Self {
         Self {
             talk,
-            unseen: BTreeMap::new(),
+            unseen: BTreeSet::new(),
             draft: String::new(),
             reader: Reader::AtTheEnd,
             unopened: 0,
@@ -73,15 +65,6 @@ impl Chat {
     #[must_use]
     pub fn line(&self) -> &Line {
         &self.line
-    }
-
-    /// The messages that stand on the page.
-    #[must_use]
-    pub fn shown(&self) -> BTreeMap<Place, Message> {
-        let said = self.talk.said().iter();
-        said.filter(|(place, _)| self.unseen.get(place) != Some(&Unseen::Above))
-            .map(|(place, message)| (place.clone(), message.clone()))
-            .collect()
     }
 
     /// The words leave the box, and the caret stays in it. A press carries no time, so the program asks for it.
@@ -107,7 +90,7 @@ impl Chat {
     pub(crate) fn sent(&mut self, words: &Words, now: DateTime<Utc>) -> Vec<Effect> {
         match self.talk.say(words.clone(), now) {
             Ok(news) => {
-                self.unseen.clear();
+                self.reads(Reader::AtTheEnd);
                 vec![
                     keep(&news, None),
                     post(&self.line, self.talk.telling(&news)),
@@ -138,39 +121,34 @@ impl Chat {
         follow.into_iter().collect()
     }
 
-    /// Changes the talk by what arrived, and notes what the reader does not see of it. A reader at the end follows.
+    /// Changes the talk by what arrived. A reader at the end stays there, and one further up is told of what came after
+    /// the last message.
     fn reading<T>(&mut self, change: impl FnOnce(&mut Talk) -> T) -> (T, Option<Effect>) {
-        let shown: BTreeSet<Place> = self.shown().into_keys().collect();
+        let before = self.talk.clone();
         let told = change(&mut self.talk);
-        let (last, mut follow) = (shown.last(), None);
-        for place in self.talk.said().keys() {
-            if shown.contains(place) {
-                continue;
+        let said = self.talk.said();
+        let follow = match self.reader {
+            Reader::AtTheEnd => (said.len() > before.said().len()).then_some(END),
+            Reader::FurtherUp => {
+                let last = before.said().keys().next_back();
+                let after = said.keys().rev().take_while(|place| Some(*place) > last);
+                self.unseen.extend(after.cloned());
+                None
             }
-            if Some(place) < last {
-                self.unseen.insert(place.clone(), Unseen::Above);
-            } else {
-                match self.reader {
-                    Reader::AtTheEnd => follow = Some(END),
-                    Reader::FurtherUp => {
-                        self.unseen.insert(place.clone(), Unseen::Below);
-                    }
-                }
-            }
-        }
+        };
         (told, follow)
     }
 
-    /// Goes to the first message that was not in view.
+    /// Goes to the first message that the reader was told of.
     pub(crate) fn show(&mut self) -> Option<Effect> {
-        let (first, _) = std::mem::take(&mut self.unseen).pop_first()?;
+        let first = std::mem::take(&mut self.unseen).pop_first()?;
         Some(show_field(first.row()))
     }
 
     pub(crate) fn reads(&mut self, reader: Reader) {
         self.reader = reader;
         match reader {
-            Reader::AtTheEnd => self.unseen.retain(|_, place| *place == Unseen::Above),
+            Reader::AtTheEnd => self.unseen.clear(),
             Reader::FurtherUp => {}
         }
     }

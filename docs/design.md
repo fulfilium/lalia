@@ -104,7 +104,7 @@ button. "Leave" is two presses with the truth between them, and no page needs a 
 | **Answering from elsewhere.** They read the numbers aloud. | <img src="drawings/by-voice.png" width="260"> |
 | **Numbers were typed.** By the other person, or by someone who changed the invite. The page cannot know, so it asks what only the other person's voice can tell. | <img src="drawings/asked.png" width="260"> |
 | **The camera has read the answer.** The link of an answer can also come in a message from a stranger, so the page asks the one thing that it cannot know. | <img src="drawings/pointed.png" width="260"> |
-| **A message that is not in view**, further up or further down. One line, and "Show" goes to it. | <img src="drawings/new-message.png" width="260"> |
+| **A message that is not in view**, further down. One line, and "Show" goes to it. | <img src="drawings/new-message.png" width="260"> |
 | **Another phone has opened the invite.** The other person's new phone, or a stranger. "What now?" opens the fold for leaving. | <img src="drawings/another-phone.png" width="260"> |
 | **Leaving.** What goes, and what the other person keeps. | <img src="drawings/leaving.png" width="260"> |
 | **The invite was already used.** | <img src="drawings/invite-used.png" width="260"> |
@@ -136,28 +136,25 @@ list's items are, and now they are plain text.
 |---|---|
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. One line at the foot: "1 new message is not in view.", with "Show". |
-| It belongs before a message that they see | The same line, and the same "Show". |
+| It belongs between two messages that they see | Nothing moves. The library's line at the foot: "1 update", with "Show". |
+| It comes with the word that a message of theirs arrived | It stands in its place at once, and what is below it moves down by one. |
+| It belongs above what they see | Nothing moves, and nothing tells them of it: entry 41 of the list. |
 
-One rule serves the last two: a message that is not in view is told of, and "Show" goes to it. Reaching the end of the
-talk answers the line for what stands there, and writing something answers it for all.
+The library decides what may move. The program hears every letter at once, so the exchange goes on while a person reads,
+and only the picture waits. The program tells of one thing that the library does not: a message after the last one, for a
+reader who is further up. Reaching the end of the talk answers that line, and so does writing something.
 
-The library has a rule for the last case: a reading that would move what is in view waits behind "1 update". It holds the
-whole letter back, so the program neither joins it nor answers it, and each later letter waits behind it. The other
-person's messages would then not say "arrived" until the reader pressed. So the letter is always heard, and only the
-message waits.
-
-**`unseen`, the messages not in view.** *Meaning:* the places that arrived and were not shown yet, each `Above` or
-`Below` the last one that was shown. One that is `Above` is not drawn, because it would move the talk. *Already there:*
-the library knows the rows in view and does not tell the program. *Law:* what is drawn is all that is said without the
-ones `Above`, and an exchange never depends on it. *By construction:* only `Msg::Heard` fills it, from the two readings.
-*What goes:* the set of late messages of part 1, which was half of this.
+Writing also shows what waits. While the page is behind, the page's older talk and the talk now each write the message on
+top of what they hold, so they make two objects, and the one on the page would never say "arrived". So the page names what
+was written, and then a state that holds it. The library then shows the talk as it is.
 
 ### Two simplicities
 
-*Behavior.* The person learns one mark and one line. There is one way to send. An error speaks only when the person can
-do something. *Code.* The exchange is two functions. The talk is read again as a whole after each change, which is simple
-and costs time in a long talk. Part 2 keeps a talk over a reload, so it measures this and does better: see "Time" there. *Where both differ:* a message that waits costs the person one line and one press, and
-the code one set. Without it, a message would push away the line that they are reading.
+*Behavior.* The person learns one mark and one line. There is one way to send. An error speaks only when the person
+can do something. *Code.* The exchange is two functions. The talk is read again as a whole after each change, which is
+simple and costs time in a long talk. Part 2 keeps a talk over a reload, so it measures this and does better: see
+"Time" there. *Where both differ:* a message that waits costs the person one line and one press, and the code nothing
+since Prosopon `7762b0a`. Without it, a message would push away the line that they are reading.
 
 ## Part 2: who is who
 
