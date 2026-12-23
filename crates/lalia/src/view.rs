@@ -11,7 +11,7 @@ use components::{
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
-use viewtree::node::block;
+use viewtree::node::{block, lazy};
 use viewtree::optic::All;
 use viewtree::{Node, view};
 
@@ -209,7 +209,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         act("Leave", Msg::Leave),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = messages(&(chat.shown(), model.zone));
+    let messages = lazy(messages, (chat.shown(), model.zone));
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
@@ -232,6 +232,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
     frame("Talk", Back::Nowhere, body)
 }
 
+/// Drawn again only when a message or a mark is new, and not for each letter typed.
 fn messages((shown, zone): &(BTreeMap<Place, Message>, FixedOffset)) -> Page {
     list(
         &All::new(),

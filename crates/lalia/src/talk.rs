@@ -214,7 +214,8 @@ impl Talk {
         let actor = self.me.actor().clone();
         // One key writes one message at one instant, so the two name it.
         let message = format!("{actor}-{}", instant_of(at).and_utc().timestamp_micros());
-        let event = Event::of(message, at, actor, Says::Said { text: words });
+        let text = words.clone();
+        let event = Event::of(message, at, actor, Says::Said { text });
         let rests_on = self.held.tips().into_iter().collect();
         let (name, change) = named(Envelope::Change(mk_change(self.genesis, rests_on, event)?));
         let signature = named(Envelope::Signed(self.me.sign(&name)));
@@ -222,7 +223,10 @@ impl Talk {
             prints: self.take(BTreeMap::from([(name, change), signature])),
             reached: BTreeSet::new(),
         };
-        self.read();
+        // What I sign adds itself to the talk and changes nothing else, so the whole is not read again.
+        let (at, root) = (instant_of(at), self.me.public().clone());
+        let by = By::Me(Reached::Here);
+        Rc::make_mut(&mut self.said).insert(Place { at, name, root }, Message { by, words });
         Ok(news)
     }
 
