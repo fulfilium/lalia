@@ -4,9 +4,8 @@
 
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { after } from "node:test"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { launch, type Page } from "./cdp"
 import { PHONE, SHOTS, serveSite, suite } from "./harness"
@@ -30,9 +29,8 @@ after(() => relay.stop())
 const { address: RELAY } = relay
 const start = async (): Promise<void> => void (relay = await relayOn(new URL(RELAY).port))
 
-// The page as it is built, but for the relay's port.
-const site = mkdtempSync(join(tmpdir(), "lalia-site-"))
-cpSync(of("LALIA_SITE"), site, { recursive: true })
+// The script's own copy of the page, which names the relay by its port here.
+const site = of("LALIA_SITE")
 const index = readFileSync(join(site, "index.html"), "utf8")
 const here = index.replace("http://127.0.0.1:8789/", RELAY)
 assert.notEqual(here, index)
