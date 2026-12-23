@@ -1,0 +1,286 @@
+//! The laws of a talk, over transports and people that behave badly.
+
+use std::collections::{BTreeSet, VecDeque};
+
+use lalia::letter::{Letter, Wire};
+use lalia::said::{Event, Says, Words};
+use lalia::talk::{By, Place, Reached, Talk};
+use prodrome::change::mk_change;
+use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::fpl::datetime_of;
+use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
+use proptest::prelude::*;
+
+mod people;
+use people::{ada, at, bo, genesis, two, words};
+
+/// The letter as it arrives: printed by one program and read by the other.
+fn carried(letter: Letter) -> Letter {
+    let text = serde_json::to_string(&Wire::from(letter)).expect("a letter prints");
+    Letter::read(&text).expect("a printed letter reads")
+}
+
+/// A talk as nobody in particular sees it.
+fn text(talk: &Talk) -> Vec<(Place, Words)> {
+    talk.said()
+        .iter()
+        .map(|(place, message)| (place.clone(), message.words.clone()))
+        .collect()
+}
+
+fn mine(talk: &Talk) -> Vec<(String, By)> {
+    let by_me = |by: &By| matches!(by, By::Me(_));
+    talk.said()
+        .values()
+        .filter(|m| by_me(&m.by))
+        .map(|m| (m.words.as_str().to_owned(), m.by))
+        .collect()
+}
+
+/// Both programs open on a transport that delivers, and write until neither has news. The answer is how many letters
+/// that took.
+fn meet(talks: &mut [Talk; 2]) -> usize {
+    let mut under_way = VecDeque::from([(1, talks[0].tell()), (0, talks[1].tell())]);
+    let mut letters = 0;
+    while let Some((to, letter)) = under_way.pop_front() {
+        letters += 1;
+        assert!(letters <= 12, "the exchange did not end");
+        under_way.extend(
+            talks[to]
+                .hear(carried(letter))
+                .map(|answer| (1 - to, answer)),
+        );
+    }
+    letters
+}
+
+/// What happens while the transport is bad.
+#[derive(Clone, Debug)]
+enum Turn {
+    Say {
+        who: usize,
+        second: i64,
+    },
+    /// The program opens, and tells the other what it holds.
+    Open {
+        who: usize,
+    },
+    /// One letter under way arrives. It may stay under way, to arrive again, and it may arrive with prints cut out or
+    /// cut short.
+    Arrive {
+        which: prop::sample::Index,
+        stays: bool,
+        cut: Vec<prop::sample::Index>,
+        short: bool,
+    },
+    Lose {
+        which: prop::sample::Index,
+    },
+}
+
+fn turn() -> impl Strategy<Value = Turn> {
+    let which = any::<prop::sample::Index>;
+    prop_oneof![
+        3 => (0..2_usize, 0..50_i64).prop_map(|(who, second)| Turn::Say { who, second }),
+        2 => (0..2_usize).prop_map(|who| Turn::Open { who }),
+        4 => (which(), any::<bool>(), prop::collection::vec(which(), 0..3), any::<bool>())
+            .prop_map(|(which, stays, cut, short)| Turn::Arrive { which, stays, cut, short }),
+        1 => which().prop_map(|which| Turn::Lose { which }),
+    ]
+}
+
+/// Plays the turns, and answers how many messages were written.
+fn play(talks: &mut [Talk; 2], turns: Vec<Turn>) -> usize {
+    let mut under_way: Vec<(usize, Letter)> = Vec::new();
+    let mut written = 0;
+    for turn in turns {
+        match turn {
+            Turn::Say { who, second } => {
+                written += 1;
+                talks[who]
+                    .say(words(&format!("message {written}")), at(second))
+                    .expect("said");
+                under_way.push((1 - who, talks[who].tell()));
+            }
+            Turn::Open { who } => under_way.push((1 - who, talks[who].tell())),
+            Turn::Arrive {
+                which,
+                stays,
+                cut,
+                short,
+            } if !under_way.is_empty() => {
+                let which = which.index(under_way.len());
+                let (to, mut letter) = under_way[which].clone();
+                if !stays {
+                    under_way.swap_remove(which);
+                }
+                for index in cut {
+                    if !letter.prints.is_empty() {
+                        let print = index.index(letter.prints.len());
+                        let whole = letter.prints.swap_remove(print);
+                        if short {
+                            letter.prints.push(whole[..whole.len() / 2].to_owned());
+                        }
+                    }
+                }
+                let marks = |talk: &Talk| {
+                    mine(talk)
+                        .iter()
+                        .filter(|(_, by)| *by == By::Me(Reached::Them))
+                        .count()
+                };
+                let before = marks(&talks[to]);
+                under_way.extend(
+                    talks[to]
+                        .hear(carried(letter))
+                        .map(|answer| (1 - to, answer)),
+                );
+                assert!(marks(&talks[to]) >= before, "a mark went away");
+            }
+            Turn::Lose { which } if !under_way.is_empty() => {
+                under_way.swap_remove(which.index(under_way.len()));
+            }
+            Turn::Arrive { .. } | Turn::Lose { .. } => {}
+        }
+    }
+    written
+}
+
+/// What bo can write to harm ada, each signed by bo's own key.
+fn harm(which: usize, target: Hash) -> Vec<String> {
+    let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis()));
+    let name = |key: &Secret| Actor::new(format!("k{}", key.public().as_str())).expect("a name");
+    let said = |actor: Actor, message: &str| {
+        let time = datetime_of(at(7).naive_utc()).expect("a time");
+        let event = Event::of(
+            message.to_owned(),
+            time,
+            actor,
+            Says::Said {
+                text: words("a lie"),
+            },
+        );
+        Envelope::Change(mk_change(genesis, Vec::new(), event).expect("a change"))
+    };
+    let object = match which {
+        0 => said(name(&ada()), "forged"),
+        // Ada's key for a message, so that the two would be one entity.
+        1 => said(name(&bo()), &format!("k{}-0", ada().public().as_str())),
+        2 => Envelope::KeyAdded(KeyAdded {
+            genesis,
+            actor: name(&ada()),
+            key: bo().public(),
+        }),
+        _ => Envelope::KeyRevoked(
+            mk_key_revoked(genesis, vec![target], name(&ada()), ada().public())
+                .expect("a revocation"),
+        ),
+    };
+    let signature = Envelope::<Event>::Signed(bo().sign(&seal_hash(&object)));
+    vec![canonical_envelope(&object), canonical_envelope(&signature)]
+}
+
+proptest! {
+    #[test]
+    fn both_read_the_same_talk_once_every_print_arrived(turns in prop::collection::vec(turn(), 0..40)) {
+        let mut talks = two();
+        let written = play(&mut talks, turns);
+        let letters = meet(&mut talks);
+        prop_assert!(letters <= 8, "{letters} letters");
+        prop_assert_eq!(text(&talks[0]), text(&talks[1]));
+        prop_assert_eq!(talks[0].said().len(), written);
+        for talk in &talks {
+            prop_assert!(mine(talk).iter().all(|(_, by)| *by == By::Me(Reached::Them)));
+            prop_assert!(talk.tell().prints.is_empty());
+        }
+    }
+
+    #[test]
+    fn nothing_that_bo_writes_changes_what_is_read_as_adas(
+        said in 1..5_usize,
+        harms in prop::collection::vec(0..4_usize, 1..6),
+    ) {
+        let mut talks = two();
+        for second in 0..said {
+            talks[0].say(words("mine"), at(i64::try_from(second).expect("small"))).expect("said");
+        }
+        meet(&mut talks);
+        let before = mine(&talks[0]);
+        let target = talks[0].said().keys().next().expect("a message").name;
+        let prints = harms.iter().flat_map(|which| harm(*which, target)).collect();
+        let letter = Letter { hold: BTreeSet::new(), prints };
+        talks[0].hear(carried(letter.clone()));
+        talks[1].hear(carried(letter));
+        prop_assert_eq!(mine(&talks[0]), before);
+        let as_adas = talks[1].said().values().filter(|m| m.by == By::Them).count();
+        prop_assert_eq!(as_adas, said);
+        meet(&mut talks);
+        prop_assert_eq!(text(&talks[0]), text(&talks[1]));
+    }
+
+    #[test]
+    fn a_text_that_is_no_letter_is_not_read(noise in ".*", name in "[0-9a-fA-F]{0,70}") {
+        prop_assert_eq!(Letter::read(&noise), None);
+        let is_name = name.len() == 64 && !name.contains(char::is_uppercase);
+        let text = format!(r#"{{"hold":["{name}"],"prints":[]}}"#);
+        prop_assert_eq!(Letter::read(&text).is_some(), is_name);
+    }
+
+    #[test]
+    fn prints_that_are_no_objects_change_nothing_that_is_read(prints in prop::collection::vec(".*", 0..5)) {
+        let mut talks = two();
+        talks[0].say(words("good night"), at(1)).expect("said");
+        meet(&mut talks);
+        let before = talks[0].said().clone();
+        let letter = Letter { hold: talks[1].tell().hold, prints };
+        talks[0].hear(letter);
+        prop_assert_eq!(talks[0].said(), &before);
+    }
+}
+
+#[test]
+fn a_program_that_lost_everything_gets_the_talk_again() {
+    let mut talks = two();
+    talks[0].say(words("one"), at(1)).expect("said");
+    talks[1].say(words("two"), at(2)).expect("said");
+    meet(&mut talks);
+    let whole = text(&talks[0]);
+    let [_, empty] = two();
+    talks[1] = empty;
+    meet(&mut talks);
+    assert_eq!(text(&talks[1]), whole);
+}
+
+#[test]
+fn a_clock_that_goes_back_keeps_my_messages_in_the_order_written() {
+    let [mut talk, _] = two();
+    for (text, second) in [("first", 9), ("second", 3), ("third", 9)] {
+        talk.say(words(text), at(second)).expect("said");
+    }
+    assert_eq!(
+        mine(&talk)
+            .iter()
+            .map(|(text, _)| text.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second", "third"]
+    );
+}
+
+/// The stored form of a message. A change of it is a change of every store that a person has.
+#[test]
+fn the_print_of_a_message_is_this() {
+    let [mut talk, _] = two();
+    talk.say(words("  it's late\ngood night "), at(1))
+        .expect("said");
+    let prints = talk.tell().prints;
+    let change = prints
+        .iter()
+        .find(|print| print.starts_with("Change("))
+        .expect("a change");
+    let key = format!("k{}", ada().public().as_str());
+    let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis())).to_hex();
+    assert_eq!(
+        change.replace(&key, "KEY").replace(&genesis, "GENESIS"),
+        r#"Change(genesis='GENESIS', deps=(), event=Said(message='KEY-1000000', at=datetime(1970, 1, 1, 0, 0, 1), actor='KEY', text="it's late\ngood night"))"#
+    );
+}

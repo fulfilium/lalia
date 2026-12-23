@@ -1,0 +1,30 @@
+[package]
+name = "lalia"
+description = "A talk between two people, each of whose programs holds the whole of it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono.workspace = true
+components.workspace = true
+prodrome.workspace = true
+prodrome_json.workspace = true
+prosopon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+viewtree.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

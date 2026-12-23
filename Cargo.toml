@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/lalia"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+# One revision of Prosopon, the one `flake.nix` pins, and the revision of the Prodrome that it pins.
+components = { git = "https://github.com/fulfilium/prosopon", rev = "e96b104eb68230f05a82df04cc82ce71213a84f7" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "e96b104eb68230f05a82df04cc82ce71213a84f7" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "e96b104eb68230f05a82df04cc82ce71213a84f7", features = ["host"] }
+prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5", default-features = false }
+prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5" }
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+proptest = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# The property tests check many signatures.
+[profile.dev.package."*"]
+opt-level = 2
+
+# What `wasmOf` of Prosopon builds with.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+codegen-units = 1
+lto = true
+panic = "abort"
