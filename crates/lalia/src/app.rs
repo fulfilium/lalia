@@ -12,16 +12,14 @@ use viewtree::{Answer, Beside, Handle, Node, Program, Scroll, Source, Subs};
 
 use crate::chat::{Chat, END, Reader, refusal};
 use crate::flags::{Device, Flags, Fresh, Store};
-use crate::letter::{self, Letter};
-use crate::meeting::{Broken, How, Kept, Link, Numbers, Seat, Whom};
+use crate::letter::{self, Delivery, Letter, Position};
+use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
 use crate::said::Words;
 use crate::talk::{By, News, Reached, Taken, Talk, name_of, offered, waiting};
 use crate::view;
 use prodrome::event::Hash;
 use prodrome::sign::PublicKey;
 
-/// Where letters leave from and arrive at.
-const LETTERS: &str = "/letters";
 /// What this phone keeps, and where another page of the same person tells what it kept.
 const DEVICE: &str = "/device";
 
@@ -31,6 +29,8 @@ const NOT_KEPT: &str =
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Network {
     Here,
+    /// The person asked for it, and nothing has answered yet.
+    Trying,
     Away,
 }
 
@@ -125,15 +125,20 @@ pub enum Msg {
     Sent(Words, DateTime<Utc>),
     /// The words that were sent while the clock told no time.
     Unsent(Words),
-    Heard(Vec<Letter>),
+    Heard(Delivery),
     /// Show the messages that are not in view.
     Show,
     /// Show what leaving means.
     WhatNow,
+    /// The person knows that a letter could not be opened.
+    LeftOut,
+    /// Look for the network now.
+    TryNow,
+    /// The stream of letters is open.
+    Opened,
+    /// The stream was given up, or a letter was answered or not.
     Network(Network),
     Reader(Reader),
-    /// The answer to a letter: it left, or there was no network.
-    Posted(Network),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -178,6 +183,8 @@ pub enum Change {
     Keep {
         prints: Vec<(String, String)>,
         reached: Vec<String>,
+        /// The last letter that this is from, when it is from letters.
+        read: Option<Position>,
     },
     Sit {
         seat: Kept,
@@ -190,10 +197,10 @@ pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
 type Slot = prosopon::Slot<Local, Ask, Stream>;
 type Input<B> = prosopon::Input<Nothing, Local, Ask, Stream, B>;
 
-pub(crate) fn post(letter: Letter) -> Effect {
+pub(crate) fn post(line: &Line, letter: Letter) -> Effect {
     Effect::Post {
         ask: Ask::Post,
-        path: LETTERS.to_owned(),
+        path: line.to_string(),
         body: Parcel::Letter(letter.into()),
     }
 }
@@ -206,13 +213,14 @@ fn device(ask: Ask, change: Change) -> Effect {
     }
 }
 
-pub(crate) fn keep(news: &News) -> Effect {
+pub(crate) fn keep(news: &News, read: Option<Position>) -> Effect {
     let prints = news.prints.iter();
     let change = Change::Keep {
         prints: prints
             .map(|(name, print)| (name.to_hex(), print.clone()))
             .collect(),
         reached: news.reached.iter().copied().map(Hash::to_hex).collect(),
+        read,
     };
     device(Ask::Keep, change)
 }
@@ -253,7 +261,8 @@ fn resume(device: Device) -> (Stage, Vec<Effect>) {
                     answering(seat, them, talk)
                 }
                 Whom::Took(them, _) | Whom::TakenBy(them) => {
-                    (Stage::Talking(Chat::open(talk(&them))), vec![END])
+                    let chat = Chat::open(seat.line(), talk(&them));
+                    (Stage::Talking(chat), vec![END])
                 }
             }
         }
@@ -269,7 +278,8 @@ fn astray(why: Astray, device: Device) -> (Stage, Vec<Effect>) {
 /// The person who invited me has taken me, and it is them.
 fn meet(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
     let seat = seat.with(Whom::TakenBy(them));
-    (Stage::Talking(Chat::open(talk)), vec![sit(&seat), END])
+    let chat = Chat::open(seat.line(), talk);
+    (Stage::Talking(chat), vec![sit(&seat), END])
 }
 
 /// The page of a person who answered, once their program has read `talk`. Only a camera opens the talk by itself. After
@@ -374,8 +384,9 @@ impl Model {
     fn take(&mut self, seat: Seat, them: &PublicKey, how: How) -> Vec<Effect> {
         let seat = seat.with(Whom::Took(them.clone(), how));
         let talk = seat.talk(them);
-        let effects = vec![sit(&seat), END, post(talk.tell())];
-        (self.stage, self.fold) = (Stage::Talking(Chat::open(talk)), None);
+        let line = seat.line();
+        let effects = vec![sit(&seat), END, post(&line, talk.tell())];
+        (self.stage, self.fold) = (Stage::Talking(Chat::open(line, talk)), None);
         effects
     }
 
@@ -511,15 +522,20 @@ impl Program for Lalia {
                 chat.reads(reader);
                 Vec::new()
             }),
-            Msg::Heard(letters) => model.hear(letters),
-            Msg::Network(network) => {
-                model.network = network;
-                match network {
-                    Network::Here => model.tell().map(post).into_iter().collect(),
-                    Network::Away => Vec::new(),
-                }
+            Msg::LeftOut => model.chat(|chat| {
+                chat.unopened = 0;
+                Vec::new()
+            }),
+            Msg::Heard(delivery) => model.hear(delivery),
+            Msg::Opened => {
+                model.network = Network::Here;
+                model.tell()
             }
-            Msg::Posted(network) => {
+            Msg::TryNow => {
+                model.network = Network::Trying;
+                model.tell()
+            }
+            Msg::Network(network) => {
                 model.network = network;
                 Vec::new()
             }
@@ -547,7 +563,7 @@ impl Program for Lalia {
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
-        let letters = || prosopon::stream(Stream::Letters, LETTERS.to_owned());
+        let letters = |line: &Line| prosopon::stream(Stream::Letters, line.to_string());
         let device = || prosopon::stream(Stream::Device, DEVICE.to_owned());
         let sources = match &model.stage {
             Stage::Nobody(_)
@@ -555,11 +571,15 @@ impl Program for Lalia {
             | Stage::Answered { .. }
             | Stage::Late
             | Stage::Astray(..) => Vec::new(),
-            Stage::Inviting { .. } | Stage::Answering { .. } | Stage::Asked { .. } => {
-                vec![letters()]
-            }
-            Stage::Talking(_) => {
-                vec![letters(), device(), prosopon::watch(Local::End, Local::End)]
+            Stage::Inviting { seat, .. }
+            | Stage::Answering { seat, .. }
+            | Stage::Asked { seat, .. } => vec![letters(&seat.line())],
+            Stage::Talking(chat) => {
+                vec![
+                    letters(chat.line()),
+                    device(),
+                    prosopon::watch(Local::End, Local::End),
+                ]
             }
         };
         sources.into_iter().collect()
@@ -567,35 +587,42 @@ impl Program for Lalia {
 }
 
 impl Model {
-    /// What this page tells the other program when the two can reach each other.
-    fn tell(&self) -> Option<Letter> {
-        match &self.stage {
-            Stage::Inviting { seat, .. } => Some(waiting(seat.shared.genesis(), &seat.key)),
-            Stage::Answering { talk, .. } | Stage::Asked { talk, .. } => Some(talk.tell()),
-            Stage::Talking(chat) => Some(chat.talk.tell()),
+    /// Tells the other program what this one holds and what it seems to lack.
+    fn tell(&self) -> Vec<Effect> {
+        let (line, letter) = match &self.stage {
+            Stage::Inviting { seat, .. } => {
+                (seat.line(), waiting(seat.shared.genesis(), &seat.key))
+            }
+            Stage::Answering { seat, talk, .. } | Stage::Asked { seat, talk, .. } => {
+                (seat.line(), talk.tell())
+            }
+            Stage::Talking(chat) => (chat.line().clone(), chat.talk.tell()),
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
             | Stage::Late
-            | Stage::Astray(..) => None,
-        }
+            | Stage::Astray(..) => return Vec::new(),
+        };
+        vec![post(&line, letter)]
     }
 
-    fn hear(&mut self, letters: Vec<Letter>) -> Vec<Effect> {
+    fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
         match &mut self.stage {
             Stage::Inviting { seat, offers, .. } => {
-                offers.extend(offered(letters));
+                offers.extend(offered(delivery.letters));
                 offers.remove(seat.key.public());
                 self.compare()
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let (news, answer) = talk.hear(letters);
+                let (news, answer) = talk.hear(delivery.letters);
+                let kept = keep(&news, Some(delivery.position));
+                let answer = answer.map(|letter| post(&seat.line(), letter));
+                let first = [kept].into_iter().chain(answer);
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
                 self.stage = stage;
-                let first = [keep(&news)].into_iter().chain(answer.map(post));
                 first.chain(effects).collect()
             }
-            Stage::Talking(chat) => chat.hear(letters),
+            Stage::Talking(chat) => chat.hear(delivery),
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
@@ -612,7 +639,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             ask: Stream::Letters,
             frame,
             ..
-        } => Letter::read(&frame).map(|letter| Msg::Heard(vec![letter])),
+        } => Delivery::read(&frame).map(Msg::Heard),
         Input::Heard {
             ask: Stream::Device,
             frame,
@@ -620,7 +647,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
         } => prodrome_json::from_str(&frame).ok().map(Msg::Beside),
         Input::Opened {
             ask: Stream::Letters,
-        } => Some(Msg::Network(Network::Here)),
+        } => Some(Msg::Opened),
         Input::Lost {
             ask: Stream::Letters,
         } => Some(Msg::Network(Network::Away)),
@@ -639,7 +666,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
         Input::Answered {
             ask: Ask::Post,
             answer,
-        } => Some(Msg::Posted(match answer {
+        } => Some(Msg::Network(match answer {
             Answer::Done { .. } | Answer::Refused { .. } => Network::Here,
             Answer::Unreached => Network::Away,
         })),

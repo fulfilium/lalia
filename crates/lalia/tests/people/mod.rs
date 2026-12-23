@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use lalia::key::Key;
+use lalia::letter::{Delivery, Letter, Wire};
 use lalia::meeting::Shared;
 use lalia::said::Words;
 use lalia::talk::Talk;
@@ -40,4 +41,21 @@ pub fn at(second: i64) -> DateTime<Utc> {
 
 pub fn words(text: &str) -> Words {
     Words::try_from(text.to_owned()).expect("words")
+}
+
+/// What arrives when `texts` were sealed: the page hands them over and the program reads them.
+pub fn arrived(texts: &[String]) -> Delivery {
+    let letters = serde_json::to_string(texts).expect("texts print");
+    let frame = format!(r#"{{"letters":{letters},"unopened":0,"position":"the last"}}"#);
+    Delivery::read(&frame).expect("a delivery")
+}
+
+pub fn delivered(letters: Vec<Letter>) -> Delivery {
+    let print = |letter| serde_json::to_string(&Wire::from(letter)).expect("a letter prints");
+    arrived(&letters.into_iter().map(print).collect::<Vec<_>>())
+}
+
+/// A letter as it arrives.
+pub fn carried(letter: Letter) -> Letter {
+    delivered(vec![letter]).letters.remove(0)
 }

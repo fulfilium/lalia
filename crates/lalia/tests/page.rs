@@ -11,7 +11,7 @@ use viewtree::program::Hearing;
 use viewtree::{Covered, Program, Runtime, Scroll};
 
 mod people;
-use people::{ada, at, bo, shared, two, words};
+use people::{ada, arrived, at, bo, carried, delivered, shared, two, words};
 
 /// Ada's page, whose reader sees all of it, and bo.
 fn pages() -> (Runtime<Lalia>, Talk) {
@@ -48,7 +48,7 @@ type Effects = Vec<<Lalia as Program>::Effect>;
 /// A letter arrives, as the host hands it over.
 fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
     page.hear(
-        Msg::Heard(vec![from.tell()]),
+        Msg::Heard(delivered(vec![from.tell()])),
         Hearing::Reading,
         &Covered::default(),
     )
@@ -59,7 +59,7 @@ fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
 /// Both hold what the other wrote.
 fn meet(page: &mut Runtime<Lalia>, bo: &mut Talk) {
     for _ in 0..2 {
-        bo.hear(vec![chat(page).talk.tell()]);
+        bo.hear(vec![carried(chat(page).talk.tell())]);
         arrives(page, bo);
         page.apply();
     }
@@ -220,7 +220,44 @@ fn the_page_tells_what_it_holds_when_the_network_is_back() {
     let (mut page, _) = pages();
     assert!(page.own(Msg::Network(Network::Away)).0.effects.is_empty());
     assert!(matches!(
-        page.own(Msg::Network(Network::Here)).0.effects[..],
+        page.own(Msg::Opened).0.effects[..],
         [Effect::Post { .. }]
     ));
+}
+
+#[test]
+fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
+    let (mut page, _) = pages();
+    page.own(Msg::Network(Network::Away));
+    let effects = page.own(Msg::TryNow).0.effects;
+    assert!(matches!(effects[..], [Effect::Post { .. }]));
+    assert_eq!(page.model().network, Network::Trying);
+    page.own(Msg::Network(Network::Away));
+    assert_eq!(page.model().network, Network::Away);
+}
+
+/// What is no letter changes nothing that is read, and the person is told once.
+#[test]
+fn what_is_no_letter_is_left_out() {
+    let (mut page, mut bo) = pages();
+    bo.say(words("one"), at(1)).expect("said");
+    meet(&mut page, &mut bo);
+    let delivery = arrived(&["{}".to_owned(), "no letter".to_owned()]);
+    page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
+    assert_eq!((shown(&page).len(), chat(&page).unopened), (1, 2));
+    page.own(Msg::LeftOut);
+    assert_eq!(chat(&page).unopened, 0);
+}
+
+#[test]
+fn a_message_that_is_too_long_stays_in_the_box() {
+    let (mut page, _) = pages();
+    let long = "a".repeat(10_001);
+    page.own(Msg::Typed(long.clone()));
+    let effects = page.own(Msg::Send).0.effects;
+    assert!(matches!(
+        effects[..],
+        [Effect::Toast { .. }, Effect::Focus { .. }]
+    ));
+    assert_eq!(chat(&page).draft, long);
 }

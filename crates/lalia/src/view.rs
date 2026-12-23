@@ -21,6 +21,7 @@ use crate::meeting::Numbers;
 use crate::talk::{By, Message, Place, Reached};
 
 const AWAY: &str = "No connection. What you write is kept here and goes when it is back.";
+const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
@@ -241,11 +242,13 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         many => Some(format!("{many} new messages are not in view.")),
     };
     let unseen = unseen.map(|words| line(&words, "Show", Msg::Show));
+    let unopened = (chat.unopened > 0).then(|| line(UNOPENED, "All right", Msg::LeftOut));
     let away = match model.network {
         Network::Here => None,
-        Network::Away => Some(para("away", AWAY)),
+        Network::Trying => Some(view! { Div "line" [para("said", "Trying…")] }),
+        Network::Away => Some(line(AWAY, "Try now", Msg::TryNow)),
     };
-    let foot = view! { Div "pinned" {Data("foot") => "line"} [another, unseen, away] };
+    let foot = view! { Div "pinned" {Data("foot") => "line"} [another, unseen, unopened, away] };
     let body = view! { Div [leave, messages, write(&chat.draft), foot] };
     frame("Talk", Back::Nowhere, body)
 }

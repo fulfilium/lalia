@@ -33,9 +33,9 @@ jobs:
               cargo fmt --check
               cargo clippy --workspace --all-targets -- -D warnings
               cargo test --workspace
-          - name: scene
+          - name: web
             keep: .#default .#wasm .#wasm.cargoArtifacts
-            run: scripts/scene.sh
+            run: scripts/web.sh
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       # What a run before this one compiled. It only saves time.

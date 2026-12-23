@@ -13,7 +13,7 @@ use viewtree::Runtime;
 use viewtree::program::Hearing;
 
 mod people;
-use people::{ada, at, bo, genesis, key, shared, words};
+use people::{ada, arrived, at, bo, carried, delivered, genesis, key, shared, words};
 
 type Phone = Runtime<Lalia>;
 
@@ -45,7 +45,7 @@ fn shows(phone: &Phone) -> String {
 
 /// What a phone tells the other when the two can reach each other.
 fn tells(phone: &mut Phone) -> Letter {
-    let told = phone.own(Msg::Network(lalia::app::Network::Here)).0.effects;
+    let told = phone.own(Msg::Opened).0.effects;
     letters(told).pop().expect("a letter")
 }
 
@@ -60,17 +60,18 @@ fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
         };
         Some(wire)
     });
-    bodies.map(|wire| carried(&wire)).collect()
-}
-
-fn carried(wire: &Wire) -> Letter {
-    Letter::read(&serde_json::to_string(wire).expect("a letter prints")).expect("a letter")
+    let texts = bodies.map(|wire| serde_json::to_string(&wire).expect("a letter prints"));
+    arrived(&texts.collect::<Vec<_>>()).letters
 }
 
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
     let covered = viewtree::Covered::default();
     let effects = phone
-        .hear(Msg::Heard(vec![letter]), Hearing::Reading, &covered)
+        .hear(
+            Msg::Heard(delivered(vec![letter])),
+            Hearing::Reading,
+            &covered,
+        )
         .0
         .effects;
     phone.apply();
@@ -329,9 +330,7 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
         let (news, answer) = talk.hear(vec![letter]);
         store.prints.extend(news.prints.into_values());
         store.reached.extend(news.reached);
-        told = answer.map_or_else(Vec::new, |answer| {
-            hears(&mut ada, carried(&Wire::from(answer)))
-        });
+        told = answer.map_or_else(Vec::new, |answer| hears(&mut ada, carried(answer)));
     }
     let (key, shared, whom) = (bo(), shared(), Whom::Inviter(them));
     let seat = Seat { key, shared, whom };

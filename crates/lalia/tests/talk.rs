@@ -13,13 +13,7 @@ use prodrome::sign::{KeyAdded, mk_key_revoked};
 use proptest::prelude::*;
 
 mod people;
-use people::{ada, at, bo, genesis, key, two, words};
-
-/// The letter as it arrives: printed by one program and read by the other.
-fn carried(letter: Letter) -> Letter {
-    let text = serde_json::to_string(&Wire::from(letter)).expect("a letter prints");
-    Letter::read(&text).expect("a printed letter reads")
-}
+use people::{ada, at, bo, carried, genesis, key, two, words};
 
 /// A talk as nobody in particular sees it.
 fn text(talk: &Talk) -> Vec<(Place, Words)> {

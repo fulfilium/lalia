@@ -48,6 +48,27 @@ impl fmt::Debug for Shared {
     }
 }
 
+/// Where a person's letters go and where those for them come from, as a path of the page. The page derives the mailboxes
+/// and the keys from it, and it goes no further than the page.
+#[derive(Clone, Debug)]
+pub struct Line {
+    writer: Writer,
+    shared: Shared,
+}
+
+/// Whose letters a direction holds. The page knows them by these names.
+#[derive(Clone, Copy, Debug)]
+enum Writer {
+    Inviter,
+    Answerer,
+}
+
+impl fmt::Display for Line {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "/letters/{:?}/{}", self.writer, self.shared)
+    }
+}
+
 /// Whom a person writes with. No letter can take a root: only a link that a person opened, or numbers that they typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Whom {
@@ -80,6 +101,16 @@ pub struct Seat {
 }
 
 impl Seat {
+    #[must_use]
+    pub fn line(&self) -> Line {
+        let writer = match &self.whom {
+            Whom::Awaited | Whom::Took(..) => Writer::Inviter,
+            Whom::Inviter(_) | Whom::TakenBy(_) => Writer::Answerer,
+        };
+        let shared = self.shared.clone();
+        Line { writer, shared }
+    }
+
     /// The talk of this person with the owner of `them`, with nothing said. A person who took them says so in it, so
     /// this word is as certain as the seat.
     #[must_use]

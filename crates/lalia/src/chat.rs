@@ -8,7 +8,8 @@ use viewtree::Scroll;
 
 use crate::app::{Ask, Effect, keep, post, show_field};
 use crate::flags::Store;
-use crate::letter::Letter;
+use crate::letter::Delivery;
+use crate::meeting::Line;
 use crate::said::{Unfit, Words};
 use crate::talk::{Message, Place, Talk};
 
@@ -48,6 +49,9 @@ pub struct Chat {
     pub unseen: BTreeMap<Place, Unseen>,
     pub draft: String,
     pub reader: Reader,
+    /// How many letters could not be opened since the person last said that they know.
+    pub unopened: usize,
+    line: Line,
 }
 
 pub(crate) const END: Effect = Effect::Scroll { to: Scroll::End };
@@ -55,13 +59,20 @@ pub(crate) const END: Effect = Effect::Scroll { to: Scroll::End };
 impl Chat {
     /// The talk with its reader at the end.
     #[must_use]
-    pub fn open(talk: Talk) -> Self {
+    pub fn open(line: Line, talk: Talk) -> Self {
         Self {
             talk,
             unseen: BTreeMap::new(),
             draft: String::new(),
             reader: Reader::AtTheEnd,
+            unopened: 0,
+            line,
         }
+    }
+
+    #[must_use]
+    pub fn line(&self) -> &Line {
+        &self.line
     }
 
     /// The messages that stand on the page.
@@ -97,7 +108,11 @@ impl Chat {
         match self.talk.say(words.clone(), now) {
             Ok(news) => {
                 self.unseen.clear();
-                vec![keep(&news), post(self.talk.telling(&news)), END]
+                vec![
+                    keep(&news, None),
+                    post(&self.line, self.talk.telling(&news)),
+                    END,
+                ]
             }
             Err(_) => self.unsent(words),
         }
@@ -109,10 +124,12 @@ impl Chat {
         vec![refusal(NO_CLOCK)]
     }
 
-    pub(crate) fn hear(&mut self, letters: Vec<Letter>) -> Vec<Effect> {
-        let ((news, answer), follow) = self.reading(|talk| talk.hear(letters));
-        let kept = std::iter::once(keep(&news));
-        kept.chain(answer.map(post)).chain(follow).collect()
+    pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
+        let ((news, answer), follow) = self.reading(|talk| talk.hear(delivery.letters));
+        self.unopened += delivery.unopened;
+        let kept = keep(&news, Some(delivery.position));
+        let answer = answer.map(|letter| post(&self.line, letter));
+        [kept].into_iter().chain(answer).chain(follow).collect()
     }
 
     /// Another page of this person added to the device.
