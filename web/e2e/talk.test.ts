@@ -22,7 +22,8 @@ type Relay = { readonly address: string; readonly stop: () => Promise<void> }
 const relayOn = async (port: string): Promise<Relay> => {
   const relay = spawn("node", [of("LALIA_RELAY"), port], { stdio: ["ignore", "pipe", "inherit"] })
   const address = await new Promise<string>(found => relay.stdout?.on("data", line => found(line.toString().trim())))
-  return { address, stop: () => new Promise(done => (relay.on("exit", () => done()), relay.kill())) }
+  const ended = new Promise<void>(done => relay.on("exit", () => done()))
+  return { address, stop: () => (relay.kill(), ended) }
 }
 let relay = await relayOn("0")
 after(() => relay.stop())
