@@ -276,3 +276,18 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 - **Did:** `opt-level = 3` in this repository's profile, which took the press from 111 ms to 61 ms.
 - **Would serve:** a word in `docs/DESIGN.md` that the profile may be changed and what it gives, and the level of
   `wasm-opt` as an argument.
+
+### 33. Two values that an event cannot name
+
+- **Wanted:** an event that names a person's root key, at a time that nobody asks for.
+- **Looked:** `PublicKey`, which is no `Literal`, and `Datetime`, whose only way in is a constructor that can refuse.
+- **Did:** `Root`, a wrapper of `PublicKey` with a `Literal`, and `Datetime::new(1970, 1, 1, …)` with an `expect`.
+- **Would serve:** `Literal` for `PublicKey`, as `Hash` has it, and `Datetime::EPOCH`.
+
+### 34. The exchange with a third program that can write
+
+- **Wanted:** two programs to reach the same set although a stranger with the invite reports too.
+- **Looked:** the note's exchange. It takes the other side's report as the other side's.
+- **Did:** where a report cannot be read to its end, what the other person's signed events rest on decides what they hold.
+  A report itself is still nobody's: a stranger can make a message say "arrived".
+- **Would serve:** a report that its writer signs, in the library's exchange.

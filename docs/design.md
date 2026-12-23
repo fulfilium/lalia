@@ -87,7 +87,8 @@ unsorted talk cannot be written. *What goes:* a sort at each place that shows me
 ## What the person sees
 
 The pictures are drawings with the library's own components at 390 points of width, made before the page. The codes and
-numbers in them are samples. The states of the talk itself are in the scene's pictures.
+numbers in them are samples. The two
+pages of answering by voice are pictures of the built page. The states of the talk itself are in the scene's pictures.
 
 **One page has one main act.** The library has one kind of button, and it is strong. Its quiet control is the fold: a
 line that opens and shuts. So what a person seldom wants stands in a fold, with the words that explain it and then the
@@ -100,7 +101,8 @@ button. "Leave" is two presses with the truth between them, and no page needs a 
 | **Inviting someone who is elsewhere.** They get the link, and then the two are on the phone. The other phone shows numbers. The person who invited types what they hear, and the talk opens at the last digit. | <img src="drawings/inviting-far.png" width="260"> |
 | **The numbers are wrong.** The one line says what to do first, and what it means when that does not help. | <img src="drawings/wrong-numbers.png" width="260"> |
 | **Answering.** The person who was invited shows a code back. The reason is told as something that a person can picture. | <img src="drawings/answering.png" width="260"> |
-| **Answering from elsewhere.** They read the numbers aloud. There is nothing to press, and the talk opens by itself. | <img src="drawings/by-voice.png" width="260"> |
+| **Answering from elsewhere.** They read the numbers aloud. | <img src="drawings/by-voice.png" width="260"> |
+| **Numbers were typed.** By the other person, or by someone who changed the invite. The page cannot know, so it asks what only the other person's voice can tell. | <img src="drawings/asked.png" width="260"> |
 | **The camera has read the answer.** The link of an answer can also come in a message from a stranger, so the page asks the one thing that it cannot know. | <img src="drawings/pointed.png" width="260"> |
 | **A message that is not in view**, further up or further down. One line, and "Show" goes to it. | <img src="drawings/new-message.png" width="260"> |
 | **Another phone has opened the invite.** The other person's new phone, or a stranger. "What now?" opens the fold for leaving. | <img src="drawings/another-phone.png" width="260"> |
@@ -164,10 +166,14 @@ the code one set. Without it, a message would push away the line that they are r
 ```text
 Seat     = what one program holds of its own authority: its secret, the talk's nonce, and whom it writes with
 whom     = Awaited                  I invited, and nobody was taken
-         | Inviter(root)            the invite named them, and they have not taken me yet
-         | Met(root)                each has taken the other
+         | Took(root, how)          I invited, and took them: by sight or by voice
+         | Inviter(root)            the invite named them, and I do not know yet that they are who invited me
+         | TakenBy(root)            the invite named them, and they took me
 Invite   = (nonce, root of the inviter)        the link that the inviting phone shows
-Answer   = (nonce, root of the answerer)       the link that the other phone shows back
+Answer   = (nonce, root of the answerer, shown)  the link that the other phone shows back
+shown    = a value that only the code of the answer holds, and no letter
+sight    = hash of shown and the root of who took     only who read the code can make it, and for one root alone
+taken    = the greatest of what the inviter's root has signed:  nobody < another < me by voice < me by sight
 numbers  = 16 digits of the hash of the talk's nonce and both roots, in the order inviter, answerer
 device   = a set of texts, and the seat beside it
 ```
@@ -178,10 +184,19 @@ device   = a set of texts, and the seat beside it
 - **An answer needs no message of its own.** The program that answers registers its key in the talk, as every writer
   does, and tells its letter. The program that invited reads the roots that offer themselves out of that letter. It
   keeps none of them until one is taken.
-- **`Inviter` becomes `Met` when their letter covers my registration.** A program that has not taken anybody never says
-  that it holds what a stranger sent, so this says "they took me". No new message is needed.
-- **Another phone** is a key that registers itself in the talk and belongs to neither of the two. If I see one before I
-  am taken, the invite was used. If I see one after, another phone has the invite.
+- **Being taken is a word that the inviter signs.** It names the root that they took, and how they knew it. "I was taken"
+  and "this invite was already used" both follow from that one object, so whoever else registers decides nothing. The
+  object is made from the seat, and the same seat makes the same object, so nothing about it is stored beside the seat.
+  The law: whoever else registers, and in any order of the letters, the one who was taken reads that they were, and every
+  other reads that another was. Until the word arrives, each reads "nobody yet".
+- **A camera proves itself.** The code on the answering phone holds a value that no letter holds. The inviter's word
+  carries a hash of that value and the inviter's own root. So the program of the person who answered knows that whoever
+  took them read their screen, and the talk opens with no press. Someone who changed the invite cannot make this word,
+  and cannot use the true inviter's, because it holds for one root.
+- **Numbers prove nothing to the person who reads them aloud.** Someone who changed the invite can type them too. So the
+  page asks whether the talk has opened on the other person's phone, which only that person's voice can say.
+- **Another phone** is a key that registers itself in the talk and belongs to neither of the two. The person who invited
+  is told, because it can read the talk.
 - **What the device keeps is a join too.** A print is stored under its name and never changed. A name that the other
   program reported is stored the same way, so "arrived" stays after a reload with no network.
 
@@ -190,8 +205,10 @@ device   = a set of texts, and the seat beside it
 **What stops a careless press of "They are the same"?** There is no such press. The inviting person types what they
 hear, and their own page never shows the numbers, so nobody can agree to numbers that they did not hear. One comparison
 serves both people: the numbers are made from both roots, so a third party in between makes them differ, and the talk
-opens for neither. Someone in between must find a key that gives the same 16 digits, about 2^53 keys, between the
-answer and the call.
+opens for neither: the inviter's page says that the numbers are wrong, and the other page asks before it opens. A person
+who presses "Yes, it has opened" without having called is not protected, and the page says to call first. Someone in
+between must find a key that gives the same 16 digits, about 2^53 keys. That search can start when they see the invite,
+and it ends at the call.
 
 **What does the person who invites see when the two are on the phone?** The fold "They are somewhere else" on the
 inviting page: the link to copy, and the field for the numbers. It is there from the start, so nobody has to wait for a
@@ -244,9 +261,16 @@ serve: a list that draws only what is near the window, and a reading that takes 
 ### Five questions for each concept
 
 **`Seat`.** *Meaning:* one program's authority in one talk. *Already there:* no. It must not be read from the talk,
-because the other person writes there. *Law:* no letter changes it except `Inviter(r)` to `Met(r)`, with the same `r`.
+because the other person writes there. *Law:* no letter changes it except `Inviter(r)` to `TakenBy(r)`, with the same
+`r`, and only when `r` signed that it saw this phone.
 *By construction:* the root stands inside the case, so a talk without a root cannot be written. *What goes:* the flags of
 part 1, in which the page handed each program a key of the other.
+
+**`Taken`.** *Meaning:* the greatest of what one root has said about whom it took. *Already there:* no. "They hold my
+registration" looked like it, and it is not: once the inviter is in the talk, they hold every stranger's too. *Law:* a
+maximum over a set, so order and repetition do not matter. *By construction:* it is read from the objects that the
+inviter's root proves, so nobody else can add to it. *What goes:* `is_taken`, which read it from the reports, and `Late`
+by any third key.
 
 **`Numbers`.** *Meaning:* a function of the nonce and the two roots. *Already there:* yes, so it is computed and never
 stored or sent. *Law:* both phones show the same numbers exactly when they hold the same two roots. *By construction:*
@@ -263,6 +287,7 @@ place. *What goes:* saving and loading a talk as one document, which two tabs wo
 | Invite someone | The code stands there. It needs no network. | Nothing to wait for. | Cannot be. | The code. | "Stop inviting". |
 | Copy the link | "Copied" | - | The library's own words, when the browser forbids it. | "Copied" | - |
 | Type the numbers | The digits. | "Nothing has arrived from their phone yet. Leave this open." | "These are not the numbers of the phone that answered. …" | The talk opens. | "Leave this talk". |
+| Say that it opened on their phone | The talk stands there. | - | "No, the numbers are wrong" opens the way to stop. | The talk. | "Leave this talk". |
 | Open the talk after the camera | The talk stands there. | - | "This code is for the phone that sent the invite." | The talk. | "Leave this talk". |
 | Leave | The first page stands there. | - | Cannot be. | The first page. | Not offered: the words before the button say so. |
 | Any of them, when the device keeps nothing | The act is done for now. | - | "This phone could not keep that. Free some space, or it is gone when you close this page." | - | - |
@@ -270,7 +295,8 @@ place. *What goes:* saving and loading a talk as one document, which two tabs wo
 ### Two simplicities
 
 *Behavior.* One rule for messages out of view, where there were two. One way to compare, with no decision to make. The
-person learns no word for a key. One thing got longer: an answer that the camera read asks for one press. *Code.* The
+person learns no word for a key. Two things got longer: an answer that the camera read asks the person who invited for
+one press, and a comparison by voice asks the other person for one. *Code.* The
 page around the two phones no longer mints keys. One function opens every page.
 
 ### Where part 2 departs from the note
@@ -281,6 +307,9 @@ page around the two phones no longer mints keys. One function opens every page.
 - A message rests on what its writer held (`deps`). In part 1 each message stood alone, so `hold` named every message.
   Now `hold` names one or two, and a message that is missing before another one is seen to be missing.
 - A new phone is a new talk, and not a second root.
+- When a report names something that is not held here, what to send is not decided by all that was ever reported. It is
+  decided by what the other person's signed events rest on. The test of the law above found the reason: a stranger with
+  the invite can report too, and could so keep the inviter's word from the one who was taken.
 
 ### What was built otherwise than drawn
 

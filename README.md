@@ -32,11 +32,15 @@ is a function call. A reload keeps the talk. Still to come is the relay that car
   when their key made the signature.
 - **Nobody can lose a message for you without a sign.** Your message says "arrived" when the other person's program has
   said that it holds it. Until then your program sends it again whenever the two meet.
-- **Nobody can answer an invite in the other person's place without a sign.** Your talk opens only after your own camera
-  has read their phone, or after you typed the numbers that they read to you. If you say yes to a link that came in a
-  message, this does not protect you: the page asks where the link came from, and only you know.
-- **Whoever sees the invite can read the talk.** They cannot write in your name or in the other person's. Your
-  program tells you when another phone has opened the invite and has reached yours.
+- **Nobody can stand between you two without a sign.** When you are in one room, each camera reads the other phone, and
+  that is enough. When you are not, the invite could be changed on its way. So the person who invited types the numbers
+  that the other reads aloud, and the other says whether the talk opened. Both talks stay shut until then.
+- **This depends on two true answers.** The page asks the person who invited whether their own camera read the code. It
+  asks the person who answered whether the talk opened on the other phone. Someone who says yes without having looked or
+  called can end up in a talk with a stranger.
+- **Whoever sees the invite can read the talk.** They cannot write in your name or in the other person's. They
+  can make your program say "arrived" too early. It tells you when another phone has opened the invite and has reached
+  yours.
 - **Whoever holds your unlocked phone holds the talk.** The messages and your secret are in the browser's storage, and
   this program does not lock them. "Leave this talk" removes them from your phone.
 - **The browser can throw the talk away.** Clearing the site's data removes it. Some browsers do that by themselves when
