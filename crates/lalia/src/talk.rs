@@ -54,6 +54,14 @@ pub struct Place {
     pub root: PublicKey,
 }
 
+impl Place {
+    /// What the message's row is called on a page.
+    #[must_use]
+    pub fn row(&self) -> String {
+        format!("{}-{}", self.name.to_hex(), self.root.as_str())
+    }
+}
+
 #[derive(Clone)]
 pub struct Talk {
     genesis: Hash,
