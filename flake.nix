@@ -24,13 +24,17 @@
       {
         packages = { default = page; inherit wasm; };
 
-        # Serves the page on this machine alone: 127.0.0.1:8788, or the port that an argument names.
+        # Serves the page (127.0.0.1:8788, or the port that an argument names) and the relay that the page names, both on
+        # this machine alone. When one of them ends, both do.
         apps.default = {
           type = "app";
           program = toString (pkgs.writeShellScript "lalia" ''
-            exec ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "''${1:-8788}"
+            trap 'kill $(jobs -p)' EXIT
+            ${pkgs.nodejs_24}/bin/node ${./relay/relay.mjs} > /dev/null &
+            ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "''${1:-8788}" &
+            wait -n
           '');
-          meta.description = "Serve the talk on this machine";
+          meta.description = "Serve the talk and its relay on this machine";
         };
 
         devShells.default = pkgs.mkShell {

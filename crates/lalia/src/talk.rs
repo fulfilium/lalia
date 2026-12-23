@@ -3,6 +3,7 @@
 //! A talk is one set of objects and one reading for each person: the messages that person's root key proves. Two
 //! programs that hold the same set read the same talk. An exchange joins the two sets.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -23,6 +24,9 @@ use crate::key::Key;
 use crate::letter::Letter;
 use crate::meeting::How;
 use crate::said::{Event, Root, Says, Words};
+
+/// How many bytes of prints one letter carries: under half of what the relay takes, because JSON and padding add to them.
+const PRINTS: usize = 100 << 10;
 
 /// How many checked signatures a program remembers.
 const CHECKS: usize = 1 << 16;
@@ -94,15 +98,13 @@ pub struct Talk {
     them: PublicKey,
     /// Every object held. The ones that wait for a parent are in it, and no reading sees them.
     held: Rc<Dag<Event>>,
-    /// The names in the other program's last letter, which decide what to send it.
+    /// The names in the last report that the other person signed, which decide what to send.
     theirs: Rc<BTreeSet<Hash>>,
-    /// Every object that the other program has ever covered by a name. It only grows, so a mark never goes away.
+    /// Every object that the other person has ever signed that they hold. It only grows, so a mark never goes away.
     reached: Rc<BTreeSet<Hash>>,
     checks: Rc<Checks>,
     said: Rc<BTreeMap<Place, Message>>,
     taken: Taken,
-    /// The events that the other person has signed.
-    signed: Rc<BTreeSet<Hash>>,
 }
 
 /// An object under its name.
@@ -135,19 +137,16 @@ fn objects(texts: impl IntoIterator<Item = String>) -> BTreeMap<Hash, Envelope<E
 #[must_use]
 pub fn waiting(genesis: &Genesis, me: &Key) -> Letter {
     let first = first(genesis, me);
-    Letter {
-        hold: Dag::from_iter(first.clone()).tips(),
-        prints: first
-            .iter()
-            .map(|(_, object)| canonical_envelope(object))
-            .collect(),
-    }
+    let hold = Dag::from_iter(first.clone()).tips();
+    let prints = first.iter().map(|(_, object)| canonical_envelope(object));
+    Letter::signed(&first[0].0, me, hold, prints.collect())
 }
 
-/// The keys that a letter's writer registers: who offers to be the other person of a talk that has none yet.
+/// The keys that the writers of letters register: who offers to be the other person of a talk that has none yet.
 #[must_use]
-pub fn offered(letter: Letter) -> BTreeSet<PublicKey> {
-    registered(objects(letter.prints).values()).collect()
+pub fn offered(letters: Vec<Letter>) -> BTreeSet<PublicKey> {
+    let prints = letters.into_iter().flat_map(|letter| letter.prints);
+    registered(objects(prints).values()).collect()
 }
 
 fn registered<'a>(
@@ -191,7 +190,6 @@ impl Talk {
             checks: Rc::new(Checks::new(CHECKS)),
             said: Rc::default(),
             taken: Taken::Nobody,
-            signed: Rc::default(),
         };
         talk.read();
         talk
@@ -281,32 +279,61 @@ impl Talk {
     /// What to tell the other program now.
     #[must_use]
     pub fn tell(&self) -> Letter {
-        Letter {
-            hold: self.held.tips(),
-            prints: self
-                .lacking()
-                .filter_map(|name| self.held.get(name))
-                .map(canonical_envelope)
-                .collect(),
-        }
+        self.letter(&self.lacking())
     }
 
-    /// Joins a letter. It is answered when it brought news: an object that was not held, or a report that shows that its
-    /// writer lacks something.
-    pub fn hear(&mut self, letter: Letter) -> (News, Option<Letter>) {
-        let prints = self.take(objects(letter.prints));
-        self.theirs = Rc::new(letter.hold);
-        let known = self.theirs.iter().copied();
-        let known = known.filter(|name| self.held.objects().contains_key(name));
-        let covered = self.held.closure(known);
-        let reached = &covered - &self.reached;
+    /// What to tell it after `say`: the new message alone. Its next report shows whether an earlier one is missing.
+    #[must_use]
+    pub fn telling(&self, news: &News) -> Letter {
+        self.letter(&news.prints.keys().copied().collect())
+    }
+
+    /// My report, with as many of `wanted` as fit. An object goes after what it rests on, so what arrives can be read, the
+    /// next report covers it, and the next letter carries the rest.
+    fn letter(&self, wanted: &BTreeSet<Hash>) -> Letter {
+        let order = self.held.linearise().into_iter().flatten();
+        let objects = order.filter(|name| wanted.contains(name));
+        let prints = objects.filter_map(|name| self.held.get(name).map(canonical_envelope));
+        let mut bytes = 0;
+        let fit = prints.take_while(|print| {
+            let fits = bytes == 0 || bytes + print.len() <= PRINTS;
+            bytes += print.len();
+            fits
+        });
+        let hold = self.held.tips();
+        Letter::signed(&self.genesis, &self.me, hold, fit.collect())
+    }
+
+    /// Joins letters: all their prints, and what the other person reports in them. They are answered once, when they
+    /// brought an object that was not held, or when a report shows that its writer lacks something. A report that the
+    /// other person did not sign is answered and not believed: it is how another phone learns whom I took.
+    pub fn hear(&mut self, mut letters: Vec<Letter>) -> (News, Option<Letter>) {
+        let prints = letters.iter_mut();
+        let prints = prints.flat_map(|letter| std::mem::take(&mut letter.prints));
+        let prints = self.take(objects(prints));
+        let (mut reached, mut lacking) = (BTreeSet::new(), BTreeSet::new());
+        for letter in letters {
+            let known = letter.hold.iter().copied();
+            let known = known.filter(|name| self.held.objects().contains_key(name));
+            let covered = self.held.closure(known);
+            if letter.is_by(&self.genesis, &self.them) {
+                self.theirs = Rc::new(letter.hold);
+                reached.extend(covered.difference(&self.reached).copied());
+            } else {
+                let held = self.held.objects().keys();
+                lacking.extend(held.filter(|name| !covered.contains(name)).copied());
+            }
+        }
         if !reached.is_empty() {
             self.reached = Rc::new(&*self.reached | &reached);
         }
-        self.read();
-        let answered = !prints.is_empty() || self.lacking().next().is_some();
+        if !prints.is_empty() || !reached.is_empty() {
+            self.read();
+        }
+        lacking.extend(self.lacking());
+        let answered = !prints.is_empty() || !lacking.is_empty();
         let news = News { prints, reached };
-        (news, answered.then(|| self.tell()))
+        (news, answered.then(|| self.letter(&lacking)))
     }
 
     /// Adds objects, and answers the prints of those that were not held.
@@ -321,17 +348,17 @@ impl Talk {
         prints
     }
 
-    /// The objects that the other program seems to lack. Its last report decides it. A report with a name that is not
-    /// held here cannot be read to its end. Then the other person holds at least what their signed events rest on. What
-    /// was ever reported does not count there: anyone with the invite can report, and could keep an object from them.
-    fn lacking(&self) -> impl Iterator<Item = &Hash> {
+    /// The objects that the other program seems to lack. The last report that the other person signed decides it. A report
+    /// with a name that is not held here cannot be read to its end, and then all that they ever reported counts.
+    fn lacking(&self) -> BTreeSet<Hash> {
         let held = self.held.objects();
         let covered = if self.theirs.iter().all(|name| held.contains_key(name)) {
-            self.held.closure(self.theirs.iter().copied())
+            Cow::Owned(self.held.closure(self.theirs.iter().copied()))
         } else {
-            self.held.closure(self.signed.iter().copied())
+            Cow::Borrowed(&*self.reached)
         };
-        held.keys().filter(move |name| !covered.contains(name))
+        let names = held.keys().filter(|name| !covered.contains(name));
+        names.copied().collect()
     }
 
     /// Reads what is held again.
@@ -358,7 +385,7 @@ impl Talk {
         }
         let shown = self.me.shown(&self.genesis);
         let sight_of_me = shown.read_by(&self.them);
-        let (mut taken, mut signed) = (Taken::Nobody, BTreeSet::new());
+        let mut taken = Taken::Nobody;
         for (name, event) in proven(&self.held, &self.them, &self.checks) {
             let says = match event.body() {
                 Says::Said { .. } => Taken::Nobody,
@@ -369,10 +396,9 @@ impl Talk {
                 Says::TookBySight { .. } | Says::TookByVoice { .. } => Taken::MeByVoice,
             };
             taken = taken.max(says);
-            signed.insert(*name);
             said.extend(message(*name, event, &self.them, By::Them));
         }
-        (self.said, self.taken, self.signed) = (Rc::new(said), taken, Rc::new(signed));
+        (self.said, self.taken) = (Rc::new(said), taken);
     }
 }
 

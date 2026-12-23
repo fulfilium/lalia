@@ -4,11 +4,10 @@ use std::collections::BTreeSet;
 
 use chrono::FixedOffset;
 use prodrome::event::Hash;
-use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome_json::{At, FromJson, Refused};
 
 use crate::key::Key;
-use crate::meeting::{Broken, Kept, Link, Seat};
+use crate::meeting::{Broken, Kept, Link, Seat, Shared};
 
 pub struct Flags {
     /// The address that a link of this program starts with.
@@ -31,7 +30,7 @@ pub enum Device {
 #[derive(Clone)]
 pub struct Fresh {
     pub key: Key,
-    pub genesis: Genesis,
+    pub shared: Shared,
 }
 
 /// The part of a talk that a device holds, or that a program beside this one just added to it.
@@ -56,7 +55,7 @@ struct Wire {
 #[derive(FromJson)]
 struct FreshWire {
     secret: String,
-    nonce: String,
+    shared: String,
 }
 
 #[derive(FromJson)]
@@ -72,10 +71,10 @@ fn bad(field: &str) -> Refused {
 
 impl FromJson for Fresh {
     fn read(at: At<'_>) -> Result<Self, Refused> {
-        let FreshWire { secret, nonce } = FreshWire::read(at)?;
+        let FreshWire { secret, shared } = FreshWire::read(at)?;
         Ok(Self {
             key: Key::read(secret).ok_or_else(|| bad("secret"))?,
-            genesis: mk_genesis("", &nonce).map_err(|_| bad("nonce"))?,
+            shared: Shared::read(shared).ok_or_else(|| bad("shared secret"))?,
         })
     }
 }

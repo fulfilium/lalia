@@ -11,6 +11,64 @@ use serde::Serialize;
 use crate::key::{Key, Shown};
 use crate::talk::Talk;
 
+/// What the invite gives to both people and to nobody else: 32 random bytes. The talk is named by it, and the page derives
+/// from it where letters go and how they are sealed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Shared {
+    text: String,
+    genesis: Genesis,
+}
+
+impl Shared {
+    /// The secret that `text` is, or nothing: a refusal must not hold the text.
+    #[must_use]
+    pub fn read(text: String) -> Option<Self> {
+        let text = Hash::new(text).ok()?.to_hex();
+        let nonce = Hash::of_bytes(format!("talk {text}").as_bytes()).to_hex();
+        let genesis = mk_genesis("", &nonce[..32]).ok()?;
+        Some(Self { text, genesis })
+    }
+
+    #[must_use]
+    pub fn genesis(&self) -> &Genesis {
+        &self.genesis
+    }
+}
+
+/// For the invite, the device, and the page that seals the letters.
+impl fmt::Display for Shared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl fmt::Debug for Shared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Shared")
+    }
+}
+
+/// Where a person's letters go and where those for them come from, as a path of the page. The page derives the mailboxes
+/// and the keys from it, and it goes no further than the page.
+#[derive(Clone, Debug)]
+pub struct Line {
+    writer: Writer,
+    shared: Shared,
+}
+
+/// Whose letters a direction holds. The page knows them by these names.
+#[derive(Clone, Copy, Debug)]
+enum Writer {
+    Inviter,
+    Answerer,
+}
+
+impl fmt::Display for Line {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "/letters/{:?}/{}", self.writer, self.shared)
+    }
+}
+
 /// Whom a person writes with. No letter can take a root: only a link that a person opened, or numbers that they typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Whom {
@@ -38,16 +96,26 @@ pub enum How {
 #[derive(Clone)]
 pub struct Seat {
     pub key: Key,
-    pub genesis: Genesis,
+    pub shared: Shared,
     pub whom: Whom,
 }
 
 impl Seat {
+    #[must_use]
+    pub fn line(&self) -> Line {
+        let writer = match &self.whom {
+            Whom::Awaited | Whom::Took(..) => Writer::Inviter,
+            Whom::Inviter(_) | Whom::TakenBy(_) => Writer::Answerer,
+        };
+        let shared = self.shared.clone();
+        Line { writer, shared }
+    }
+
     /// The talk of this person with the owner of `them`, with nothing said. A person who took them says so in it, so
     /// this word is as certain as the seat.
     #[must_use]
     pub fn talk(&self, them: &PublicKey) -> Talk {
-        let talk = Talk::enter(&self.genesis, self.key.clone(), them.clone());
+        let talk = Talk::enter(self.shared.genesis(), self.key.clone(), them.clone());
         match self.whom {
             Whom::Took(_, how) => talk.taking(how),
             Whom::Awaited | Whom::Inviter(_) | Whom::TakenBy(_) => talk,
@@ -64,7 +132,7 @@ impl Seat {
 #[derive(Clone, PartialEq, Eq, Serialize, FromJson)]
 pub struct Kept {
     secret: String,
-    nonce: String,
+    shared: String,
     whom: KeptWhom,
 }
 
@@ -83,7 +151,7 @@ impl From<&Seat> for Kept {
         let text = |root: &PublicKey| root.as_str().to_owned();
         Self {
             secret: seat.key.text().to_owned(),
-            nonce: seat.genesis.nonce.as_str().to_owned(),
+            shared: seat.shared.to_string(),
             whom: match &seat.whom {
                 Whom::Awaited => KeptWhom::Awaited,
                 Whom::Inviter(root) => KeptWhom::Inviter(text(root)),
@@ -103,7 +171,7 @@ impl Kept {
     pub fn read(self) -> Option<Seat> {
         Some(Seat {
             key: Key::read(self.secret)?,
-            genesis: mk_genesis("", &self.nonce).ok()?,
+            shared: Shared::read(self.shared)?,
             whom: match self.whom {
                 KeptWhom::Awaited => Whom::Awaited,
                 KeptWhom::Inviter(root) => Whom::Inviter(PublicKey::new(root).ok()?),
@@ -122,7 +190,7 @@ impl Kept {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
     Invite {
-        genesis: Genesis,
+        shared: Shared,
         inviter: PublicKey,
     },
     Answer {
@@ -140,25 +208,18 @@ impl Link {
     /// The link whose part after `#` is `text`.
     pub fn read(text: &str) -> Result<Self, Broken> {
         let parts: Vec<&str> = text.split('.').collect();
-        let named = |nonce, root: &str| {
-            let genesis = mk_genesis("", nonce).map_err(|_| Broken)?;
-            let root = PublicKey::new(root).map_err(|_| Broken)?;
-            Ok((genesis, root))
-        };
+        let root = |root: &str| PublicKey::new(root).map_err(|_| Broken);
         match parts[..] {
-            ["invite", nonce, root] => {
-                let (genesis, inviter) = named(nonce, root)?;
-                Ok(Self::Invite { genesis, inviter })
+            ["invite", shared, inviter] => {
+                let shared = Shared::read(shared.to_owned()).ok_or(Broken)?;
+                let inviter = root(inviter)?;
+                Ok(Self::Invite { shared, inviter })
             }
-            ["answer", nonce, root, shown] => {
-                let (genesis, answerer) = named(nonce, root)?;
-                let shown = Shown::new(shown).map_err(|_| Broken)?;
-                Ok(Self::Answer {
-                    genesis,
-                    answerer,
-                    shown,
-                })
-            }
+            ["answer", nonce, answerer, shown] => Ok(Self::Answer {
+                genesis: mk_genesis("", nonce).map_err(|_| Broken)?,
+                answerer: root(answerer)?,
+                shown: Shown::new(shown).map_err(|_| Broken)?,
+            }),
             _ => Err(Broken),
         }
     }
@@ -168,9 +229,7 @@ impl Link {
 impl fmt::Display for Link {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Invite { genesis, inviter } => {
-                write!(f, "invite.{}.{}", genesis.nonce.as_str(), inviter.as_str())
-            }
+            Self::Invite { shared, inviter } => write!(f, "invite.{shared}.{}", inviter.as_str()),
             Self::Answer {
                 genesis,
                 answerer,

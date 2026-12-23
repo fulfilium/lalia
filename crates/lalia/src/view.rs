@@ -21,6 +21,8 @@ use crate::meeting::Numbers;
 use crate::talk::{By, Message, Place, Reached};
 
 const AWAY: &str = "No connection. What you write is kept here and goes when it is back.";
+const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
+const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
@@ -42,17 +44,18 @@ pub fn page(model: &Model) -> Page {
             "Invite someone",
             Msg::Invite,
         ),
-        Stage::Inviting { offers, typed, .. } => {
-            inviting(model.fold, code(), !offers.is_empty(), typed)
-        }
+        Stage::Inviting { offers, typed, .. } => meeting(
+            model,
+            inviting(model.fold, code(), !offers.is_empty(), typed),
+        ),
         Stage::Answered { .. } => answered(model.fold),
         Stage::Answering { seat, them, .. } => {
-            let numbers = Numbers::of(&seat.genesis, them, seat.key.public());
-            answering(model.fold, code(), numbers)
+            let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
+            meeting(model, answering(model.fold, code(), numbers))
         }
         Stage::Asked { seat, them, .. } => {
-            let numbers = Numbers::of(&seat.genesis, them, seat.key.public());
-            asked(model.fold, numbers)
+            let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
+            meeting(model, asked(model.fold, numbers))
         }
         Stage::Late => told(
             "This invite was already used",
@@ -241,11 +244,8 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         many => Some(format!("{many} new messages are not in view.")),
     };
     let unseen = unseen.map(|words| line(&words, "Show", Msg::Show));
-    let away = match model.network {
-        Network::Here => None,
-        Network::Away => Some(para("away", AWAY)),
-    };
-    let foot = view! { Div "pinned" {Data("foot") => "line"} [another, unseen, away] };
+    let unopened = (chat.unopened > 0).then(|| line(UNOPENED, "All right", Msg::LeftOut));
+    let foot = foot(vec![another, unseen, unopened, away(model.network, AWAY)]);
     let body = view! { Div [leave, messages, write(&chat.draft), foot] };
     frame("Talk", Back::Nowhere, body)
 }
@@ -263,6 +263,24 @@ fn messages((shown, zone): &(BTreeMap<Place, Message>, FixedOffset)) -> Page {
         Place::row,
         |_, never: Msg| never,
     )
+}
+
+/// What stands over the end of the page.
+fn foot(lines: Vec<Option<Page>>) -> Page {
+    view! { Div "pinned" {Data("foot") => "line"} [lines] }
+}
+
+fn away(network: Network, words: &str) -> Option<Page> {
+    match network {
+        Network::Here => None,
+        Network::Trying => Some(view! { Div "line" [para("said", "Trying…")] }),
+        Network::Away => Some(line(words, "Try now", Msg::TryNow)),
+    }
+}
+
+/// A page of the first meeting, which needs the network.
+fn meeting(model: &Model, page: Page) -> Page {
+    view! { Div [page, foot(vec![away(model.network, AWAY_FIRST)])] }
 }
 
 /// One line at the foot, with the one thing to do about it.

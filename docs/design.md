@@ -109,8 +109,8 @@ button. "Leave" is two presses with the truth between them, and no page needs a 
 | **Leaving.** What goes, and what the other person keeps. | <img src="drawings/leaving.png" width="260"> |
 | **The invite was already used.** | <img src="drawings/invite-used.png" width="260"> |
 | **An invite, when there is a talk already.** | <img src="drawings/busy.png" width="260"> |
-| **Something could not be opened** (part 3). | <img src="drawings/not-opened.png" width="260"> |
-| **The relay has not been reached for a while** (part 3). | <img src="drawings/relay-away.png" width="260"> |
+| **Something could not be opened**. | <img src="drawings/not-opened.png" width="260"> |
+| **The relay has not been reached**. Its words are shorter now: see part 3. | <img src="drawings/relay-away.png" width="260"> |
 
 What changed between the first drawing and these: the Send button was unavailable while the box was empty, and it said
 why. It then changed its size and its line at the first letter, so the box moved under the finger. Now the button is
@@ -223,7 +223,7 @@ can be added later without a change to what is stored.
 
 **What is kept on the device?** Only what parsed as an object. A text that is no object is dropped in `hear`, before
 anything is stored. An object whose parents are missing is kept, because the exchange completes it. The other person can
-still fill the device with true objects. The limit on the size of a letter is part of the envelope, in part 3.
+still fill the device with true objects. The limit on the size of a letter is part of the envelope.
 
 **Two tabs of one person.** Each tab is a program on the same device. A print that one stores is told to the other by the
 browser (`storage`), and it is joined as a letter's prints are. When both write at once, both messages are in the set
@@ -309,7 +309,8 @@ page around the two phones no longer mints keys. One function opens every page.
 - A new phone is a new talk, and not a second root.
 - When a report names something that is not held here, what to send is not decided by all that was ever reported. It is
   decided by what the other person's signed events rest on. The test of the law above found the reason: a stranger with
-  the invite can report too, and could so keep the inviter's word from the one who was taken.
+  the invite can report too, and could so keep the inviter's word from the one who was taken. Part 3 replaced this: a report is signed, and only the other
+  person's counts.
 
 ### What was built otherwise than drawn
 
@@ -320,13 +321,164 @@ page around the two phones no longer mints keys. One function opens every page.
   other phone's code holds. A real camera reads the same picture: the codes in the scene's pictures were read by a
   separate decoder.
 
+## Part 3: the relay and the envelope
+
+### What it means
+
+```text
+shared      = 32 random bytes that the invite carries
+talk's nonce, two mailbox names, two keys = functions of shared
+letter      = (what I hold, prints that you may lack, my signature on what I hold)
+letters     : a list of letters means the union of their prints, and the last report that the other person signed
+sealed      = nonce, AES-256-GCM(key of the direction, padded letter)
+relay       = a list of (mailbox, sealed bytes), from which it may drop anything at any time
+position    = how far this device has kept a mailbox
+```
+
+- **The relay is a list that forgets.** It appends to a mailbox and reads a mailbox after a position. The exchange
+  repairs a loss, so no answer of the relay is a promise, and no program ever asks it to keep something.
+- **One secret.** The invite carries `shared` in the place of the talk's nonce. The nonce, the names of the two
+  mailboxes and the two keys are derived from it, so nothing new is compared, stored twice, or able to disagree.
+- **Hearing is a join, so hearing many letters is hearing one.** A phone that opens after a hundred messages joins all
+  their prints, reads the talk once, and answers once.
+- **A position belongs to what was kept.** The program stores it with the prints of the letter that it came with. A page
+  that keeps nothing of what it hears (the page that invites) moves no position, and hears everything again.
+- **A report is the word of a root.** See the first question.
+
+### The reviewer's questions
+
+**1. Reports.** The envelope stops everyone who never saw the invite, and the relay is one of them: they cannot write a
+letter that opens. It does not stop anyone who saw the invite, because they can derive both keys. So a letter also
+carries its writer's signature on what it says that it holds, and only the other person's report counts for "arrived" and
+for what they are known to hold. A signature is made and checked once for each letter. "Arrived" is then true: the other
+person's own key has said it. A stranger's letter is still answered, from its own report, because that is how a second
+phone learns that the invite was used. The README's sentence about "arrived" goes, and so does the set of signed events
+from which part 2 guessed what the other person holds.
+
+**2. Who can read.** Whoever photographed the invite can read every letter that they can fetch or that somebody recorded,
+of the past and of the future. They cannot write in the name of either person. Something could take this away after the
+first meeting: each phone makes a second key pair, signs its public half with its root, and the two derive a new secret
+that no photograph shows. It would protect what is written after the meeting from a person who only reads. It needs a second
+key on each device, a moment at which both sides change the mailbox, and an answer to a letter that crosses that moment.
+We do not build it here. The envelope is one function from a secret to two keys, so a later version changes the
+secret and not the objects. The README keeps its sentence.
+
+**3. The answer's code.** The value in it is made on the answering phone and is put in the link and nowhere else. A letter
+has three fields, and none can hold it. The inviter's signed word holds a hash of it with the inviter's root. The relay
+answers with a status and a fixed word, and never with what was sent. It logs one line, its own address, when it starts.
+A test reads every letter of a first meeting and looks for the value, and another reads all that the relay writes out.
+
+**4. What the person sees.**
+
+| What happens | What the person sees |
+|---|---|
+| The relay is full | Nothing. It drops its oldest letters. The other phone's next report shows what is missing, and it is sent again. |
+| The relay lost everything | Nothing, or "No connection" while it is away. Both phones report again when it is back. |
+| A letter is too large | Nothing. A letter carries as many prints as fit, parents first, and the next one carries the rest. |
+| One message is too large | "This is too long for one message. Send it in parts." The words stay in the box. |
+
+**5. Addresses.** The relay listens on `127.0.0.1`. It has no option for another host, and it takes a port alone.
+
+### The relay
+
+One file, `relay/relay.mjs`, with Node and nothing else.
+
+- `POST /<mailbox>` appends the body. A mailbox is 32 hexadecimal digits. Over 256 KiB is refused (413).
+- `GET /<mailbox>?after=<position>` is a stream of events: what is there after the position, then each letter as it comes.
+  A position names the run of the relay that gave it. After a restart an old one means the beginning.
+- It keeps letters in memory, for 14 days, and at most 64 MiB of them in all. The oldest go first.
+
+*Why not the framework's file server?* `serve.mjs` serves the page here too, and it already holds one small mailbox of its
+own, the place of a deck. It exports nothing and takes no route from outside, so the relay is a second process beside it.
+The page names the relay's address in one place, `index.html`.
+
+### The envelope
+
+`web/page/envelope.ts`, over WebCrypto: HKDF-SHA-256 from `shared` gives, for each direction, the mailbox's name and an
+AES-256-GCM key. Each letter has a fresh random nonce of 12 bytes. Its length is written before it, and zeros fill it up to
+1 KiB, 2 KiB, 4 KiB and so on, so the relay sees one of nine sizes. What is too large is dropped before it is opened, what
+does not open is dropped before it is parsed, and what opens and is no letter changes nothing.
+
+### Five questions for each concept
+
+**`Shared`.** *Meaning:* the one value that both people have and the relay has not. *Already there:* the talk's nonce was
+such a value, and it is now derived from this one. *Law:* two programs with one `Shared` have one genesis, the same two
+mailboxes and the same two keys. *By construction:* a talk whose nonce and secret do not belong together cannot be written.
+*What goes:* the nonce in the seat, in the invite and in what a device starts from.
+
+**The signed report.** *Meaning:* "I, this root, hold all of this." *Already there:* the letter said it, without saying who.
+*Law:* no letter that the other person did not sign changes a mark. *By construction:* only a report that verifies reaches
+the two sets of part 1. *What goes:* the guess from signed events, and a limit in the README.
+
+**A position.** *Meaning:* a place in one run of the relay's list. *Already there:* the browser's event stream has it, as
+the id of an event. *Law:* reading again from any earlier position gives the same talk. *By construction:* it is stored in
+one change with what it covers. *What goes:* nothing. Without it each opening would read 14 days again.
+
+**`Network::Trying`.** *Meaning:* the person asked, and there is no answer yet. *Already there:* no. *Law:* only an answer
+ends it. *What goes:* nothing.
+
+### What the person sees
+
+| State | What the person sees |
+|---|---|
+| Sending, with a relay | As in part 1. A letter leaves and nothing says so. "arrived" comes when the other phone has told that it holds the message. |
+| The relay is not reached | One line at the foot: "No connection. What you write is kept here and goes when it is back.", with "Try now". |
+| The relay is not reached during the first meeting | "No connection. The talk opens when it is back.", with "Try now". |
+| "Try now", just tapped | The line says "Trying…" at once. |
+| Done | The line goes. |
+| Not done | The first line again. |
+| Something did not open | "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.", with "All right". |
+| "All right" | The line goes, and that letter is not read again. |
+| The message is too long | "This is too long for one message. Send it in parts." The words are in the box. |
+| Opening after a long time | The talk with everything that arrived, at its end. |
+
+The first drawing had a second state, "Nothing could be sent or fetched since 19:05", for a relay that is away for a
+while. It is the same fact with the same thing to do, so one line serves both.
+
+`/` is one phone now. Two browser windows are two people when the browser keeps them apart, so the second one is a private
+window.
+
+### Two simplicities
+
+*Behavior.* The person learns one button. Nothing is said of a relay, of a full one, or of a lost one. *Code.* The cable
+goes: both ways to run the page use the relay. A list of letters is heard where one was, and that costs no code and makes
+the opening of a phone that was away one reading in place of many.
+
+### The order of the work
+
+1. `Shared` in the place of the nonce, and the signed report.
+2. Many letters heard as one, letters that fit, and a message that is too long.
+3. The relay with its test. 4. The envelope with its test. 5. The page over both, and the cable goes.
+6. The scenes: two browsers over the relay, one of them offline, and the relay emptied in the middle.
+
+### Where the code departs from this note
+
+- The page with two phones side by side is gone. This note kept it first. Two windows are two people now, and the scenes
+  play two browsers, so nothing used it, and it needed its own switches for the network.
+- A position is the name of a letter, not a place in one run of the relay. When the relay does not hold that letter, it
+  dropped it, so everything that is left came later, and the stream starts with that. No run has to be named.
+- The pages of the first meeting say that there is no connection. This note had it for the talk alone. The pictures showed
+  a code on a phone that could never hear an answer, without a word about it.
+- A browser that goes offline does not end a stream that is open, so the page ends it.
+- "Trying…" stands as high as the line that it replaces. In the first picture the foot of the page moved under the finger.
+- The words "logs one line" hold for the relay by itself. `nix run .` shows the page's address alone, because it is the one
+  to open.
+
+### What stays open
+
+- Whoever has the invite can write objects without end. They count as part of what each phone holds, so a report can grow
+  until no letter carries it, and the talk stops. The README says so. A limit would have to say whose objects a program
+  may forget, and the exchange has no word for that.
+- A reader of a mailbox who has its name can add to it. Such a letter does not open, and the page says so once for all that
+  came together. The relay alone knows the name of a mailbox besides those who have the invite.
+
 ## The order of the work
 
 1. **The talk between two programs in one browser.** The schema, writing, the exchange, one reading for each person, the
    page, and two views side by side over a cable that is a function call. A cable that loses, repeats, reorders and cuts
    is the test of the law. A reload starts a new talk, because the keys and the store on the device come with part 2.
 2. **Who is who.** Keys, the invite, the answer, the numbers to read aloud, the store on the device, and leaving.
-3. **The relay and the envelope.** `nix run .` then serves both, and two browser windows are two people.
+3. **The relay and the envelope.** `nix run .` serves both, and two browser windows are two people.
 4. **`what-was-missing.md`, finished**, in the order of cost.
 
 ## Where this departs from the note
