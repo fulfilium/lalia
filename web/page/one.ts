@@ -20,9 +20,10 @@ export namespace one {
     return scrollHeight - clientHeight - scrollTop <= NEAR
   }
 
-  // The link that opened this page. It leaves the address at once, so it does not stay in the history.
+  // The link that opened this page, as it stands: ours has nothing escaped. It leaves the address at once, so it does not
+  // stay in the history.
   const opened = (): string => {
-    const link = decodeURIComponent(location.hash.slice(1))
+    const link = location.hash.slice(1)
     history.replaceState(null, "", location.pathname + location.search)
     return link
   }
