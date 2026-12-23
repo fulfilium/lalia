@@ -48,7 +48,7 @@ type Effects = Vec<<Lalia as Program>::Effect>;
 /// A letter arrives, as the host hands it over.
 fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
     page.hear(
-        Msg::Heard(from.tell()),
+        Msg::Heard(vec![from.tell()]),
         Hearing::Reading,
         &Covered::default(),
     )
@@ -59,7 +59,7 @@ fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
 /// Both hold what the other wrote.
 fn meet(page: &mut Runtime<Lalia>, bo: &mut Talk) {
     for _ in 0..2 {
-        bo.hear(chat(page).talk.tell());
+        bo.hear(vec![chat(page).talk.tell()]);
         arrives(page, bo);
         page.apply();
     }
@@ -150,7 +150,7 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
         (vec!["first".to_owned(), "last".to_owned()], 0)
     );
     // A letter that comes after it stands at the end at once, and the late one still waits.
-    bo.hear(chat(&page).talk.tell());
+    bo.hear(vec![chat(&page).talk.tell()]);
     bo.say(words("next"), at(20)).expect("said");
     see_all(&mut page);
     arrives(&mut page, &bo);
@@ -182,7 +182,7 @@ fn a_mark_does_not_wait() {
     page.own(Msg::Sent(words("good night"), at(1)));
     see_all(&mut page);
     assert_eq!(Lalia::unanswered(page.model()).len(), 1);
-    bo.hear(chat(&page).talk.tell());
+    bo.hear(vec![chat(&page).talk.tell()]);
     arrives(&mut page, &bo);
     assert_eq!(
         (Lalia::unanswered(page.model()).len(), page.waiting()),

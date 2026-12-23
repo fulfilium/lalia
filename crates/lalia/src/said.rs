@@ -1,5 +1,7 @@
 //! A message as the store keeps it.
 
+use std::fmt;
+
 use prodrome::event::Hash;
 use prodrome::fold::sole::{One, Only, Whole};
 use prodrome::literal::codec::{Constructor, Fields, Literal};
@@ -7,7 +9,26 @@ use prodrome::literal::{ProdromeError, Value};
 use prodrome::schema::headed::{self, Body, Stored};
 use prodrome::sign::PublicKey;
 
-/// What a person wrote: words with something in them, without the space around them.
+/// How many characters one message has at most, so that it fits in one letter however they are printed.
+const MOST: usize = 10_000;
+
+/// Why a text is no message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfit {
+    Blank,
+    TooLong,
+}
+
+impl fmt::Display for Unfit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Blank => "no words",
+            Self::TooLong => "too many words",
+        })
+    }
+}
+
+/// What a person wrote: words with something in them, without the space around them, that fit in one letter.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Words(String);
 
@@ -19,11 +40,12 @@ impl Words {
 }
 
 impl TryFrom<String> for Words {
-    type Error = &'static str;
+    type Error = Unfit;
 
     fn try_from(text: String) -> Result<Self, Self::Error> {
         match text.trim() {
-            "" => Err("no words"),
+            "" => Err(Unfit::Blank),
+            words if words.chars().count() > MOST => Err(Unfit::TooLong),
             words => Ok(Self(words.to_owned())),
         }
     }

@@ -3,14 +3,14 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
-use prosopon::{Never, Nothing, Reply, ToastKind, answered};
+use prosopon::{Never, Nothing, Reply, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
 use viewtree::state::ObjectKey;
 use viewtree::{Answer, Beside, Handle, Node, Program, Scroll, Source, Subs};
 
-use crate::chat::{Chat, END, Reader};
+use crate::chat::{Chat, END, Reader, refusal};
 use crate::flags::{Device, Flags, Fresh, Store};
 use crate::letter::{self, Letter};
 use crate::meeting::{Broken, How, Kept, Link, Numbers, Seat, Whom};
@@ -125,7 +125,7 @@ pub enum Msg {
     Sent(Words, DateTime<Utc>),
     /// The words that were sent while the clock told no time.
     Unsent(Words),
-    Heard(Letter),
+    Heard(Vec<Letter>),
     /// Show the messages that are not in view.
     Show,
     /// Show what leaving means.
@@ -493,10 +493,7 @@ impl Program for Lalia {
                 model.stage = Stage::Nobody(fresh);
                 Vec::new()
             }
-            Msg::NotKept => vec![Effect::Toast {
-                words: NOT_KEPT.to_owned(),
-                kind: ToastKind::Error,
-            }],
+            Msg::NotKept => vec![refusal(NOT_KEPT)],
             Msg::Beside(store) => model.chat(|chat| chat.join(store)),
             Msg::Typed(draft) => model.chat(|chat| {
                 chat.draft = draft;
@@ -514,7 +511,7 @@ impl Program for Lalia {
                 chat.reads(reader);
                 Vec::new()
             }),
-            Msg::Heard(letter) => model.hear(letter),
+            Msg::Heard(letters) => model.hear(letters),
             Msg::Network(network) => {
                 model.network = network;
                 match network {
@@ -584,21 +581,21 @@ impl Model {
         }
     }
 
-    fn hear(&mut self, letter: Letter) -> Vec<Effect> {
+    fn hear(&mut self, letters: Vec<Letter>) -> Vec<Effect> {
         match &mut self.stage {
             Stage::Inviting { seat, offers, .. } => {
-                offers.extend(offered(letter));
+                offers.extend(offered(letters));
                 offers.remove(seat.key.public());
                 self.compare()
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let (news, answer) = talk.hear(letter);
+                let (news, answer) = talk.hear(letters);
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
                 self.stage = stage;
                 let first = [keep(&news)].into_iter().chain(answer.map(post));
                 first.chain(effects).collect()
             }
-            Stage::Talking(chat) => chat.hear(letter),
+            Stage::Talking(chat) => chat.hear(letters),
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
@@ -615,7 +612,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             ask: Stream::Letters,
             frame,
             ..
-        } => Letter::read(&frame).map(Msg::Heard),
+        } => Letter::read(&frame).map(|letter| Msg::Heard(vec![letter])),
         Input::Heard {
             ask: Stream::Device,
             frame,

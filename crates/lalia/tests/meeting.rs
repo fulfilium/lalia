@@ -70,7 +70,7 @@ fn carried(wire: &Wire) -> Letter {
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
     let covered = viewtree::Covered::default();
     let effects = phone
-        .hear(Msg::Heard(letter), Hearing::Reading, &covered)
+        .hear(Msg::Heard(vec![letter]), Hearing::Reading, &covered)
         .0
         .effects;
     phone.apply();
@@ -181,6 +181,31 @@ fn a_changed_invite_opens_no_talk_before_its_reader_says_so() {
     assert!(!is_talking(&bo));
 }
 
+/// The value that only the code of the answer shows is in no letter of either phone, from the invite to the talk.
+#[test]
+fn no_letter_holds_what_the_code_of_the_answer_shows() {
+    let (_, mut bo) = invited();
+    let shown = people::bo().shown(&name_of(&genesis()));
+    assert!(shows(&bo).ends_with(&shown.to_string()));
+    let took = Whom::Took(
+        people::bo().public().clone(),
+        How::Sight(shown.read_by(ada().public())),
+    );
+    let mut ada = phone(seated(took), None);
+    let (mut letters, mut told) = (Vec::new(), vec![tells(&mut bo)]);
+    let mut to_ada = true;
+    while let Some(letter) = told.pop() {
+        letters.push(letter.clone());
+        told = hears(if to_ada { &mut ada } else { &mut bo }, letter);
+        to_ada = !to_ada;
+    }
+    assert!(is_talking(&bo));
+    for letter in letters {
+        let text = serde_json::to_string(&Wire::from(letter)).expect("it prints");
+        assert!(!text.contains(&shown.to_string()));
+    }
+}
+
 /// Someone in between who learned what proves that ada saw bo's phone cannot say it of themselves.
 #[test]
 fn the_word_of_a_camera_holds_for_its_owner_alone() {
@@ -195,7 +220,7 @@ fn the_word_of_a_camera_holds_for_its_owner_alone() {
         };
         let inviter = seat.key.public().clone();
         let mut reader = Talk::enter(&genesis(), bo(), inviter);
-        reader.hear(seat.talk(bo().public()).tell());
+        reader.hear(vec![seat.talk(bo().public()).tell()]);
         assert_eq!(reader.taken(), taken);
     }
 }
@@ -270,12 +295,12 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
         .chain((0..9).map(|step| (step % 3, 3, false)));
     for (from, to, lost) in all_told {
         let letter = guests[from].tell();
-        match guests.get_mut(to) {
-            Some(guest) => guest.hear(letter),
-            None => inviter.hear(letter),
+        let answer = match guests.get_mut(to) {
+            Some(guest) => guest.hear(vec![letter]).1,
+            None => inviter.hear(vec![letter]).1,
         };
         if !lost {
-            guests[from].hear(inviter.tell());
+            guests[from].hear(answer.into_iter().collect());
         }
         assert!([Taken::Nobody, told].contains(&guests[0].taken()));
         for other in &guests[1..] {
@@ -301,7 +326,7 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let mut talk = Talk::enter(&genesis(), bo(), them.clone());
     let mut store = Store::default();
     while let Some(letter) = told.pop() {
-        let (news, answer) = talk.hear(letter);
+        let (news, answer) = talk.hear(vec![letter]);
         store.prints.extend(news.prints.into_values());
         store.reached.extend(news.reached);
         told = answer.map_or_else(Vec::new, |answer| {

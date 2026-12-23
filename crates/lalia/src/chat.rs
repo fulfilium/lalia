@@ -9,10 +9,19 @@ use viewtree::Scroll;
 use crate::app::{Ask, Effect, keep, post, show_field};
 use crate::flags::Store;
 use crate::letter::Letter;
-use crate::said::Words;
+use crate::said::{Unfit, Words};
 use crate::talk::{Message, Place, Talk};
 
 const NO_CLOCK: &str = "Not sent: the clock of this device is not set. Set it, then send again.";
+
+const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
+
+pub(crate) fn refusal(words: &str) -> Effect {
+    Effect::Toast {
+        words: words.to_owned(),
+        kind: ToastKind::Error,
+    }
+}
 
 /// The box that a message is written in.
 pub(crate) const DRAFT: &str = "draft";
@@ -66,22 +75,29 @@ impl Chat {
 
     /// The words leave the box, and the caret stays in it. A press carries no time, so the program asks for it.
     pub(crate) fn send(&mut self) -> Vec<Effect> {
-        let words = Words::try_from(std::mem::take(&mut self.draft)).ok();
-        let time = words.map(|words| Effect::Timer {
-            ask: Ask::Time(words),
-            after: 0,
-        });
+        let first = match Words::try_from(self.draft.clone()) {
+            Ok(words) => {
+                self.draft.clear();
+                let ask = Ask::Time(words);
+                Some(Effect::Timer { ask, after: 0 })
+            }
+            Err(Unfit::Blank) => {
+                self.draft.clear();
+                None
+            }
+            Err(Unfit::TooLong) => Some(refusal(TOO_LONG)),
+        };
         let focus = Effect::Focus {
             field: DRAFT.to_owned(),
         };
-        time.into_iter().chain([focus]).collect()
+        first.into_iter().chain([focus]).collect()
     }
 
     pub(crate) fn sent(&mut self, words: &Words, now: DateTime<Utc>) -> Vec<Effect> {
         match self.talk.say(words.clone(), now) {
             Ok(news) => {
                 self.unseen.clear();
-                vec![keep(&news), post(self.talk.tell()), END]
+                vec![keep(&news), post(self.talk.telling(&news)), END]
             }
             Err(_) => self.unsent(words),
         }
@@ -90,14 +106,11 @@ impl Chat {
     /// Gives the words back to the box.
     pub(crate) fn unsent(&mut self, words: &Words) -> Vec<Effect> {
         words.as_str().clone_into(&mut self.draft);
-        vec![Effect::Toast {
-            words: NO_CLOCK.to_owned(),
-            kind: ToastKind::Error,
-        }]
+        vec![refusal(NO_CLOCK)]
     }
 
-    pub(crate) fn hear(&mut self, letter: Letter) -> Vec<Effect> {
-        let ((news, answer), follow) = self.reading(|talk| talk.hear(letter));
+    pub(crate) fn hear(&mut self, letters: Vec<Letter>) -> Vec<Effect> {
+        let ((news, answer), follow) = self.reading(|talk| talk.hear(letters));
         let kept = std::iter::once(keep(&news));
         kept.chain(answer.map(post)).chain(follow).collect()
     }
