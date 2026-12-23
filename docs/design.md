@@ -109,8 +109,8 @@ button. "Leave" is two presses with the truth between them, and no page needs a 
 | **Leaving.** What goes, and what the other person keeps. | <img src="drawings/leaving.png" width="260"> |
 | **The invite was already used.** | <img src="drawings/invite-used.png" width="260"> |
 | **An invite, when there is a talk already.** | <img src="drawings/busy.png" width="260"> |
-| **Something could not be opened** (part 3). | <img src="drawings/not-opened.png" width="260"> |
-| **The relay has not been reached for a while** (part 3). | <img src="drawings/relay-away.png" width="260"> |
+| **Something could not be opened**. | <img src="drawings/not-opened.png" width="260"> |
+| **The relay has not been reached**. Its words are shorter now: see part 3. | <img src="drawings/relay-away.png" width="260"> |
 
 What changed between the first drawing and these: the Send button was unavailable while the box was empty, and it said
 why. It then changed its size and its line at the first letter, so the box moved under the finger. Now the button is
@@ -223,7 +223,7 @@ can be added later without a change to what is stored.
 
 **What is kept on the device?** Only what parsed as an object. A text that is no object is dropped in `hear`, before
 anything is stored. An object whose parents are missing is kept, because the exchange completes it. The other person can
-still fill the device with true objects. The limit on the size of a letter is part of the envelope, in part 3.
+still fill the device with true objects. The limit on the size of a letter is part of the envelope.
 
 **Two tabs of one person.** Each tab is a program on the same device. A print that one stores is told to the other by the
 browser (`storage`), and it is joined as a letter's prints are. When both write at once, both messages are in the set
@@ -422,6 +422,7 @@ ends it. *What goes:* nothing.
 |---|---|
 | Sending, with a relay | As in part 1. A letter leaves and nothing says so. "arrived" comes when the other phone has told that it holds the message. |
 | The relay is not reached | One line at the foot: "No connection. What you write is kept here and goes when it is back.", with "Try now". |
+| The relay is not reached during the first meeting | "No connection. The talk opens when it is back.", with "Try now". |
 | "Try now", just tapped | The line says "Trying…" at once. |
 | Done | The line goes. |
 | Not done | The first line again. |
@@ -434,7 +435,7 @@ The first drawing had a second state, "Nothing could be sent or fetched since 19
 while. It is the same fact with the same thing to do, so one line serves both.
 
 `/` is one phone now. Two browser windows are two people when the browser keeps them apart, so the second one is a private
-window. `/?two` shows both phones side by side, as before, and each has a switch for its network.
+window.
 
 ### Two simplicities
 
@@ -448,6 +449,27 @@ the opening of a phone that was away one reading in place of many.
 2. Many letters heard as one, letters that fit, and a message that is too long.
 3. The relay with its test. 4. The envelope with its test. 5. The page over both, and the cable goes.
 6. The scenes: two browsers over the relay, one of them offline, and the relay emptied in the middle.
+
+### Where the code departs from this note
+
+- The page with two phones side by side is gone. This note kept it first. Two windows are two people now, and the scenes
+  play two browsers, so nothing used it, and it needed its own switches for the network.
+- A position is the name of a letter, not a place in one run of the relay. When the relay does not hold that letter, it
+  dropped it, so everything that is left came later, and the stream starts with that. No run has to be named.
+- The pages of the first meeting say that there is no connection. This note had it for the talk alone. The pictures showed
+  a code on a phone that could never hear an answer, without a word about it.
+- A browser that goes offline does not end a stream that is open, so the page ends it.
+- "Trying…" stands as high as the line that it replaces. In the first picture the foot of the page moved under the finger.
+- The words "logs one line" hold for the relay by itself. `nix run .` shows the page's address alone, because it is the one
+  to open.
+
+### What stays open
+
+- Whoever has the invite can write objects without end. They count as part of what each phone holds, so a report can grow
+  until no letter carries it, and the talk stops. The README says so. A limit would have to say whose objects a program
+  may forget, and the exchange has no word for that.
+- A reader of a mailbox who has its name can add to it. Such a letter does not open, and the page says so once for all that
+  came together. The relay alone knows the name of a mailbox besides those who have the invite.
 
 ## The order of the work
 

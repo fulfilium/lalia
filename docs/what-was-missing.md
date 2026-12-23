@@ -149,6 +149,8 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 
 ### 18. No scene can press inside a frame
 
+*No longer needed here: since the relay, each phone is a browser of its own.*
+
 - **Wanted:** two people's pages in one window, in the browser scene.
 - **Looked:** `web/e2e/cdp.ts`. `clickNode` measures an element against its own frame's corner and presses at that point
   of the window.
@@ -287,7 +289,52 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 ### 34. The exchange with a third program that can write
 
 - **Wanted:** two programs to reach the same set although a stranger with the invite reports too.
-- **Looked:** the note's exchange. It takes the other side's report as the other side's.
-- **Did:** where a report cannot be read to its end, what the other person's signed events rest on decides what they hold.
-  A report itself is still nobody's: a stranger can make a message say "arrived".
-- **Would serve:** a report that its writer signs, in the library's exchange.
+- **Looked:** the note's exchange. It takes the other side's report as the other side's, and a report names no writer.
+- **Did:** `crates/lalia/src/letter.rs` signs what a letter says that its writer holds. A report of the other person decides
+  the marks and what they lack. A report of anyone else is answered and not believed. `Key::sign` signs the name of an
+  object, so the report is hashed as if it were one.
+- **Would serve:** a report that its writer signs, in the library's exchange, and a way to sign bytes that are no object,
+  with a word before them that no object begins with.
+
+## The relay
+
+### 35. Nothing to carry sealed letters
+
+- **Wanted:** a mailbox that is appended to and read after a position.
+- **Looked:** `web/serve.mjs`, which every built page brings. It has one such thing, the place of a deck, and takes no other
+  route. The Prodrome's relay reads what it carries, so it is a peer and not this.
+- **Did:** `relay/relay.mjs`, 75 lines, as a second process on a second port.
+- **Would serve:** this file in the Prodrome, beside its note about two owners. It names nothing of this application.
+
+### 36. The envelope
+
+- **Wanted:** a text sealed for one direction, with its size hidden.
+- **Looked:** both libraries for `subtle`, `seal` and `encrypt`. The note describes it and nothing has it.
+- **Did:** `web/page/envelope.ts`, 60 lines over WebCrypto, with its laws as a test.
+- **Would serve:** the same file in the library, because a mistake in it is silent, and each application would make its own.
+
+### 37. A stream that an application opens itself
+
+- **Wanted:** the framework's reconnection for a stream that starts after a position, on another server.
+- **Looked:** `web/src/prosopon/stream.ts`. It is good and reusable. It hands over the data of an event and not its id. It
+  opens a stream again only when it gave that stream up. It does not notice that the browser went offline, or that a post
+  to the same server failed.
+- **Did:** the relay writes the position into the data too, and `web/page/mail.ts` closes and opens the stream in those
+  cases.
+- **Would serve:** the id beside the data, `offline` as a failure, and a function that says "look again now".
+
+### 38. A stream has a path and nothing else
+
+- **Wanted:** a subscription that says whose mailbox it reads, and with which secret.
+- **Looked:** `prosopon::stream(ask, path)`. An effect takes a typed body, and a source takes a text.
+- **Did:** the secret of the talk is a part of a path that looks like an address, and only the page reads it. Nothing
+  sends it, and a host that wrote paths into a log would write the secret.
+- **Would serve:** a source of the application's own type, as `Parcel` is for a post.
+
+### 39. Scenes with two people
+
+- **Wanted:** two browsers and a second server in one scene.
+- **Looked:** `web/e2e/harness.ts` and `cdp.ts`. `launch` gives a second browser, and that works well.
+- **Did:** `served`, which runs a command and waits for its address, is not exported, so the scene has its own. A hook made
+  inside a scene ends with that scene, which cost one round.
+- **Would serve:** `served` exported, with a way to stop what it started.

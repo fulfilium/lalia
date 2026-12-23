@@ -1,8 +1,7 @@
 # lalia
 
-A small chat between two people. Each person's program holds the whole talk, and it works with no network. When the relay
-is built, it will carry sealed messages, and nobody in the middle will be able to read them. Today there is no middle:
-both phones are on one page of your own machine.
+A small chat between two people. Each person's program holds the whole talk, and it works with no network. Between the
+two stands a relay that carries sealed messages, and it cannot read them.
 
 ## Try it
 
@@ -12,35 +11,43 @@ With [Nix](https://nixos.org) installed:
 nix run .
 ```
 
-Open the address that it prints. It is on your own machine, `127.0.0.1:8788`, and nobody else can open it. The page shows
-two phones side by side, Ada's and Bo's.
+It serves the page on `127.0.0.1:8788` and the relay on `127.0.0.1:8789`. Both are on your own machine, and nobody else can
+open them. Two browser windows are two people when the browser keeps them apart, so the second one is a private window:
 
-1. On Ada's phone, press "Invite someone". A code appears.
-2. Press "Camera" over Bo's phone. It reads the code on Ada's, and Bo's phone shows a code back.
-3. Press "Camera" over Ada's phone, and then "Yes, open the talk".
-4. Write on one and read on the other. Take the network away from one of them, write on both, and give it back.
+1. In the first window, open the address and press "Invite someone". Under "They are somewhere else", copy the link.
+2. Open the link in a private window. Under "They are somewhere else", it shows numbers.
+3. Type the numbers in the first window. The talk opens there. Then say in the private window that it has opened.
+4. Write in one and read in the other.
+
+With two phones in one room, each camera reads the other's screen in place of steps 1 to 3. Nothing here is served to a
+phone yet: where a page and a relay run for others is not decided.
 
 ## What works today
 
-Two of four parts: two people meet, and write to each other, in one browser. The two programs are joined by a cable that
-is a function call. A reload keeps the talk. Still to come is the relay that carries it between two devices.
-[`docs/design.md`](docs/design.md) says what a talk means and shows each page.
+Three of four parts: two people meet, and write to each other over a relay. What is left is the last look at
+[`docs/what-was-missing.md`](docs/what-was-missing.md). [`docs/design.md`](docs/design.md) says what a talk means and shows
+each page.
 
 ## What it protects, and what it does not
 
 - **Nobody can write in the other person's name.** Each message is signed. Your program shows a message as theirs only
   when their key made the signature.
+- **The relay cannot read or change a message.** It sees sealed texts of a few sizes. It does see when they pass, how large
+  they are within those sizes, which two mailboxes belong to one address on the network, and that address. It can also keep
+  a message back, or lose it.
 - **Nobody can lose a message for you without a sign.** Your message says "arrived" when the other person's program has
-  said that it holds it. Until then your program sends it again whenever the two meet.
+  signed that it holds it. Until then your program sends it again whenever the two meet.
 - **Nobody can stand between you two without a sign.** When you are in one room, each camera reads the other phone, and
   that is enough. When you are not, the invite could be changed on its way. So the person who invited types the numbers
   that the other reads aloud, and the other says whether the talk opened. Both talks stay shut until then.
 - **This depends on two true answers.** The page asks the person who invited whether their own camera read the code. It
   asks the person who answered whether the talk opened on the other phone. Someone who says yes without having looked or
   called can end up in a talk with a stranger.
-- **Whoever sees the invite can read the talk.** They cannot write in your name or in the other person's. They
-  can make your program say "arrived" too early. It tells you when another phone has opened the invite and has reached
-  yours.
+- **Whoever sees the invite can read the talk,** as long as it lasts. They cannot write in your name or in the other
+  person's, and they cannot make a message say "arrived". They can fill the talk with rubbish, so that it gets slow or
+  stops. Your program tells you when another phone has opened the invite and has reached yours.
+- **There is no forward secrecy.** One secret, the one in the invite, seals every message. Whoever gets hold of it and has
+  recorded the sealed messages can read all of them, the old ones too.
 - **Whoever holds your unlocked phone holds the talk.** The messages and your secret are in the browser's storage, and
   this program does not lock them. "Leave this talk" removes them from your phone.
 - **The browser can throw the talk away.** Clearing the site's data removes it. Some browsers do that by themselves when
@@ -51,18 +58,14 @@ is a function call. A reload keeps the talk. Still to come is the relay that car
 - **The time beside a message is what its writer's device said.** A person whose clock is wrong, or who wants to, can
   write a message with another time.
 
-Two more things will be true when the relay is built, and the README says so now because they are part of the design. The
-relay will not be able to read or change a message, but it will see when messages pass and how large they are. And there
-is no forward secrecy: whoever gets hold of the secret in the invite, and has recorded the sealed messages, can read all
-of them, the old ones too.
-
 ## The parts of this repository
 
 | | |
 |---|---|
 | `crates/lalia` | The talk, the invite, the letters between two programs, and the page. |
-| `web/page` | What the page needs of the browser, what the device keeps, and the cable. |
-| `web/e2e` | The scenes that play the whole way in a browser. |
+| `relay/relay.mjs` | The relay, in one file. |
+| `web/page` | What the page needs of the browser, what the device keeps, and the envelope. |
+| `web/test`, `web/e2e` | The laws of the envelope, and the scenes that play the whole way in two browsers. |
 | `scripts/check.sh` | Runs what CI runs. |
 | [`docs/design.md`](docs/design.md) | What a talk means, and what a person sees. |
 | [`docs/what-was-missing.md`](docs/what-was-missing.md) | What the two libraries did not serve. |
