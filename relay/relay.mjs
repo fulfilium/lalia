@@ -6,6 +6,10 @@
 //
 // An event of the stream is one letter's name and, on the lines after it, the letters up to that one in base64. A name that
 // the relay does not hold is of a letter that it dropped, so all that is left came later, and the stream starts with that.
+//
+// A copy must keep that it logs and repeats nothing of what it is sent, that every size has a limit, and that an unknown name
+// starts at the beginning. It may change the limits, where letters are held, and the form of an event. A relay that others
+// can reach needs a limit for each sender too: here anyone can push the letters of others out.
 
 import { randomUUID } from "node:crypto"
 import { createServer } from "node:http"

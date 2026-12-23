@@ -1,5 +1,9 @@
 // What the relay sees of a letter: a mailbox and a sealed text of one of nine sizes. The mailbox and the key of each
 // direction are derived from the 32 bytes that the invite shares, with the browser's own cryptography.
+//
+// A copy must keep a key for each direction, a new random nonce for each letter, the length inside the seal, and one answer
+// for all that does not open. The shared bytes must be random, because a word that a person chose can be guessed. It may
+// change the sizes, with the relay's limit, and must change the name `lalia` in what the keys are derived from.
 
 export namespace envelope {
   // Who writes: the person who invited, or a person who answered.
