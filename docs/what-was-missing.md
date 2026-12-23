@@ -302,7 +302,7 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 
 - **Wanted:** a mailbox that is appended to and read after a position.
 - **Looked:** `web/serve.mjs`, which every built page brings. It has one such thing, the place of a deck, and takes no other
-  route. The Prodrome's relay reads what it carries, so it is a peer and not this.
+  route. The Prodrome's note about two owners describes a relay, and no code has it.
 - **Did:** `relay/relay.mjs`, 75 lines, as a second process on a second port.
 - **Would serve:** this file in the Prodrome, beside its note about two owners. It names nothing of this application.
 

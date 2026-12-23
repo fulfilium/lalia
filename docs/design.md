@@ -309,7 +309,8 @@ page around the two phones no longer mints keys. One function opens every page.
 - A new phone is a new talk, and not a second root.
 - When a report names something that is not held here, what to send is not decided by all that was ever reported. It is
   decided by what the other person's signed events rest on. The test of the law above found the reason: a stranger with
-  the invite can report too, and could so keep the inviter's word from the one who was taken.
+  the invite can report too, and could so keep the inviter's word from the one who was taken. Part 3 replaced this: a report is signed, and only the other
+  person's counts.
 
 ### What was built otherwise than drawn
 
