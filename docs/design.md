@@ -12,7 +12,7 @@ Talk          = a set of objects, closed under parents
 said root     : Talk -> a map from Place to Words      Place = (time, name, root), in that order
 shown a b     = said a  joined with  said b            the keys differ, because each holds its root
 hear          = union of the sets
-arrived x     = x is in said(my root) of the objects that the other program has reported
+arrived x     = the other program has reported x and my signature on it
 ```
 
 - **A message** is the word of one root key. The reader labels it by the root that proved it, never by the name that
@@ -154,8 +154,7 @@ ones `Above`, and an exchange never depends on it. *By construction:* only `Msg:
 
 *Behavior.* The person learns one mark and one line. There is one way to send. An error speaks only when the person can
 do something. *Code.* The exchange is two functions. The talk is read again as a whole after each change, which is simple
-and costs time in a long talk: with 1,000 messages, writing one more took 38 ms in the test build. Part 2
-keeps a talk over a reload, so it does better: see there. *Where both differ:* a message that waits costs the person one line and one press, and
+and costs time in a long talk. Part 2 keeps a talk over a reload, so it measures this and does better: see "Time" there. *Where both differ:* a message that waits costs the person one line and one press, and
 the code one set. Without it, a message would push away the line that they are reading.
 
 ## Part 2: who is who
@@ -214,11 +213,27 @@ browser (`storage`), and it is joined as a letter's prints are. When both write 
 and both tabs show both. When one tab changes the seat (it leaves, or it takes an answer), the other starts again
 from the device. The camera needs this: it opens the answer in a new tab, and the old one follows.
 
-**Time.** Measured in the browser, below.
+**Time.** One more message in a talk of 1,000, in Chromium, from the press to the next picture (the middle of five), and
+one letter typed in the box. "A slow phone" is the same machine with the browser's processor slowed four times.
+
+| | One more message | On a slow phone | One letter | On a slow phone | Opening the talk, slow phone |
+|---|---|---|---|---|---|
+| Before these changes | 111 ms | 509 ms | 18 ms | 91 ms | 1.9 s |
+| Now | 40 ms | 178 ms | 2 ms | 10 ms | 2.0 s |
+
+Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where it
+was 739 KB, before the server's compression). The list of messages is a `lazy` part of the page, so a letter typed does
+not draw it again. And a message that I write is added to the reading: my signature on my own message adds that message
+and changes nothing else, so the talk is not read again as a whole. A message that arrives still is, because a key object
+in a letter can change what was read before. The property test `what_was_kept_is_the_talk` compares the two ways of
+reading. What is left is the browser's work on 1,000 rows and the full reading of a letter. Both are for the libraries to
+serve: a list that draws only what is near the window, and a reading that takes the new objects alone (entries 24 and
+31).
 
 ### The types
 
-- `Seat { secret, nonce, whom: Whom }`, with one JSON form that the device keeps.
+- `Seat { key, genesis, whom: Whom }`, with one JSON form that the device keeps. It has no `Debug`, so no log or error
+  can print the secret.
 - `Link::Invite | Link::Answer`, read once from the text after `#`. A text that is neither is `Link::Broken`, and the
   page says that a part of the link is missing. The page takes the text out of the address at once, so it does not stay
   in the history.
@@ -246,7 +261,7 @@ place. *What goes:* saving and loading a talk as one document, which two tabs wo
 | Act | Just tapped | On its way | Refused | Done | Undone |
 |---|---|---|---|---|---|
 | Invite someone | The code stands there. It needs no network. | Nothing to wait for. | Cannot be. | The code. | "Stop inviting". |
-| Copy the link | "Copied." | - | The library's own words, when the browser forbids it. | "Copied." | - |
+| Copy the link | "Copied" | - | The library's own words, when the browser forbids it. | "Copied" | - |
 | Type the numbers | The digits. | "Nothing has arrived from their phone yet. Leave this open." | "These are not the numbers of the phone that answered. …" | The talk opens. | "Leave this talk". |
 | Open the talk after the camera | The talk stands there. | - | "This code is for the phone that sent the invite." | The talk. | "Leave this talk". |
 | Leave | The first page stands there. | - | Cannot be. | The first page. | Not offered: the words before the button say so. |
@@ -266,6 +281,15 @@ page around the two phones no longer mints keys. One function opens every page.
 - A message rests on what its writer held (`deps`). In part 1 each message stood alone, so `hold` named every message.
   Now `hold` names one or two, and a message that is missing before another one is seen to be missing.
 - A new phone is a new talk, and not a second root.
+
+### What was built otherwise than drawn
+
+- "Answering" got the fold "Stop", so a person who opened a wrong invite is not held on that page.
+- After wrong numbers the page scrolls until the words about them and "Stop inviting" are both in view. The first picture
+  of the built page cut the words off at the window's edge.
+- The camera of a phone is a button beside the network's switch, over each of the two phones. It opens the link that the
+  other phone's code holds. A real camera reads the same picture: the codes in the scene's pictures were read by a
+  separate decoder.
 
 ## The order of the work
 

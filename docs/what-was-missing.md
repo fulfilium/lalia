@@ -69,8 +69,9 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 
 - **Wanted:** "Leave" to look different from "Copy the link".
 - **Looked:** `components::button`, `components::action_sheet::Tone`.
-- **Did:** nothing yet. The drawing shows it as any other button.
-- **Would serve:** `Tone` on `button`, as an action of a sheet has it.
+- **Did:** what a person seldom wants stands in a `Disclosure`, the one quiet control, and the button is inside. On the
+  page of a talk, "Show" beside a new message is then as strong as "Send".
+- **Would serve:** `Tone` on `button`, as an action of a sheet has it, with one more tone that is quiet.
 
 ### 9. A list knows no "mine and theirs"
 
@@ -201,8 +202,77 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 
 ### 24. A talk is read again from its texts after each change
 
-- **Wanted:** to add two objects to a `Dag` that I hold.
-- **Looked:** `Dag`. The store's replica can append and is not a value that a program's model can clone.
-- **Did:** built the `Dag` again from every text. With 1,000 messages one more took 38 ms in the test build, and `hold` was
-  67 KB.
-- **Would serve:** `Dag::with(objects)`, which shares what it had, and stage 2 of the note for the size of `hold`.
+- **Wanted:** to add two objects to a `Dag` that I hold, and to read what they add.
+- **Looked:** `Dag`, `Proof`, `prove`.
+- **Did:** used `Dag::grow` and `Dag::holds`, which are hidden from the documentation and serve the first half well. The
+  proof is made again as a whole. In a talk of 1,000 messages that is about 11 ms for each of the two roots in the test
+  build, and each letter pays it. For my own message I add it to the reading by hand, because I know that my signature
+  on it adds nothing else.
+- **Would serve:** `Dag::grow` and `Dag::holds` in the documentation, and `Proof::with(objects)`, which reads the new objects
+  alone when none of them is about a key.
+
+### 25. The parser reads an object that is not in its one form
+
+- **Wanted:** to keep a stranger's text as it came, under the name of that text.
+- **Looked:** `parse_envelope`, `canonical_envelope`. The parser reads other spacing and other quotes.
+- **Did:** printed each parsed object again, and dropped it when the print was not the text. Otherwise my program would send
+  it on under another name, and the other side would ask for the first one for ever.
+- **Would serve:** one function from a stranger's text to a name and an object, which refuses a text in another form. Stage 1
+  of the note can be this function.
+
+### 26. A `Secret` cannot be kept
+
+- **Wanted:** to hold a key in a program's model, which is cloned, and to store it on the device.
+- **Looked:** `prodrome::sign::Secret`. It has no `Clone`, and it does not give its text back. Both are good reasons for a
+  server's key.
+- **Did:** `Key`, which holds the text beside an `Rc<Secret>`, with no `Debug`.
+- **Would serve:** `Secret::to_text`, with a name that says what it gives away, and `Clone`.
+
+## The device
+
+### 27. Nothing keeps a program's state on the device
+
+- **Wanted:** a talk that is there after a reload, with no server.
+- **Looked:** `docs/DESIGN.md`, `prosopon-store`, `web/src/prosopon`. The store's cache is of what a server said.
+- **Did:** `web/page/device.ts`, 80 lines: one key of `localStorage` for each object, a post to `/device` as an effect,
+  and the refusal when the storage is full.
+- **Would serve:** a place for a set of named texts that only grows, over the browser's database, as an effect to add and as
+  part of the flags.
+
+### 28. Two pages of one person
+
+- **Wanted:** a second tab to show what the first one wrote.
+- **Looked:** for a word on it in both libraries. A relay's stream would serve it, and only with a network.
+- **Did:** the browser's `storage` event as a stream of the program, and `join`.
+- **Would serve:** the same place as in entry 27, with a subscription to what other pages added.
+
+### 29. A picture of a code
+
+- **Wanted:** a link as a code that a camera reads.
+- **Looked:** the catalogue, and `Attr::Src` with a `data:` address, which the painter drops.
+- **Did:** the crate `qrcodegen`, an export of the module, and the host's door for foreign HTML, which was made for
+  something else.
+- **Would serve:** a component `Code` that takes a text and draws the picture.
+
+### 30. A box for digits
+
+- **Wanted:** the phone's keyboard of digits for the numbers.
+- **Looked:** `components::field::Kind`.
+- **Did:** `Kind::Line`, so the person gets the keyboard of letters.
+- **Would serve:** `Kind::Digits`.
+
+### 31. A long list is drawn as a whole
+
+- **Wanted:** a talk of 1,000 messages to take one more without a wait.
+- **Looked:** `components::list`, `viewtree::lazy`, which helps while nothing in the list changes.
+- **Did:** `lazy` around the whole list. One new row still draws all 1,000. A press takes 40 ms in all, and 180 ms with
+  the processor slowed four times.
+- **Would serve:** `list` making each row a `lazy` part by itself, and later drawing only the rows near the window.
+
+### 32. The module is built for size only
+
+- **Wanted:** a faster program, for a larger file.
+- **Looked:** `wasmOf` in the flake. The profile is the application's, and `wasm-opt -Oz` after it is not.
+- **Did:** `opt-level = 3` in this repository's profile, which took the press from 111 ms to 61 ms.
+- **Would serve:** a word in `docs/DESIGN.md` that the profile may be changed and what it gives, and the level of
+  `wasm-opt` as an argument.
