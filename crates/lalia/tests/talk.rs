@@ -2,13 +2,14 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
+use lalia::key::Key;
 use lalia::letter::{Letter, Wire};
 use lalia::said::{Event, Says, Words};
-use lalia::talk::{By, Place, Reached, Talk};
+use lalia::talk::{By, News, Place, Reached, Talk};
 use prodrome::change::mk_change;
 use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome::fpl::datetime_of;
-use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
+use prodrome::sign::{KeyAdded, mk_key_revoked};
 use proptest::prelude::*;
 
 mod people;
@@ -48,6 +49,7 @@ fn meet(talks: &mut [Talk; 2]) -> usize {
         under_way.extend(
             talks[to]
                 .hear(carried(letter))
+                .1
                 .map(|answer| (1 - to, answer)),
         );
     }
@@ -133,6 +135,7 @@ fn play(talks: &mut [Talk; 2], turns: Vec<Turn>) -> usize {
                 under_way.extend(
                     talks[to]
                         .hear(carried(letter))
+                        .1
                         .map(|answer| (1 - to, answer)),
                 );
                 assert!(marks(&talks[to]) >= before, "a mark went away");
@@ -146,10 +149,23 @@ fn play(talks: &mut [Talk; 2], turns: Vec<Turn>) -> usize {
     written
 }
 
+#[derive(Default)]
+struct Kept {
+    prints: Vec<String>,
+    reached: BTreeSet<Hash>,
+}
+
+impl Kept {
+    fn add(&mut self, news: &News) {
+        self.prints.extend(news.prints.values().cloned());
+        self.reached.extend(news.reached.iter().copied());
+    }
+}
+
 /// What bo can write to harm ada, each signed by bo's own key.
 fn harm(which: usize, target: Hash) -> Vec<String> {
     let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis()));
-    let name = |key: &Secret| Actor::new(format!("k{}", key.public().as_str())).expect("a name");
+    let name = |key: &Key| key.actor().clone();
     let said = |actor: Actor, message: &str| {
         let time = datetime_of(at(7).naive_utc()).expect("a time");
         let event = Event::of(
@@ -169,10 +185,10 @@ fn harm(which: usize, target: Hash) -> Vec<String> {
         2 => Envelope::KeyAdded(KeyAdded {
             genesis,
             actor: name(&ada()),
-            key: bo().public(),
+            key: bo().public().clone(),
         }),
         _ => Envelope::KeyRevoked(
-            mk_key_revoked(genesis, vec![target], name(&ada()), ada().public())
+            mk_key_revoked(genesis, vec![target], name(&ada()), ada().public().clone())
                 .expect("a revocation"),
         ),
     };
@@ -218,6 +234,45 @@ proptest! {
         prop_assert_eq!(text(&talks[0]), text(&talks[1]));
     }
 
+    /// What the device kept opens as the same talk with the same marks, in whatever order it is read, and when two pages
+    /// of one person kept it together.
+    #[test]
+    fn what_was_kept_is_the_talk(
+        turns in prop::collection::vec((any::<bool>(), 0..3_usize, 0..50_i64), 1..20),
+    ) {
+        let [mut page, mut bo] = two();
+        let mut beside = page.clone();
+        let mut kept = Kept::default();
+        for (delivered, who, second) in turns {
+            let text = words(&format!("at {second}"));
+            match who {
+                0 => { bo.say(text, at(second)).expect("said"); }
+                1 => {
+                    let news = page.say(text, at(second)).expect("said");
+                    kept.add(&news);
+                    beside.join(news.prints.into_values(), &news.reached);
+                }
+                _ => {
+                    let news = beside.say(text, at(second)).expect("said");
+                    kept.add(&news);
+                    page.join(news.prints.into_values(), &news.reached);
+                }
+            }
+            if delivered {
+                for _ in 0..2 {
+                    bo.hear(page.tell());
+                    let news = page.hear(bo.tell()).0;
+                    kept.add(&news);
+                    beside.join(news.prints.into_values(), &news.reached);
+                }
+            }
+        }
+        prop_assert_eq!(beside.said(), page.said());
+        let [mut opened, _] = two();
+        opened.join(kept.prints.into_iter().rev(), &kept.reached);
+        prop_assert_eq!(opened.said(), page.said());
+    }
+
     #[test]
     fn a_text_that_is_no_letter_is_not_read(noise in ".*", name in "[0-9a-fA-F]{0,70}") {
         prop_assert_eq!(Letter::read(&noise), None);
@@ -233,9 +288,26 @@ proptest! {
         meet(&mut talks);
         let before = talks[0].said().clone();
         let letter = Letter { hold: talks[1].tell().hold, prints };
-        talks[0].hear(letter);
+        let (news, answer) = talks[0].hear(letter);
         prop_assert_eq!(talks[0].said(), &before);
+        prop_assert_eq!((news, answer), (News::default(), None));
     }
+}
+
+/// The parser reads a print with other spacing, and the program would send it on under another name.
+#[test]
+fn an_object_in_another_form_is_not_kept() {
+    let [mut ada, mut bo] = two();
+    ada.say(words("hello"), at(1)).expect("said");
+    let mut letter = ada.tell();
+    for print in &mut letter.prints {
+        *print = print.replace("(genesis", "( genesis");
+    }
+    let (news, _) = bo.hear(letter);
+    for (name, print) in &news.prints {
+        assert_eq!(*name, Hash::of_bytes(print.as_bytes()));
+    }
+    assert_eq!(bo.said().len(), 0);
 }
 
 #[test]
@@ -279,8 +351,15 @@ fn the_print_of_a_message_is_this() {
         .expect("a change");
     let key = format!("k{}", ada().public().as_str());
     let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis())).to_hex();
+    let rests_on = Talk::enter(&self::genesis(), ada(), bo().public().clone())
+        .tell()
+        .hold;
+    let rests_on = rests_on.first().expect("the registration").to_hex();
     assert_eq!(
-        change.replace(&key, "KEY").replace(&genesis, "GENESIS"),
-        r#"Change(genesis='GENESIS', deps=(), event=Said(message='KEY-1000000', at=datetime(1970, 1, 1, 0, 0, 1), actor='KEY', text="it's late\ngood night"))"#
+        change
+            .replace(&key, "KEY")
+            .replace(&genesis, "GENESIS")
+            .replace(&rests_on, "BEFORE"),
+        r#"Change(genesis='GENESIS', deps=('BEFORE',), event=Said(message='KEY-1000000', at=datetime(1970, 1, 1, 0, 0, 1), actor='KEY', text="it's late\ngood night"))"#
     );
 }

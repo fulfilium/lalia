@@ -1,12 +1,14 @@
 //! A message as the store keeps it.
 
+use prodrome::event::Hash;
 use prodrome::fold::sole::{One, Only, Whole};
 use prodrome::literal::codec::{Constructor, Fields, Literal};
 use prodrome::literal::{ProdromeError, Value};
 use prodrome::schema::headed::{self, Body, Stored};
+use prodrome::sign::PublicKey;
 
 /// What a person wrote: words with something in them, without the space around them.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Words(String);
 
 impl Words {
@@ -29,11 +31,36 @@ impl TryFrom<String> for Words {
 
 prodrome::text_literal!(Words => |words| words.0.clone());
 
-/// What an event of the talk says: the talk has one kind of event.
+/// The root key of a person, as an event names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Root(pub PublicKey);
+
+impl TryFrom<String> for Root {
+    type Error = ProdromeError;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        PublicKey::new(text).map(Self)
+    }
+}
+
+prodrome::text_literal!(Root => |root| root.0.as_str().to_owned());
+
+/// What an event of the talk says. The person who invited says once whom they took as the other person.
 #[derive(Clone, Debug, PartialEq, Eq, Literal)]
 #[literal(key = "message")]
 pub enum Says {
-    Said { text: Words },
+    Said {
+        text: Words,
+    },
+    /// Their camera read the answer on the phone of `root`. `sight` proves it to that phone.
+    TookBySight {
+        root: Root,
+        sight: Hash,
+    },
+    /// They typed the numbers that the owner of `root` read to them.
+    TookByVoice {
+        root: Root,
+    },
 }
 
 pub type Event = headed::Event<Says>;

@@ -1,0 +1,432 @@
+//! How two people meet, and who can take whose place.
+
+use chrono::{Offset, Utc};
+use lalia::app::{Astray, Change, Lalia, Msg, Parcel, Stage};
+use lalia::flags::{Device, Flags, Fresh, Store};
+use lalia::key::Key;
+use lalia::letter::{Letter, Wire};
+use lalia::meeting::{How, Kept, Link, Numbers, Seat, Whom};
+use lalia::talk::{Taken, Talk, name_of};
+use prodrome::genesis::mk_genesis;
+use proptest::prelude::*;
+use prosopon::Effect;
+use viewtree::Runtime;
+use viewtree::program::Hearing;
+
+mod people;
+use people::{ada, at, bo, genesis, key, words};
+
+type Phone = Runtime<Lalia>;
+
+fn phone(device: Device, link: Option<&str>) -> Phone {
+    Runtime::start(Flags {
+        address: String::new(),
+        link: link.map(Link::read),
+        zone: Utc.fix(),
+        device,
+    })
+    .0
+}
+
+fn empty(key: Key) -> Device {
+    let genesis = genesis();
+    Device::Empty(Fresh { key, genesis })
+}
+
+fn seated(whom: Whom) -> Device {
+    let (key, genesis) = (ada(), genesis());
+    Device::Talk(Box::new(Seat { key, genesis, whom }), Store::default())
+}
+
+/// The part after `#` of the link that a phone shows.
+fn shows(phone: &Phone) -> String {
+    let link = phone.model().link().expect("a code");
+    link.trim_start_matches('#').to_owned()
+}
+
+/// What a phone tells the other when the two can reach each other.
+fn tells(phone: &mut Phone) -> Letter {
+    let told = phone.own(Msg::Network(lalia::app::Network::Here)).0.effects;
+    letters(told).pop().expect("a letter")
+}
+
+fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
+    let bodies = effects.into_iter().filter_map(|effect| {
+        let Effect::Post {
+            body: Parcel::Letter(wire),
+            ..
+        } = effect
+        else {
+            return None;
+        };
+        Some(wire)
+    });
+    bodies.map(|wire| carried(&wire)).collect()
+}
+
+fn carried(wire: &Wire) -> Letter {
+    Letter::read(&serde_json::to_string(wire).expect("a letter prints")).expect("a letter")
+}
+
+fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
+    let covered = viewtree::Covered::default();
+    let effects = phone
+        .hear(Msg::Heard(letter), Hearing::Reading, &covered)
+        .0
+        .effects;
+    phone.apply();
+    letters(effects)
+}
+
+fn is_talking(phone: &Phone) -> bool {
+    matches!(phone.model().stage, Stage::Talking(_))
+}
+
+/// Ada invites, and bo opens her link.
+fn invited() -> (Phone, Phone) {
+    let mut ada = phone(empty(ada()), None);
+    ada.own(Msg::Invite);
+    let bo = phone(empty(bo()), Some(&shows(&ada)));
+    (ada, bo)
+}
+
+/// Every letter that follows from `letter` is heard.
+fn exchange(to: &mut Phone, from: &mut Phone, letter: Letter) {
+    for answer in hears(to, letter) {
+        exchange(from, to, answer);
+    }
+}
+
+fn numbers_of(answerer: &Key) -> String {
+    Numbers::of(&genesis(), ada().public(), answerer.public()).to_string()
+}
+
+#[test]
+fn the_camera_reads_the_answer_and_both_are_in_the_talk() {
+    let (mut ada, mut bo) = invited();
+    let mut ada = {
+        let answer = shows(&bo);
+        let _ = tells(&mut ada);
+        phone(seated(Whom::Awaited), Some(&answer))
+    };
+    assert!(
+        matches!(ada.model().stage, Stage::Answered { .. }),
+        "it waits for a yes"
+    );
+    let told = letters(ada.own(Msg::Take).0.effects)
+        .pop()
+        .expect("a letter");
+    exchange(&mut bo, &mut ada, told);
+    assert!(is_talking(&ada) && is_talking(&bo));
+}
+
+#[test]
+fn the_numbers_open_the_talk_when_they_are_those_of_the_phone_that_answered() {
+    let (mut ada, mut bo) = invited();
+    // A stranger who saw the invite answers it too, and first.
+    let mut stranger = phone(empty(key("c")), Some(&shows(&ada)));
+    let offer = tells(&mut stranger);
+    hears(&mut ada, offer);
+    ada.own(Msg::Numbers(numbers_of(&people::bo())));
+    assert!(!is_talking(&ada), "bo has not answered yet");
+    let typed = tells(&mut bo);
+    let told = hears(&mut ada, typed)
+        .pop()
+        .expect("ada tells the one she took");
+    assert!(is_talking(&ada));
+    exchange(&mut bo, &mut ada, told);
+    assert!(!is_talking(&bo), "the page asks him first");
+    bo.own(Msg::TheirsOpened);
+    assert!(is_talking(&bo));
+}
+
+#[test]
+fn an_offer_alone_takes_nobody() {
+    let (mut ada, mut bo) = invited();
+    let offer = tells(&mut bo);
+    assert!(hears(&mut ada, offer).is_empty());
+    let waiting = tells(&mut ada);
+    hears(&mut bo, waiting);
+    assert!(!is_talking(&ada) && !is_talking(&bo));
+}
+
+#[test]
+fn a_second_phone_finds_the_invite_used_and_the_first_two_are_told() {
+    let (mut ada, mut bo) = invited();
+    let invite = shows(&ada);
+    ada.own(Msg::Numbers(numbers_of(&people::bo())));
+    let offer = tells(&mut bo);
+    let told = hears(&mut ada, offer).pop().expect("a letter");
+    exchange(&mut bo, &mut ada, told);
+    let mut third = phone(empty(key("c")), Some(&invite));
+    let offer = tells(&mut third);
+    exchange(&mut ada, &mut third, offer);
+    assert!(matches!(third.model().stage, Stage::Late));
+    let Stage::Talking(chat) = &ada.model().stage else {
+        panic!("ada is in the talk")
+    };
+    assert!(chat.talk.has_another());
+}
+
+/// Someone in between sends bo their own invite in place of ada's, and takes him at once.
+#[test]
+fn a_changed_invite_opens_no_talk_before_its_reader_says_so() {
+    let mut between = phone(empty(key("c")), None);
+    between.own(Msg::Invite);
+    let mut bo = phone(empty(bo()), Some(&shows(&between)));
+    let numbers = Numbers::of(&genesis(), key("c").public(), people::bo().public());
+    between.own(Msg::Numbers(numbers.to_string()));
+    let offer = tells(&mut bo);
+    exchange(&mut between, &mut bo, offer);
+    assert!(is_talking(&between));
+    assert!(!is_talking(&bo));
+}
+
+/// Someone in between who learned what proves that ada saw bo's phone cannot say it of themselves.
+#[test]
+fn the_word_of_a_camera_holds_for_its_owner_alone() {
+    let shown = bo().shown(&name_of(&genesis()));
+    for (taker, taken) in [("a", Taken::MeBySight), ("c", Taken::MeByVoice)] {
+        let how = How::Sight(shown.read_by(ada().public()));
+        let whom = Whom::Took(bo().public().clone(), how);
+        let seat = Seat {
+            key: key(taker),
+            genesis: genesis(),
+            whom,
+        };
+        let inviter = seat.key.public().clone();
+        let mut reader = Talk::enter(&genesis(), bo(), inviter);
+        reader.hear(seat.talk(bo().public()).tell());
+        assert_eq!(reader.taken(), taken);
+    }
+}
+
+/// Ada takes bo while he is away, and a stranger who saw the invite reaches her before he is back.
+#[test]
+fn a_stranger_who_comes_before_him_does_not_shut_out_the_one_who_was_taken() {
+    let (mut ada, mut bo) = invited();
+    let mut stranger = phone(empty(key("c")), Some(&shows(&ada)));
+    let offer = tells(&mut bo);
+    hears(&mut ada, offer);
+    ada.own(Msg::Numbers(numbers_of(&people::bo())));
+    let offer = tells(&mut stranger);
+    exchange(&mut ada, &mut stranger, offer);
+    let back = tells(&mut bo);
+    exchange(&mut ada, &mut bo, back);
+    assert!(!matches!(bo.model().stage, Stage::Late));
+    assert!(matches!(stranger.model().stage, Stage::Late));
+}
+
+#[test]
+fn a_link_that_leads_nowhere_says_why_and_the_page_before_comes_back() {
+    let other = mk_genesis("", &"1".repeat(32)).expect("a nonce");
+    let (genesis, them) = (genesis(), key("c").public().clone());
+    let invite = Link::Invite {
+        genesis: other,
+        inviter: them.clone(),
+    }
+    .to_string();
+    let answer = Link::Answer {
+        genesis,
+        answerer: them,
+        shown: key("c").shown(&name_of(&people::genesis())),
+    }
+    .to_string();
+    let met = || seated(Whom::Took(bo().public().clone(), How::Voice));
+    for (device, link, why) in [
+        (met(), invite.as_str(), Astray::Busy),
+        (met(), answer.as_str(), Astray::NotMine),
+        (empty(ada()), answer.as_str(), Astray::NotMine),
+        (seated(Whom::Awaited), &invite[..90], Astray::Broken),
+    ] {
+        let mut page = phone(device, Some(link));
+        let Stage::Astray(told, _) = &page.model().stage else {
+            panic!("{link} was followed")
+        };
+        assert_eq!(*told, why);
+        page.own(Msg::GoOn);
+        assert!(!matches!(page.model().stage, Stage::Astray(..)));
+    }
+}
+
+/// Whoever else registers, and in whatever order the letters come, only the person who invited says whom they took: he is
+/// never told that another was, and no other is told that they were.
+fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
+    let root = ada().public().clone();
+    let whom = Whom::Took(bo().public().clone(), how);
+    let seat = Seat {
+        key: ada(),
+        genesis: genesis(),
+        whom,
+    };
+    let mut inviter = seat.talk(bo().public());
+    let mut guests = ["b", "c", "d"].map(|digit| Talk::enter(&genesis(), key(digit), root.clone()));
+    let told = match how {
+        How::Sight(_) => Taken::MeBySight,
+        How::Voice => Taken::MeByVoice,
+    };
+    let all_told = steps
+        .iter()
+        .copied()
+        .chain((0..9).map(|step| (step % 3, 3, false)));
+    for (from, to, lost) in all_told {
+        let letter = guests[from].tell();
+        match guests.get_mut(to) {
+            Some(guest) => guest.hear(letter),
+            None => inviter.hear(letter),
+        };
+        if !lost {
+            guests[from].hear(inviter.tell());
+        }
+        assert!([Taken::Nobody, told].contains(&guests[0].taken()));
+        for other in &guests[1..] {
+            assert!([Taken::Nobody, Taken::Another].contains(&other.taken()));
+        }
+    }
+    assert_eq!(
+        guests.map(|guest| guest.taken()),
+        [told, Taken::Another, Taken::Another]
+    );
+}
+
+/// The phone that answered was closed after it kept the letter that took it, and before it kept that it was taken.
+#[test]
+fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
+    let (_, mut offering) = invited();
+    let sight = bo().shown(&name_of(&genesis())).read_by(ada().public());
+    let took = Whom::Took(bo().public().clone(), How::Sight(sight));
+    let mut ada = phone(seated(took), None);
+    let offer = tells(&mut offering);
+    let mut told = hears(&mut ada, offer);
+    let them = people::ada().public().clone();
+    let mut talk = Talk::enter(&genesis(), bo(), them.clone());
+    let mut store = Store::default();
+    while let Some(letter) = told.pop() {
+        let (news, answer) = talk.hear(letter);
+        store.prints.extend(news.prints.into_values());
+        store.reached.extend(news.reached);
+        told = answer.map_or_else(Vec::new, |answer| {
+            hears(&mut ada, carried(&Wire::from(answer)))
+        });
+    }
+    let (key, genesis, whom) = (bo(), genesis(), Whom::Inviter(them));
+    let seat = Seat { key, genesis, whom };
+    let flags = Flags {
+        address: String::new(),
+        link: None,
+        zone: Utc.fix(),
+        device: Device::Talk(Box::new(seat), store),
+    };
+    let (page, first) = Runtime::<Lalia>::start(flags);
+    assert!(is_talking(&page));
+    let sits = |effect: &_| {
+        matches!(
+            effect,
+            Effect::Post {
+                body: Parcel::Device(Change::Sit { .. }),
+                ..
+            }
+        )
+    };
+    assert!(first.effects.iter().any(sits));
+}
+
+/// Digits that a person typed with other marks between them are the same numbers.
+#[test]
+fn the_numbers_are_these() {
+    let numbers = Numbers::of(&genesis(), ada().public(), bo().public());
+    let said = numbers.to_string();
+    assert_eq!(said, "8977 3162 8782 2634");
+    assert_eq!(Numbers::read(&said.replace(' ', "-")), Some(numbers));
+    assert_eq!(Numbers::read(&said[..18]), None);
+}
+
+/// The stored form of a seat. A change of it is a change of every device that holds a talk.
+#[test]
+fn a_seat_is_kept_like_this() {
+    for (whom, print) in [
+        (Whom::Awaited, r#""awaited""#.to_owned()),
+        (
+            Whom::Took(bo().public().clone(), How::Sight(name_of(&genesis()))),
+            format!(
+                r#"{{"took_by_sight":{{"root":"{}","sight":"{}"}}}}"#,
+                bo().public().as_str(),
+                name_of(&genesis()).to_hex()
+            ),
+        ),
+        (
+            Whom::TakenBy(bo().public().clone()),
+            format!(r#"{{"taken_by":"{}"}}"#, bo().public().as_str()),
+        ),
+        (
+            Whom::Inviter(bo().public().clone()),
+            format!(r#"{{"inviter":"{}"}}"#, bo().public().as_str()),
+        ),
+        (
+            Whom::Took(bo().public().clone(), How::Voice),
+            format!(r#"{{"took_by_voice":"{}"}}"#, bo().public().as_str()),
+        ),
+    ] {
+        let seat = Seat {
+            key: ada(),
+            genesis: genesis(),
+            whom: whom.clone(),
+        };
+        let text = serde_json::to_string(&Change::Sit {
+            seat: Kept::from(&seat),
+        })
+        .expect("it prints");
+        let (secret, nonce) = ("a".repeat(64), "0".repeat(32));
+        let kept = format!(r#"{{"secret":"{secret}","nonce":"{nonce}","whom":{print}}}"#);
+        assert_eq!(text, format!(r#"{{"type":"Sit","seat":{kept}}}"#));
+        let read = prodrome_json::from_str::<Kept>(&kept)
+            .expect("it reads")
+            .read()
+            .expect("a seat");
+        assert_eq!(read.whom, whom);
+    }
+}
+
+proptest! {
+    #[test]
+    fn a_link_reads_as_what_was_shown(cut in 0..104_usize, noise in ".*", invites in any::<bool>()) {
+        let (genesis, root) = (genesis(), bo().public().clone());
+        let link = if invites { Link::Invite { genesis, inviter: root } } else { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } };
+        let text = link.to_string();
+        prop_assert_eq!(Link::read(&text), Ok(link));
+        prop_assert!(Link::read(&text[..cut]).is_err());
+        prop_assert!(Link::read(&noise).is_err());
+    }
+
+    #[test]
+    fn who_was_taken_is_what_the_person_who_invited_said(
+        steps in prop::collection::vec((0..3_usize, 0..4_usize, any::<bool>()), 0..12),
+        by_sight in any::<bool>(),
+    ) {
+        let shown = bo().shown(&name_of(&genesis()));
+        let how = if by_sight { How::Sight(shown.read_by(ada().public())) } else { How::Voice };
+        taken_is_what_the_inviter_said(how, &steps);
+    }
+
+    /// Whatever link a person opens and whatever anybody writes, the one who was taken stays the other person.
+    #[test]
+    fn nobody_takes_the_place_of_the_one_who_was_taken(who in 0..3_usize, answers in any::<bool>()) {
+        let root = [ada(), bo(), key("c")][who].public().clone();
+        let genesis = genesis();
+        let link = if answers { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } } else { Link::Invite { genesis, inviter: root } };
+        let mut page = phone(seated(Whom::Took(bo().public().clone(), How::Voice)), Some(&link.to_string()));
+        page.own(Msg::Take);
+        page.own(Msg::Numbers(numbers_of(&key("c"))));
+        page.own(Msg::GoOn);
+        let [_, bo] = people::two();
+        let stranger = Talk::enter(&people::genesis(), key("c"), ada().public().clone());
+        let mut others = [bo, stranger];
+        for (other, text) in others.iter_mut().zip(["bo's", "a stranger's"]) {
+            other.say(words(text), at(1)).expect("said");
+            hears(&mut page, other.tell());
+        }
+        let Stage::Talking(chat) = &page.model().stage else { panic!("the talk went away") };
+        let said: Vec<_> = chat.talk.said().values().map(|m| m.words.as_str()).collect();
+        prop_assert_eq!(said, ["bo's"]);
+    }
+}

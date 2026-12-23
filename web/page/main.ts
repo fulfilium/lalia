@@ -10,5 +10,5 @@ const isWho = (who: string | null): who is cable.Who => who === "ada" || who ===
 await init({ module_or_path: new URL("./lalia_bg.wasm", import.meta.url) })
 const who = new URLSearchParams(location.search).get("who")
 const root = document.getElementById("root")
-if (isWho(who) && parent.given !== undefined) one.show(parent.given(who))
+if (isWho(who) && parent.given !== undefined) one.show(who, parent.given(who))
 else if (root !== null) two.show(root)
