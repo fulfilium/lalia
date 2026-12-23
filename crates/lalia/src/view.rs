@@ -47,11 +47,11 @@ pub fn page(model: &Model) -> Page {
         }
         Stage::Answered { .. } => answered(model.fold),
         Stage::Answering { seat, them, .. } => {
-            let numbers = Numbers::of(&seat.genesis, them, seat.key.public());
+            let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
             answering(model.fold, code(), numbers)
         }
         Stage::Asked { seat, them, .. } => {
-            let numbers = Numbers::of(&seat.genesis, them, seat.key.public());
+            let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
             asked(model.fold, numbers)
         }
         Stage::Late => told(

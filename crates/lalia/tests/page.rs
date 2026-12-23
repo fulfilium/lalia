@@ -11,14 +11,14 @@ use viewtree::program::Hearing;
 use viewtree::{Covered, Program, Runtime, Scroll};
 
 mod people;
-use people::{ada, at, bo, genesis, two, words};
+use people::{ada, at, bo, shared, two, words};
 
 /// Ada's page, whose reader sees all of it, and bo.
 fn pages() -> (Runtime<Lalia>, Talk) {
     let [_, talk] = two();
     let seat = Seat {
         key: ada(),
-        genesis: genesis(),
+        shared: shared(),
         whom: Whom::TakenBy(bo().public().clone()),
     };
     let (mut page, _) = Runtime::start(Flags {

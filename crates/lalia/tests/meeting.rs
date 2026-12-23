@@ -5,16 +5,15 @@ use lalia::app::{Astray, Change, Lalia, Msg, Parcel, Stage};
 use lalia::flags::{Device, Flags, Fresh, Store};
 use lalia::key::Key;
 use lalia::letter::{Letter, Wire};
-use lalia::meeting::{How, Kept, Link, Numbers, Seat, Whom};
+use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
 use lalia::talk::{Taken, Talk, name_of};
-use prodrome::genesis::mk_genesis;
 use proptest::prelude::*;
 use prosopon::Effect;
 use viewtree::Runtime;
 use viewtree::program::Hearing;
 
 mod people;
-use people::{ada, at, bo, genesis, key, words};
+use people::{ada, at, bo, genesis, key, shared, words};
 
 type Phone = Runtime<Lalia>;
 
@@ -29,13 +28,13 @@ fn phone(device: Device, link: Option<&str>) -> Phone {
 }
 
 fn empty(key: Key) -> Device {
-    let genesis = genesis();
-    Device::Empty(Fresh { key, genesis })
+    let shared = shared();
+    Device::Empty(Fresh { key, shared })
 }
 
 fn seated(whom: Whom) -> Device {
-    let (key, genesis) = (ada(), genesis());
-    Device::Talk(Box::new(Seat { key, genesis, whom }), Store::default())
+    let (key, shared) = (ada(), shared());
+    Device::Talk(Box::new(Seat { key, shared, whom }), Store::default())
 }
 
 /// The part after `#` of the link that a phone shows.
@@ -191,7 +190,7 @@ fn the_word_of_a_camera_holds_for_its_owner_alone() {
         let whom = Whom::Took(bo().public().clone(), how);
         let seat = Seat {
             key: key(taker),
-            genesis: genesis(),
+            shared: shared(),
             whom,
         };
         let inviter = seat.key.public().clone();
@@ -219,10 +218,10 @@ fn a_stranger_who_comes_before_him_does_not_shut_out_the_one_who_was_taken() {
 
 #[test]
 fn a_link_that_leads_nowhere_says_why_and_the_page_before_comes_back() {
-    let other = mk_genesis("", &"1".repeat(32)).expect("a nonce");
+    let other = Shared::read("1".repeat(64)).expect("64 digits");
     let (genesis, them) = (genesis(), key("c").public().clone());
     let invite = Link::Invite {
-        genesis: other,
+        shared: other,
         inviter: them.clone(),
     }
     .to_string();
@@ -256,7 +255,7 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
     let whom = Whom::Took(bo().public().clone(), how);
     let seat = Seat {
         key: ada(),
-        genesis: genesis(),
+        shared: shared(),
         whom,
     };
     let mut inviter = seat.talk(bo().public());
@@ -309,8 +308,8 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
             hears(&mut ada, carried(&Wire::from(answer)))
         });
     }
-    let (key, genesis, whom) = (bo(), genesis(), Whom::Inviter(them));
-    let seat = Seat { key, genesis, whom };
+    let (key, shared, whom) = (bo(), shared(), Whom::Inviter(them));
+    let seat = Seat { key, shared, whom };
     let flags = Flags {
         address: String::new(),
         link: None,
@@ -336,7 +335,7 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
 fn the_numbers_are_these() {
     let numbers = Numbers::of(&genesis(), ada().public(), bo().public());
     let said = numbers.to_string();
-    assert_eq!(said, "8977 3162 8782 2634");
+    assert_eq!(said, "4867 7587 3586 9207");
     assert_eq!(Numbers::read(&said.replace(' ', "-")), Some(numbers));
     assert_eq!(Numbers::read(&said[..18]), None);
 }
@@ -369,15 +368,15 @@ fn a_seat_is_kept_like_this() {
     ] {
         let seat = Seat {
             key: ada(),
-            genesis: genesis(),
+            shared: shared(),
             whom: whom.clone(),
         };
         let text = serde_json::to_string(&Change::Sit {
             seat: Kept::from(&seat),
         })
         .expect("it prints");
-        let (secret, nonce) = ("a".repeat(64), "0".repeat(32));
-        let kept = format!(r#"{{"secret":"{secret}","nonce":"{nonce}","whom":{print}}}"#);
+        let (secret, shared) = ("a".repeat(64), "0".repeat(64));
+        let kept = format!(r#"{{"secret":"{secret}","shared":"{shared}","whom":{print}}}"#);
         assert_eq!(text, format!(r#"{{"type":"Sit","seat":{kept}}}"#));
         let read = prodrome_json::from_str::<Kept>(&kept)
             .expect("it reads")
@@ -389,9 +388,9 @@ fn a_seat_is_kept_like_this() {
 
 proptest! {
     #[test]
-    fn a_link_reads_as_what_was_shown(cut in 0..104_usize, noise in ".*", invites in any::<bool>()) {
+    fn a_link_reads_as_what_was_shown(cut in 0..136_usize, noise in ".*", invites in any::<bool>()) {
         let (genesis, root) = (genesis(), bo().public().clone());
-        let link = if invites { Link::Invite { genesis, inviter: root } } else { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } };
+        let link = if invites { Link::Invite { shared: shared(), inviter: root } } else { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } };
         let text = link.to_string();
         prop_assert_eq!(Link::read(&text), Ok(link));
         prop_assert!(Link::read(&text[..cut]).is_err());
@@ -413,7 +412,7 @@ proptest! {
     fn nobody_takes_the_place_of_the_one_who_was_taken(who in 0..3_usize, answers in any::<bool>()) {
         let root = [ada(), bo(), key("c")][who].public().clone();
         let genesis = genesis();
-        let link = if answers { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } } else { Link::Invite { genesis, inviter: root } };
+        let link = if answers { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } } else { Link::Invite { shared: shared(), inviter: root } };
         let mut page = phone(seated(Whom::Took(bo().public().clone(), How::Voice)), Some(&link.to_string()));
         page.own(Msg::Take);
         page.own(Msg::Numbers(numbers_of(&key("c"))));

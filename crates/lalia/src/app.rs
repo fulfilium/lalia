@@ -292,17 +292,17 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
         Some(Ok(link)) => link,
     };
     match (link, device) {
-        (Link::Invite { genesis, inviter }, Device::Empty(Fresh { key, .. })) => {
+        (Link::Invite { shared, inviter }, Device::Empty(Fresh { key, .. })) => {
             let whom = Whom::Inviter(inviter.clone());
-            let seat = Seat { key, genesis, whom };
+            let seat = Seat { key, shared, whom };
             let talk = seat.talk(&inviter);
             let kept = sit(&seat);
             let (stage, effects) = answering(seat, inviter, talk);
             (stage, [kept].into_iter().chain(effects).collect())
         }
-        (Link::Invite { genesis, .. }, Device::Talk(seat, store)) => {
+        (Link::Invite { shared, .. }, Device::Talk(seat, store)) => {
             // The invite of the talk that is here, opened again, is no news.
-            let here = genesis == seat.genesis;
+            let here = shared == seat.shared;
             let device = Device::Talk(seat, store);
             if here {
                 resume(device)
@@ -318,7 +318,7 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
             },
             Device::Talk(seat, store),
         ) => {
-            let here = genesis == seat.genesis;
+            let here = genesis == *seat.shared.genesis();
             match &seat.whom {
                 Whom::Awaited if here => {
                     let how = How::Sight(shown.read_by(seat.key.public()));
@@ -343,13 +343,13 @@ impl Model {
     pub fn link(&self) -> Option<String> {
         let link = match &self.stage {
             Stage::Inviting { seat, .. } => Link::Invite {
-                genesis: seat.genesis.clone(),
+                shared: seat.shared.clone(),
                 inviter: seat.key.public().clone(),
             },
             Stage::Answering { seat, .. } => Link::Answer {
-                genesis: seat.genesis.clone(),
+                genesis: seat.shared.genesis().clone(),
                 answerer: seat.key.public().clone(),
-                shown: seat.key.shown(&name_of(&seat.genesis)),
+                shown: seat.key.shown(&name_of(seat.shared.genesis())),
             },
             Stage::Nobody(_)
             | Stage::Left
@@ -404,8 +404,9 @@ impl Model {
             return Vec::new();
         };
         let typed = Numbers::read(typed);
-        let same =
-            |them: &&PublicKey| typed == Some(Numbers::of(&seat.genesis, seat.key.public(), them));
+        let same = |them: &&PublicKey| {
+            typed == Some(Numbers::of(seat.shared.genesis(), seat.key.public(), them))
+        };
         match offers.iter().find(same).cloned() {
             Some(them) => self.take(seat.clone(), &them, How::Voice),
             None => Vec::new(),
@@ -438,11 +439,11 @@ impl Program for Lalia {
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Invite => {
-                let Stage::Nobody(Fresh { key, genesis }) = model.stage.clone() else {
+                let Stage::Nobody(Fresh { key, shared }) = model.stage.clone() else {
                     return Vec::new();
                 };
                 let whom = Whom::Awaited;
-                let seat = Seat { key, genesis, whom };
+                let seat = Seat { key, shared, whom };
                 let effects = vec![sit(&seat)];
                 model.stage = inviting(seat);
                 effects
@@ -572,7 +573,7 @@ impl Model {
     /// What this page tells the other program when the two can reach each other.
     fn tell(&self) -> Option<Letter> {
         match &self.stage {
-            Stage::Inviting { seat, .. } => Some(waiting(&seat.genesis, &seat.key)),
+            Stage::Inviting { seat, .. } => Some(waiting(seat.shared.genesis(), &seat.key)),
             Stage::Answering { talk, .. } | Stage::Asked { talk, .. } => Some(talk.tell()),
             Stage::Talking(chat) => Some(chat.talk.tell()),
             Stage::Nobody(_)

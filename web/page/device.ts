@@ -18,7 +18,7 @@ export namespace device {
   }
 
   const random = (bytes: number): string => [...crypto.getRandomValues(new Uint8Array(bytes))].map(byte => byte.toString(16).padStart(2, "0")).join("")
-  const fresh = (): unknown => ({ secret: random(32), nonce: random(16) })
+  const fresh = (): unknown => ({ secret: random(32), shared: random(32) })
 
   // The device of the person whose keys start with `name`.
   export const of = (name: string): T => {

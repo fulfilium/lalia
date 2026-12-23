@@ -2,12 +2,17 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use lalia::key::Key;
+use lalia::meeting::Shared;
 use lalia::said::Words;
 use lalia::talk::Talk;
-use prodrome::genesis::{Genesis, mk_genesis};
+use prodrome::genesis::Genesis;
+
+pub fn shared() -> Shared {
+    Shared::read("0".repeat(64)).expect("64 digits")
+}
 
 pub fn genesis() -> Genesis {
-    mk_genesis("", &"0".repeat(32)).expect("a nonce of 32 digits")
+    shared().genesis().clone()
 }
 
 pub fn key(digit: &str) -> Key {
