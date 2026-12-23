@@ -12,7 +12,7 @@ Talk          = a set of objects, closed under parents
 said root     : Talk -> a map from Place to Words      Place = (time, name, root), in that order
 shown a b     = said a  joined with  said b            the keys differ, because each holds its root
 hear          = union of the sets
-arrived x     = x, and all that proves x, is under a name that the other program has reported
+arrived x     = x is in said(my root) of the objects that the other program has reported
 ```
 
 - **A message** is the word of one root key. The reader labels it by the root that proved it, never by the name that
@@ -60,6 +60,10 @@ So the chat does not use a `Shelf`, and it does not bend to look like one. What 
 
 **The one general piece** is the exchange: `tell` and `hear` over a set of objects. It names no message, so it belongs
 in a library. The list of what was missing says so.
+
+`arrived` is a reading, and not a flag. A first version asked whether everything above a message was reported. The law
+"nothing that the other person writes changes what is read as mine" then failed: a false revocation, which nobody had
+reported yet, took the mark away.
 
 **What this deletes** against a usual chat: an outbox, an acknowledgement message, a retry queue with counters, a list of
 delivered messages, and a conflict rule.
@@ -110,11 +114,11 @@ list's items are, and now they are plain text.
 | State | What the person sees |
 |---|---|
 | Before | The box and "Send". |
-| Just tapped | The message stands in the talk, the box is empty, and the talk is at its end. |
+| Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk is at its end. |
 | Tapped with an empty box | The caret goes in the box. Nothing else changes. |
 | On its way | The same as "just tapped". Nothing spins, because nothing is wanted of the person. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
-| Refused | It cannot be refused. The person's own program is the one that takes the message, and a blank one is never made. |
+| Refused | Nobody else can refuse it. When the device has no usable time, the words go back in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
 | Done | "arrived" stands after the time. The message does not move. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
 
@@ -124,13 +128,25 @@ list's items are, and now they are plain text.
 |---|---|
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The new message is at the end when they go there. |
-| It belongs between messages that are in view | The page does not insert it under the reader's eye. The library's line "1 update" with "Show" does it when they ask. |
+| It belongs before a message that they see | Nothing moves. One line at the foot says "A message arrived further up." with "Show", which brings it into the talk and into sight. Writing something shows it too. |
+
+The library has a rule for the last case: a reading that would move what is in view waits behind "1 update". It holds the
+whole letter back, so the program neither joins it nor answers it, and each later letter waits behind it. The other
+person's messages would then not say "arrived" until the reader pressed. So the letter is always heard, and only the
+message waits.
+
+**`late`, the messages that wait.** *Meaning:* the places before the last one shown that were not shown. *Already there:*
+the library knows the rows in view and does not tell the program. *Law:* what is shown is all that is said, without
+`late`, and an exchange never depends on it. *By construction:* only `Msg::Heard` fills it, from the two readings.
+*What goes:* nothing yet. It goes when the library can hold back a drawing and not a message.
 
 ### Two simplicities
 
 *Behavior.* The person learns one mark and one line. There is one way to send. An error speaks only when the person can
 do something. *Code.* The exchange is two functions. The talk is read again as a whole after each change, which is simple
-and costs time in a long talk; part 1 measures it.
+and costs time in a long talk: with 1,000 messages, writing one more took 38 ms in the test build. Part 2 keeps a talk
+over a reload, so it must do better. *Where both differ:* a message that waits costs the person one line and one press, and
+the code one set. Without it, a message would push away the line that they are reading.
 
 ## The order of the work
 
