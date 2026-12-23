@@ -109,6 +109,7 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await act(ada, "Invite someone")
   const invite = await link(ada)
   await picture("inviting", ada)
+  const wires = [await ada.wire(), await bo.wire()]
   await opens(bo, invite)
   await says(bo, "One more step")
   const answer = await link(bo)
@@ -159,6 +160,11 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await reads(bo, both)
   await picture("both-back", bo)
   assert.equal(await ada.evaluate("document.title"), "Talk")
+  // No address that a server saw holds a part of either link.
+  const asked = wires.flatMap(wire => wire().map(({ url }) => url))
+  assert.ok(asked.length > 10)
+  const secrets = [invite, answer].flatMap(code => new URL(code).hash.split(".").slice(1))
+  for (const secret of secrets) assert.ok(!asked.some(url => url.includes(secret)))
 
   // Each phone kept the talk and its marks.
   for (const [who, lines] of [[ada, adas], [bo, both]] as const) {
@@ -220,6 +226,24 @@ scene("the relay is not reached, a press looks for it, and what cannot be opened
   await says(ada, "This is too long for one message.")
   assert.equal(await ada.evaluate(`document.querySelector("${box}").value.length`), 10_001)
   await picture("too-long", ada)
+})
+
+scene("a first meeting waits for the network, and says so", async () => {
+  await anew()
+  await ada.network(OFFLINE)
+  await act(ada, "Invite someone")
+  await says(ada, "The talk opens when it is back.")
+  const invite = await link(ada)
+  await picture("inviting-away", ada)
+  await opens(bo, invite)
+  await act(bo, "They are somewhere else")
+  const numbers = await bo.evaluate<string>(`document.querySelector(".numbers").textContent`)
+  await act(ada, "They are somewhere else")
+  await type(ada, "input", numbers)
+  await says(ada, "Nothing has arrived from their phone yet.")
+  await ada.network(null)
+  await says(ada, FIRST)
+  await says(bo, "Has the talk opened on their phone?")
 })
 
 scene("a message that arrives moves nothing for a reader further up, and one press goes to it", async () => {
