@@ -1,0 +1,44 @@
+{
+  description = "A small talk between two people, with nobody in the middle who can read it";
+
+  inputs = {
+    # One revision of Prosopon: the one that Cargo.toml names.
+    prosopon.url = "github:fulfilium/prosopon/e96b104eb68230f05a82df04cc82ce71213a84f7";
+    nixpkgs.follows = "prosopon/nixpkgs";
+    flake-utils.follows = "prosopon/flake-utils";
+  };
+
+  outputs = { self, prosopon, nixpkgs, flake-utils }:
+    flake-utils.lib.eachDefaultSystem (system:
+      let
+        pkgs = import nixpkgs { inherit system; };
+        inherit (nixpkgs) lib;
+        framework = prosopon.lib.${system};
+        wasm = framework.wasmOf {
+          crate = "lalia";
+          module = "lalia";
+          src = lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ]; };
+        };
+        page = framework.pageOf { name = "lalia"; src = ./web/page; inherit wasm; };
+      in
+      {
+        packages = { default = page; inherit wasm; };
+
+        # Serves the page on this machine alone: 127.0.0.1:8788, or the port that an argument names.
+        apps.default = {
+          type = "app";
+          program = toString (pkgs.writeShellScript "lalia" ''
+            exec ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "''${1:-8788}"
+          '');
+          meta.description = "Serve the talk on this machine";
+        };
+
+        devShells.default = pkgs.mkShell {
+          packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium ];
+          # The browser scene's harness, of the same revision as the page.
+          PROSOPON = prosopon;
+          # A runner has no fonts, and the browser needs one.
+          FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts.minimal ]; };
+        };
+      });
+}
