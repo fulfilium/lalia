@@ -3,12 +3,11 @@
 // keyboard at a phone's width, and pictured there and wide.
 
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { after } from "node:test"
 import { join } from "node:path"
-import { launch, type Page } from "./cdp"
-import { PHONE, SHOTS, serveSite, suite } from "./harness"
+import { launch, type Page } from "../harness/cdp"
+import { PHONE, SHOTS, serveSite, served, suite } from "../harness/harness"
 
 const of = (name: string): string => {
   const value = process.env[name]
@@ -17,13 +16,7 @@ const of = (name: string): string => {
 }
 
 // The relay on a free port, which can be stopped, and started again on the same port with nothing in it.
-type Relay = { readonly address: string; readonly stop: () => Promise<void> }
-const relayOn = async (port: string): Promise<Relay> => {
-  const relay = spawn("node", [of("LALIA_RELAY"), port], { stdio: ["ignore", "pipe", "inherit"] })
-  const address = await new Promise<string>(found => relay.stdout?.on("data", line => found(line.toString().trim())))
-  const ended = new Promise<void>(done => relay.on("exit", () => done()))
-  return { address, stop: () => (relay.kill(), ended) }
-}
+const relayOn = (port: string) => served("node", [of("LALIA_RELAY"), port])
 let relay = await relayOn("0")
 after(() => relay.stop())
 const { address: RELAY } = relay

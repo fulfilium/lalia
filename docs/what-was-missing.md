@@ -2,7 +2,8 @@
 
 This is the list of places where writing this chat needed a guess, a look into a library's source, a piece written by
 hand that looks general, or a way around something. It was kept from the first hour. The revisions are Prosopon
-`e96b104` and Prodrome `05eb80f`.
+`e96b104` and Prodrome `05eb80f`. An entry that a later revision serves says so in its first line, and what that
+replaced here is gone.
 
 The entries stand in the order of what each one cost, the dearest first. The number of an entry is its name, from the
 order in which it was found, so that other lists can go on naming it. Each entry says what it cost, what was wanted,
@@ -238,6 +239,9 @@ Something was built, looked at or run, and then built again.
 
 ### 7. Which of the two ways to write a page?
 
+*Served by [prosopon#109](https://github.com/fulfilium/prosopon/pull/109): its README and `docs/components.md` say in
+the same words when to write a `Page`.*
+
 - **Cost:** reading both ways before the first line.
 - **Wanted:** to know whether to write a `Page` or a `Program`.
 - **Looked:** Prosopon's `README.md` says that `Page` is an experiment and not the way to write a page.
@@ -255,6 +259,11 @@ Something was built, looked at or run, and then built again.
 - **Would serve:** `list` making each row a `lazy` part by itself, and later drawing only the rows near the window.
 
 ### 32. The module is built for size only
+
+*Served by [prosopon#109](https://github.com/fulfilium/prosopon/pull/109): `wasmOf` takes `level`, and
+`docs/DESIGN.md` says what the profile gives. This page stays at `z`. One more message in a talk of 1,000 took 34 ms
+at `z` and 40 ms at `3`, and 141 ms and 143 ms on a processor slowed four times (the middle of three runs), so the
+level gains nothing here.*
 
 - **Cost:** one more, in the same round.
 - **Wanted:** a faster program, for a larger file.
@@ -275,6 +284,9 @@ Something was built, looked at or run, and then built again.
 
 ### 39. Scenes with two people
 
+*Served by [prosopon#109](https://github.com/fulfilium/prosopon/pull/109): `served` answers the address and a `stop`
+that waits for the end. The scene starts, stops and starts the relay again with it, and its own copy is gone.*
+
 - **Cost:** one round of the scenes that all failed for one hook.
 - **Wanted:** two browsers and a second server in one scene.
 - **Looked:** `web/e2e/harness.ts` and `cdp.ts`. `launch` gives a second browser, and that works well.
@@ -283,6 +295,9 @@ Something was built, looked at or run, and then built again.
 - **Would serve:** `served` exported, with a way to stop what it started.
 
 ### 20. The list of files for a scene outside the repository is one short
+
+*Served by [prosopon#109](https://github.com/fulfilium/prosopon/pull/109): the harness is `web/harness/`, and
+`scripts/web.sh` takes it whole and names no file of it.*
 
 - **Cost:** the compiler's errors.
 - **Wanted:** to take the harness as `docs/DESIGN.md` says: `web/e2e/` and `web/test/node.d.ts`.
@@ -304,6 +319,9 @@ Something was built, looked at or run, and then built again.
 - **Would serve:** `page.inFrame(selector)`, which answers the same acts for a frame.
 
 ### 19. A request for `//` ends the file server
+
+*Served by [prosopon#109](https://github.com/fulfilium/prosopon/pull/109): the server answers 400 and goes on. I asked
+it for `//?again` to see it.*
 
 - **Cost:** a scene whose server had ended.
 - **Wanted:** `serve.mjs` to serve the page.

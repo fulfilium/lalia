@@ -10,11 +10,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 node --test relay/relay.test.mjs
 
 tree="$(mktemp -d "${TMPDIR:-/tmp}/lalia-web.XXXXXX")"
-mkdir "$tree/e2e" "$tree/test" "$tree/page"
-cp --no-preserve=mode "$PROSOPON"/web/e2e/{budget,cdp,harness,node.d}.ts web/e2e/*.test.ts "$tree/e2e/"
-cp --no-preserve=mode "$PROSOPON/web/test/node.d.ts" web/test/*.test.ts "$tree/test/"
+mkdir "$tree/page"
+cp -r --no-preserve=mode "$PROSOPON/web/harness" "$PROSOPON/web/tsconfig.json" web/e2e web/test "$tree/"
 cp web/page/envelope.ts "$tree/page/"
-cp --no-preserve=mode "$PROSOPON/web/tsconfig.json" "$tree/"
 tsc -p "$tree"
 
 page="$(nix build .#default --no-link --print-out-paths)"
