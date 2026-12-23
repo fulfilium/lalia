@@ -1,40 +1,94 @@
 # What was missing
 
 This is the list of places where writing this chat needed a guess, a look into a library's source, a piece written by
-hand that looks general, or a way around something. It is kept from the first hour, and part 4 of the work puts it in
-the order of cost. The revisions are Prosopon `e96b104` and Prodrome `05eb80f`.
+hand that looks general, or a way around something. It was kept from the first hour. The revisions are Prosopon
+`e96b104` and Prodrome `05eb80f`.
 
-Each entry says what was wanted, where I looked, what I did, and the smallest change that would have served.
+The entries stand in the order of what each one cost, the dearest first. The number of an entry is its name, from the
+order in which it was found, so that other lists can go on naming it. Each entry says what it cost, what was wanted,
+where I looked, what I did, and the smallest change that would have served.
 
-## A peer as a keeper of a `Shelf`
+"I" is the program that wrote this repository, which knew neither library before.
 
-`docs/design.md` tells what was tried. Each of these places alone stops it.
+## What cost a design, or a fault
+
+Each of these changed what was built, or let a fault in that a test or a reader found later.
+
+### 23. The exchange is not in the library
+
+- **Cost:** about 80 lines of `talk.rs`. The rule for what the other side lacks was written three times, once in each
+  part.
+- **Wanted:** `tell` and `hear`.
+- **Looked:** the note says that the parts of it which the library must define are `hold` and `lack`.
+- **Did:** wrote them over `Dag::tips` and `Dag::closure`.
+- **Since then:** the Prodrome has `Dag::lack` (`74031eb`), which is half of this. Prosopon does not pin it yet.
+- **Would serve:** a type `Exchange` over a set of prints with `tell`, `hear` and `reached`, with its laws. It names
+  nothing of a chat.
 
 ### 1. A write of a shelf cannot be signed
 
+- **Cost:** the first question of the work. A trial over a real `Shelf`, which was thrown away, and a design without
+  it. Entries 2 to 6 are of the same trial.
 - **Wanted:** to seal a message with the person's key.
 - **Looked:** `crates/prosopon-store/src/shelf.rs`, `Recorded::print`, `viewtree::replica::Store::object`.
 - **Did:** wrote the objects with the Prodrome's own functions, beside no shelf.
 - **Would serve:** `Recorded::print` answers the objects of a write, one or more, and the shelf is made with a signer (a
   function from a name to a signature) in place of the actor's name.
 
-### 2. A shelf is read by nobody in particular
-
-- **Wanted:** one reading for each root key.
-- **Looked:** `Folded::read(replica)`.
-- **Did:** read the `Dag` twice, once for each root, with `Proof::through`.
-- **Would serve:** `Folded::read(replica, registrar)`, or a part that holds the root it is read under.
-
 ### 3. A shelf has one keeper
 
+- **Cost:** as entry 1. The two reports that `Talk` keeps are this frontier.
 - **Wanted:** "kept on this device" and "held by the other person" as two answers about one message.
 - **Looked:** `Shelf::join`, `Shelf::frontier`.
 - **Did:** kept the other side's last report and the union of its reports in `Talk`.
 - **Would serve:** a frontier for each holder, with the holder's name given to `join`. A write then has one gap for
   each holder. The last report must be kept beside the union: the union decides the mark, the last report what to send.
 
+### 34. The exchange with a third program that can write
+
+*Overtaken: in part 2 a report was nobody's word, and a stranger could make a message say "arrived". Part 3 signs it.*
+
+- **Cost:** a stall that a property test found in part 2, and a change of the letter in part 3.
+- **Wanted:** two programs to reach the same set although a stranger with the invite reports too.
+- **Looked:** the note's exchange. It takes the other side's report as the other side's, and a report names no writer.
+- **Did:** `crates/lalia/src/letter.rs` signs what a letter says that its writer holds. A report of the other person
+  decides the marks and what they lack. A report of anyone else is answered and not believed. `Key::sign` signs the
+  name of an object, so the report is hashed as if it were one.
+- **Would serve:** a report that its writer signs, in the library's exchange, and a way to sign bytes that are no
+  object, with a word before them that no object begins with.
+
+### 10. A reading that waits stops the program, and not only the picture
+
+- **Cost:** a trial to see it, then a rule of our own, `Unseen` in `chat.rs`, which was designed twice.
+- **Wanted:** a letter to be joined and answered while the reader reads on.
+- **Looked:** `viewtree::program::Runtime::reading`. A message that would move a row in view is held before `update`, so
+  its effects are held too, and so is each message after it. We ran it: one late message in a talk, and no later letter
+  was read or answered until the person pressed "Show".
+- **Did:** the program keeps a list of late messages, draws its own line and its own "Show", and so never moves a row in
+  view.
+- **Would serve:** hold back the view and not the message: `update` runs, its effects go, and the painter waits. Or a
+  law in the documents that a program whose messages must be answered needs its own rule.
+
+### 2. A shelf is read by nobody in particular
+
+- **Cost:** as entry 1.
+- **Wanted:** one reading for each root key.
+- **Looked:** `Folded::read(replica)`.
+- **Did:** read the `Dag` twice, once for each root, with `Proof::through`.
+- **Would serve:** `Folded::read(replica, registrar)`, or a part that holds the root it is read under.
+
+### 6. A shelf believes the name that arrives beside a text
+
+- **Cost:** as entry 1, and the one that is a fault for any keeper that is not trusted.
+- **Wanted:** to give a stranger's objects to `join`.
+- **Looked:** `Shelf::join`, by a run. One object with a bad name refuses the message with its good objects. An object
+  with a false text under a true name is accepted, and the true text is not taken when it arrives later.
+- **Did:** computed each name from its text.
+- **Would serve:** `join` over texts, which computes the names.
+
 ### 4. A shelf does not say what it holds
 
+- **Cost:** as entry 1.
 - **Wanted:** the other side to compute what I lack.
 - **Looked:** `Syncing::Send { objects, readings }`.
 - **Did:** the message of the note, `{ hold, prints }`.
@@ -42,59 +96,128 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 
 ### 5. After a reload, a shelf forgets which writes are its own
 
+- **Cost:** as entry 1.
 - **Wanted:** an unsent message to be sent after the page was closed and opened.
 - **Looked:** `Shelf::new`, `Shelf::own`.
 - **Did:** what to send is computed from the other side's report, and not from a list of own writes.
 - **Would serve:** the same: own writes are those that my key proves, and the outbox is those above the report.
 
-### 6. A shelf believes the name that arrives beside a text
+## What cost a file
 
-- **Wanted:** to give a stranger's objects to `join`.
-- **Looked:** `Shelf::join`, by a run. One object with a bad name refuses the message with its good objects. An object
-  with a false text under a true name is accepted, and the true text is not taken when it arrives later.
-- **Did:** computed each name from its text.
-- **Would serve:** stage 1 of `design-two-owners.md`, and `join` over texts.
+A piece that names nothing of this chat, and that the next application would write again.
 
-## The page
+### 36. The envelope
 
-### 7. Which of the two ways to write a page?
+- **Cost:** 63 lines and their laws. The lines are few. To be sure of them is the cost, and no specialist has read
+  them.
+- **Wanted:** a text sealed for one direction, with its size hidden.
+- **Looked:** both libraries for `subtle`, `seal` and `encrypt`. The note describes it and nothing has it.
+- **Did:** `web/page/envelope.ts`, 60 lines over WebCrypto, with its laws as a test.
+- **Taken back:** I first asked for this file in a library. It belongs to the application, as the relay does.
+- **Would serve:** the guide naming this file as the example, with what a copy must keep, because a mistake in it is
+  silent.
 
-- **Wanted:** to know whether to write a `Page` or a `Program`.
-- **Looked:** Prosopon's `README.md` says that `Page` is an experiment and not the way to write a page.
-  `docs/components.md` and the nearest example, the recipe box, use it as the way.
-- **Did:** wrote a `Program`, as `prosopon-slides` does.
-- **Would serve:** one sentence in both documents that says when to take which.
+### 37. A stream that an application opens itself
 
-### 8. No main act that is destructive
+- **Cost:** most of the 90 lines of `mail.ts`, and one failed scene that showed that an open stream does not notice a
+  lost network.
+- **Wanted:** the framework's reconnection for a stream that starts after a position, on another server.
+- **Looked:** `web/src/prosopon/stream.ts`. It is good and reusable. It hands over the data of an event and not its
+  id. It opens a stream again only when it gave that stream up. It does not notice that the browser went offline, or
+  that a post to the same server failed.
+- **Did:** the relay writes the position into the data too, and `web/page/mail.ts` closes and opens the stream in those
+  cases.
+- **Would serve:** the id beside the data, `offline` as a failure, and a function that says "look again now".
 
-- **Wanted:** "Leave" to look different from "Copy the link".
-- **Looked:** `components::button`, `components::action_sheet::Tone`.
-- **Did:** what a person seldom wants stands in a `Disclosure`, the one quiet control, and the button is inside. On the
-  page of a talk, "Show" beside a new message is then as strong as "Send".
-- **Would serve:** `Tone` on `button`, as an action of a sheet has it, with one more tone that is quiet.
+### 35. Nothing to carry sealed letters
+
+- **Cost:** 74 lines and their test.
+- **Wanted:** a mailbox that is appended to and read after a position.
+- **Looked:** `web/serve.mjs`, which every built page brings. It has one such thing, the place of a deck, and takes no
+  other route. The Prodrome's note about two owners describes a relay, and no code has it.
+- **Did:** `relay/relay.mjs`, 74 lines, as a second process on a second port.
+- **Taken back:** I first asked for this file in the Prodrome. The relay belongs to the application, and one user is
+  too few to say otherwise.
+- **Would serve:** the guide of the exchange naming this file as the example to start from.
+
+### 27. Nothing keeps a program's state on the device
+
+- **Cost:** 68 lines, and a door through a post to `/device`.
+- **Wanted:** a talk that is there after a reload, with no server.
+- **Looked:** `docs/DESIGN.md`, `prosopon-store`, `web/src/prosopon`. The store's cache is of what a server said.
+- **Did:** `web/page/device.ts`, 68 lines with the second page of entry 28: one key of `localStorage` for each object,
+  a post to `/device` as an effect, and the refusal when the storage is full.
+- **Would serve:** a place for a set of named texts that only grows, over the browser's database, as an effect to add
+  and as part of the flags.
+
+### 28. Two pages of one person
+
+- **Cost:** a part of the same 68 lines, and one more way into the talk.
+- **Wanted:** a second tab to show what the first one wrote.
+- **Looked:** for a word on it in both libraries. A relay's stream would serve it, and only with a network.
+- **Did:** the browser's `storage` event as a stream of the program, and `join`.
+- **Would serve:** the same place as in entry 27, with a subscription to what other pages added.
+
+### 24. A talk is read again from its texts after each change
+
+- **Cost:** a measurement, and a shortcut for my own message that has to be right by argument.
+- **Wanted:** to add two objects to a `Dag` that I hold, and to read what they add.
+- **Looked:** `Dag`, `Proof`, `prove`.
+- **Did:** used `Dag::grow` and `Dag::holds`, which are hidden from the documentation and serve the first half well. The
+  proof is made again as a whole. In a talk of 1,000 messages that is about 11 ms for each of the two roots in the test
+  build, and each letter pays it. For my own message I add it to the reading by hand, because I know that my signature
+  on it adds nothing else.
+- **Would serve:** `Dag::grow` and `Dag::holds` in the documentation, and `Proof::with(objects)`, which reads the new
+  objects alone when none of them is about a key.
+
+### 29. A picture of a code
+
+- **Cost:** a crate, an export and a door that was made for something else.
+- **Wanted:** a link as a code that a camera reads.
+- **Looked:** the catalogue, and `Attr::Src` with a `data:` address, which the painter drops.
+- **Did:** the crate `qrcodegen`, an export of the module, and the host's door for foreign HTML, which was made for
+  something else.
+- **Would serve:** a component `Code` that takes a text and draws the picture.
 
 ### 9. A list knows no "mine and theirs"
 
+- **Cost:** a row and its look by hand.
 - **Wanted:** two people's messages in one list, told apart.
-- **Looked:** `components::item`, `components::list`. An `Item` draws its own `li`, and the page cannot give it a class.
-  `docs/components.md` plans a `conversation(items, row, composer)` with the newest row kept in view, and the catalogue has
-  none.
+- **Looked:** `components::item`, `components::list`. An `Item` draws its own `li`, and the page cannot give it a
+  class. `docs/components.md` plans a `conversation(items, row, composer)` with the newest row kept in view, and the
+  catalogue has none.
 - **Did:** drew the row by hand (`said` in `view.rs`), in the rows of `list`, with twelve lines of CSS.
-- **Would serve:** `conversation`, and a side on `Item`, such as `Item::by(Me | Them)`, with its look in `components.css`.
+- **Would serve:** `conversation`, and a side on `Item`, such as `Item::by(Me | Them)`, with its look in
+  `components.css`.
 
-### 10. A reading that waits stops the program, and not only the picture
+### 26. A `Secret` cannot be kept
 
-- **Wanted:** a letter to be joined and answered while the reader reads on.
-- **Looked:** `viewtree::program::Runtime::reading`. A message that would move a row in view is held before `update`, so
-  its effects are held too, and so is each message after it. We ran it: one late message in a talk, and no later letter
-  was read or answered until the person pressed "Show".
-- **Did:** the program keeps a list of late messages, draws its own line and its own "Show", and so never moves a row in
-  view.
-- **Would serve:** hold back the view and not the message: `update` runs, its effects go, and the painter waits. Or a law
-  in the documents that a program whose messages must be answered needs its own rule.
+- **Cost:** `key.rs`, 93 lines with what a code shows.
+- **Wanted:** to hold a key in a program's model, which is cloned, and to store it on the device.
+- **Looked:** `prodrome::sign::Secret`. It has no `Clone`, and it does not give its text back. Both are good reasons
+  for a server's key.
+- **Did:** `Key`, which holds the text beside an `Rc<Secret>`, with no `Debug`.
+- **Would serve:** `Secret::to_text`, with a name that says what it gives away, and `Clone`.
+
+## What cost a round
+
+Something was built, looked at or run, and then built again.
+
+### 21. How to declare my own event in Rust
+
+- **Cost:** a search that went from the guide to the tests and then to the sources.
+- **Wanted:** one event with one text, in a store that is held in memory, signed by a key and read under a root.
+- **Looked:** section 5 of `guide-a-store-you-can-share-later.md` shows how to sign in Rust, for a todo in a store on
+  disk. Section 4 shows a schema that is declared as text. An event as a Rust type I found only in
+  `core/tests/schemas/` and `schema/headed.rs`, and the objects without a store in `change.rs` and `event.rs`.
+- **Did:** wrote the `Body` of the event (30 lines for one event with one field), and made the objects with
+  `mk_change`, `seal_hash` and `canonical_envelope`.
+- **Would serve:** one more example in the guide: declare an event as a Rust type, write it, sign it, and read it
+  under one root, with nothing on disk.
 
 ### 11. A keyed part below a list makes each new row wait
 
+- **Cost:** a new message that did not appear, and a run to find out why.
 - **Wanted:** a list that grows at its end, above a box to write in.
 - **Looked:** `viewtree::still`. Every keyed node is a row, and the parts of `components::row` and `column` are keyed. A
   new row between the last message and the box is then a row between two in view, and it waits. We ran it with
@@ -102,169 +225,29 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 - **Did:** drew the box and the button in a plain `Div` with the class of `row`, and wrote a comment that says why.
 - **Would serve:** a layout's parts are not rows. Only the rows of a list are.
 
-### 12. A press has no time
-
-- **Wanted:** the instant at which "Send" was pressed.
-- **Looked:** `Listener`, `Msg`, `Effect`.
-- **Did:** asked for a timer of 0 ms, whose answer is the instant, with the words in the ask.
-- **Would serve:** an effect `Now { ask }`, or the instant beside each event of a person.
-
-### 13. "At the bottom" means within one screen of it
-
-- **Wanted:** to follow the talk only for a reader who sees its last message.
-- **Looked:** `scroll.of(box).now()`. It says `bottom` for a reader who is less than a screen above the end, and such a
-  reader would be moved.
-- **Did:** measured the distance in `web/page/one.ts` and told it to the program as a source of the page's own.
-- **Would serve:** a source `End` in `prosopon::Sub` whose answer is whether the end is in view, or a scroll effect that
-  follows the end only then.
-
-### 14. The line for "no connection" is not for programs
-
-- **Wanted:** the one line that a page shows while it is offline.
-- **Looked:** `viewtree::gap::kept_line`. It is private to the crate, and the runtime of a `Page` draws it.
-- **Did:** drew a `Div` of the same class and foot by hand, with other words.
-- **Would serve:** the line as a component that takes its words.
-
-### 15. A person's own local time
-
-- **Wanted:** "Wed 23 Dec, 19:04" on the reader's clock.
-- **Looked:** the catalogue, for `time`, `zone` and `date`.
-- **Did:** the page passes the offset of today, and the program adds it. A message from before a change of the clocks is
-  then shown an hour off.
-- **Would serve:** a text node for an instant that the host prints in the browser's own zone and language.
-
-### 16. `Kind::Lines` hears two keys in its type and none in truth
-
-- **Wanted:** the acts of a field of many lines.
-- **Looked:** the comment on `components::field::Heard`: `Enter` and `Escape` never come from `Lines`.
-- **Did:** wrote an arm for a case that cannot happen.
-- **Would serve:** a function for the fields that hear only `Typed`.
-
-### 17. A page with no surroundings has to name some
-
-- **Wanted:** `Input<Never, …>` for a page that has no context.
-- **Looked:** `prosopon::Input`. `Never` does not read as members, so it does not compile there.
-- **Did:** used `prosopon::Nothing`, and an arm that does nothing.
-- **Would serve:** `FromMembers` for `Never`.
-
-### 18. No scene can press inside a frame
-
-*No longer needed here: since the relay, each phone is a browser of its own.*
-
-- **Wanted:** two people's pages in one window, in the browser scene.
-- **Looked:** `web/e2e/cdp.ts`. `clickNode` measures an element against its own frame's corner and presses at that point
-  of the window.
-- **Did:** found the point in the scene and used `page.pointer`, without the check that the press landed. Letters are typed
-  one `press` at a time, because `type` looks in the outer document.
-- **Would serve:** `page.inFrame(selector)`, which answers the same acts for a frame.
-
-### 19. A request for `//` ends the file server
-
-- **Wanted:** `serve.mjs` to serve the page.
-- **Looked:** a scene that asked for `//?again` by mistake. `new URL("//?again", …)` throws outside the handler's `try`, and
-  the process ends.
-- **Did:** corrected the address in the scene.
-- **Would serve:** the parse inside the `try`, answered with 400.
-
-### 20. The list of files for a scene outside the repository is one short
-
-- **Wanted:** to take the harness as `docs/DESIGN.md` says: `web/e2e/` and `web/test/node.d.ts`.
-- **Looked:** the compiler's error. `cdp.ts` needs `budget.ts`, and taking the whole directory takes Prosopon's own scenes,
-  which need more.
-- **Did:** named the four files in `scripts/scene.sh`.
-- **Would serve:** the harness in a directory of its own.
-
-## The store
-
-### 21. How to declare my own event in Rust
-
-- **Wanted:** one event with one text, in a store that is held in memory, signed by a key and read under a root.
-- **Looked:** section 5 of `guide-a-store-you-can-share-later.md` shows how to sign in Rust, for a todo in a store on
-  disk. Section 4 shows a schema that is declared as text. An event as a Rust type I found only in
-  `core/tests/schemas/` and `schema/headed.rs`, and the objects without a store in `change.rs` and `event.rs`.
-- **Did:** wrote the `Body` of the event (30 lines for one event with one field), and made the objects with
-  `mk_change`, `seal_hash` and `canonical_envelope`.
-- **Would serve:** one more example in the guide: declare an event as a Rust type, write it, sign it, and read it under one
-  root, with nothing on disk.
-
-### 22. A stranger's texts have no way in without names
-
-- **Wanted:** to open a set of texts.
-- **Looked:** `Dag::from_prints` takes pairs of a name and a text.
-- **Did:** `Hash::of_bytes` in `Talk::hear`, the one place where a letter is joined.
-- **Would serve:** stage 1 of the note, in the crate as well as on the page.
-
-### 23. The exchange is not in the library
-
-- **Wanted:** `tell` and `hear`.
-- **Looked:** the note says that the parts of it which the library must define are `hold` and `lack`.
-- **Did:** wrote them over `Dag::tips` and `Dag::closure`.
-- **Would serve:** a type `Exchange` over a set of prints with `tell`, `hear` and `reached`, with its laws. It names nothing
-  of a chat.
-
-### 24. A talk is read again from its texts after each change
-
-- **Wanted:** to add two objects to a `Dag` that I hold, and to read what they add.
-- **Looked:** `Dag`, `Proof`, `prove`.
-- **Did:** used `Dag::grow` and `Dag::holds`, which are hidden from the documentation and serve the first half well. The
-  proof is made again as a whole. In a talk of 1,000 messages that is about 11 ms for each of the two roots in the test
-  build, and each letter pays it. For my own message I add it to the reading by hand, because I know that my signature
-  on it adds nothing else.
-- **Would serve:** `Dag::grow` and `Dag::holds` in the documentation, and `Proof::with(objects)`, which reads the new objects
-  alone when none of them is about a key.
-
 ### 25. The parser reads an object that is not in its one form
 
+- **Cost:** a loop that would not have ended: each side asking for a text under another name. It was seen before it
+  was met.
 - **Wanted:** to keep a stranger's text as it came, under the name of that text.
 - **Looked:** `parse_envelope`, `canonical_envelope`. The parser reads other spacing and other quotes.
-- **Did:** printed each parsed object again, and dropped it when the print was not the text. Otherwise my program would send
-  it on under another name, and the other side would ask for the first one for ever.
-- **Would serve:** one function from a stranger's text to a name and an object, which refuses a text in another form. Stage 1
-  of the note can be this function.
+- **Did:** printed each parsed object again, and dropped it when the print was not the text. Otherwise my program
+  would send it on under another name, and the other side would ask for the first one for ever.
+- **Would serve:** one function from a stranger's text to a name and an object, which refuses a text in another form.
+  Stage 1 of the note can be this function.
 
-### 26. A `Secret` cannot be kept
+### 7. Which of the two ways to write a page?
 
-- **Wanted:** to hold a key in a program's model, which is cloned, and to store it on the device.
-- **Looked:** `prodrome::sign::Secret`. It has no `Clone`, and it does not give its text back. Both are good reasons for a
-  server's key.
-- **Did:** `Key`, which holds the text beside an `Rc<Secret>`, with no `Debug`.
-- **Would serve:** `Secret::to_text`, with a name that says what it gives away, and `Clone`.
-
-## The device
-
-### 27. Nothing keeps a program's state on the device
-
-- **Wanted:** a talk that is there after a reload, with no server.
-- **Looked:** `docs/DESIGN.md`, `prosopon-store`, `web/src/prosopon`. The store's cache is of what a server said.
-- **Did:** `web/page/device.ts`, 80 lines: one key of `localStorage` for each object, a post to `/device` as an effect,
-  and the refusal when the storage is full.
-- **Would serve:** a place for a set of named texts that only grows, over the browser's database, as an effect to add and as
-  part of the flags.
-
-### 28. Two pages of one person
-
-- **Wanted:** a second tab to show what the first one wrote.
-- **Looked:** for a word on it in both libraries. A relay's stream would serve it, and only with a network.
-- **Did:** the browser's `storage` event as a stream of the program, and `join`.
-- **Would serve:** the same place as in entry 27, with a subscription to what other pages added.
-
-### 29. A picture of a code
-
-- **Wanted:** a link as a code that a camera reads.
-- **Looked:** the catalogue, and `Attr::Src` with a `data:` address, which the painter drops.
-- **Did:** the crate `qrcodegen`, an export of the module, and the host's door for foreign HTML, which was made for
-  something else.
-- **Would serve:** a component `Code` that takes a text and draws the picture.
-
-### 30. A box for digits
-
-- **Wanted:** the phone's keyboard of digits for the numbers.
-- **Looked:** `components::field::Kind`.
-- **Did:** `Kind::Line`, so the person gets the keyboard of letters.
-- **Would serve:** `Kind::Digits`.
+- **Cost:** reading both ways before the first line.
+- **Wanted:** to know whether to write a `Page` or a `Program`.
+- **Looked:** Prosopon's `README.md` says that `Page` is an experiment and not the way to write a page.
+  `docs/components.md` and the nearest example, the recipe box, use it as the way.
+- **Did:** wrote a `Program`, as `prosopon-slides` does.
+- **Would serve:** one sentence in both documents that says when to take which.
 
 ### 31. A long list is drawn as a whole
 
+- **Cost:** a round of measurements. It is not solved.
 - **Wanted:** a talk of 1,000 messages to take one more without a wait.
 - **Looked:** `components::list`, `viewtree::lazy`, which helps while nothing in the list changes.
 - **Did:** `lazy` around the whole list. One new row still draws all 1,000. A press takes 40 ms in all, and 180 ms with
@@ -273,68 +256,173 @@ Each entry says what was wanted, where I looked, what I did, and the smallest ch
 
 ### 32. The module is built for size only
 
+- **Cost:** one more, in the same round.
 - **Wanted:** a faster program, for a larger file.
 - **Looked:** `wasmOf` in the flake. The profile is the application's, and `wasm-opt -Oz` after it is not.
 - **Did:** `opt-level = 3` in this repository's profile, which took the press from 111 ms to 61 ms.
 - **Would serve:** a word in `docs/DESIGN.md` that the profile may be changed and what it gives, and the level of
   `wasm-opt` as an argument.
 
-### 33. Two values that an event cannot name
+### 13. "At the bottom" means within one screen of it
 
-- **Wanted:** an event that names a person's root key, at a time that nobody asks for.
-- **Looked:** `PublicKey`, which is no `Literal`, and `Datetime`, whose only way in is a constructor that can refuse.
-- **Did:** `Root`, a wrapper of `PublicKey` with a `Literal`, and `Datetime::new(1970, 1, 1, …)` with an `expect`.
-- **Would serve:** `Literal` for `PublicKey`, as `Hash` has it, and `Datetime::EPOCH`.
+- **Cost:** a source of the page's own, because the one that is there would move a reader.
+- **Wanted:** to follow the talk only for a reader who sees its last message.
+- **Looked:** `scroll.of(box).now()`. It says `bottom` for a reader who is less than a screen above the end, and such a
+  reader would be moved.
+- **Did:** measured the distance in `web/page/main.ts` and told it to the program as a source of the page's own.
+- **Would serve:** a source `End` in `prosopon::Sub` whose answer is whether the end is in view, or a scroll effect that
+  follows the end only then.
 
-### 34. The exchange with a third program that can write
+### 39. Scenes with two people
 
-- **Wanted:** two programs to reach the same set although a stranger with the invite reports too.
-- **Looked:** the note's exchange. It takes the other side's report as the other side's, and a report names no writer.
-- **Did:** `crates/lalia/src/letter.rs` signs what a letter says that its writer holds. A report of the other person decides
-  the marks and what they lack. A report of anyone else is answered and not believed. `Key::sign` signs the name of an
-  object, so the report is hashed as if it were one.
-- **Would serve:** a report that its writer signs, in the library's exchange, and a way to sign bytes that are no object,
-  with a word before them that no object begins with.
+- **Cost:** one round of the scenes that all failed for one hook.
+- **Wanted:** two browsers and a second server in one scene.
+- **Looked:** `web/e2e/harness.ts` and `cdp.ts`. `launch` gives a second browser, and that works well.
+- **Did:** `served`, which runs a command and waits for its address, is not exported, so the scene has its own. A hook
+  made inside a scene ends with that scene, which cost one round.
+- **Would serve:** `served` exported, with a way to stop what it started.
 
-## The relay
+### 20. The list of files for a scene outside the repository is one short
 
-### 35. Nothing to carry sealed letters
+- **Cost:** the compiler's errors.
+- **Wanted:** to take the harness as `docs/DESIGN.md` says: `web/e2e/` and `web/test/node.d.ts`.
+- **Looked:** the compiler's error. `cdp.ts` needs `budget.ts`, and taking the whole directory takes Prosopon's own
+  scenes, which need more.
+- **Did:** named the four files in `scripts/web.sh`.
+- **Would serve:** the harness in a directory of its own.
 
-- **Wanted:** a mailbox that is appended to and read after a position.
-- **Looked:** `web/serve.mjs`, which every built page brings. It has one such thing, the place of a deck, and takes no other
-  route. The Prodrome's note about two owners describes a relay, and no code has it.
-- **Did:** `relay/relay.mjs`, 75 lines, as a second process on a second port.
-- **Would serve:** this file in the Prodrome, beside its note about two owners. It names nothing of this application.
+### 18. No scene can press inside a frame
 
-### 36. The envelope
+*Overtaken: since part 3 each phone is a browser of its own, and no scene presses inside a frame.*
 
-- **Wanted:** a text sealed for one direction, with its size hidden.
-- **Looked:** both libraries for `subtle`, `seal` and `encrypt`. The note describes it and nothing has it.
-- **Did:** `web/page/envelope.ts`, 60 lines over WebCrypto, with its laws as a test.
-- **Would serve:** the same file in the library, because a mistake in it is silent, and each application would make its own.
+- **Cost:** a way of pressing of our own, for two parts of the work.
+- **Wanted:** two people's pages in one window, in the browser scene.
+- **Looked:** `web/e2e/cdp.ts`. `clickNode` measures an element against its own frame's corner and presses at that point
+  of the window.
+- **Did:** found the point in the scene and used `page.pointer`, without the check that the press landed. Letters are
+  typed one `press` at a time, because `type` looks in the outer document.
+- **Would serve:** `page.inFrame(selector)`, which answers the same acts for a frame.
 
-### 37. A stream that an application opens itself
+### 19. A request for `//` ends the file server
 
-- **Wanted:** the framework's reconnection for a stream that starts after a position, on another server.
-- **Looked:** `web/src/prosopon/stream.ts`. It is good and reusable. It hands over the data of an event and not its id. It
-  opens a stream again only when it gave that stream up. It does not notice that the browser went offline, or that a post
-  to the same server failed.
-- **Did:** the relay writes the position into the data too, and `web/page/mail.ts` closes and opens the stream in those
-  cases.
-- **Would serve:** the id beside the data, `offline` as a failure, and a function that says "look again now".
+- **Cost:** a scene whose server had ended.
+- **Wanted:** `serve.mjs` to serve the page.
+- **Looked:** a scene that asked for `//?again` by mistake. `new URL("//?again", …)` throws outside the handler's
+  `try`, and the process ends.
+- **Did:** corrected the address in the scene.
+- **Would serve:** the parse inside the `try`, answered with 400.
+
+## What cost some lines
+
+Each of these is small, and was seen at once.
+
+### 22. A stranger's texts have no way in without names
+
+- **Cost:** three lines, and a comment that promised too much.
+- **Wanted:** to open a set of texts.
+- **Looked:** `Dag::from_prints` takes pairs of a name and a text.
+- **Did:** `Hash::of_bytes` in `Talk::hear`, the one place where a letter is joined.
+- **Would serve:** the same for `Dag::from_prints`. Stage 1 of the note is merged in the Prodrome (`74031eb`), and it
+  serves the constructor of a page. The crate still asks for a name beside each text.
+
+### 12. A press has no time
+
+- **Cost:** a timer that is no timer, and a message to give the words back.
+- **Wanted:** the instant at which "Send" was pressed.
+- **Looked:** `Listener`, `Msg`, `Effect`.
+- **Did:** asked for a timer of 0 ms, whose answer is the instant, with the words in the ask.
+- **Would serve:** an effect `Now { ask }`, or the instant beside each event of a person.
 
 ### 38. A stream has a path and nothing else
 
+- **Cost:** a secret in a text that looks like an address.
 - **Wanted:** a subscription that says whose mailbox it reads, and with which secret.
 - **Looked:** `prosopon::stream(ask, path)`. An effect takes a typed body, and a source takes a text.
 - **Did:** the secret of the talk is a part of a path that looks like an address, and only the page reads it. Nothing
   sends it, and a host that wrote paths into a log would write the secret.
 - **Would serve:** a source of the application's own type, as `Parcel` is for a post.
 
-### 39. Scenes with two people
+### 8. No main act that is destructive
 
-- **Wanted:** two browsers and a second server in one scene.
-- **Looked:** `web/e2e/harness.ts` and `cdp.ts`. `launch` gives a second browser, and that works well.
-- **Did:** `served`, which runs a command and waits for its address, is not exported, so the scene has its own. A hook made
-  inside a scene ends with that scene, which cost one round.
-- **Would serve:** `served` exported, with a way to stop what it started.
+- **Cost:** pages on which a small act looks like the main one.
+- **Wanted:** "Leave" to look different from "Copy the link".
+- **Looked:** `components::button`, `components::action_sheet::Tone`.
+- **Did:** what a person seldom wants stands in a `Disclosure`, the one quiet control, and the button is inside. On the
+  page of a talk, "Show" beside a new message is then as strong as "Send".
+- **Would serve:** `Tone` on `button`, as an action of a sheet has it, with one more tone that is quiet.
+
+### 14. The line for "no connection" is not for programs
+
+- **Cost:** one line drawn by hand.
+- **Wanted:** the one line that a page shows while it is offline.
+- **Looked:** `viewtree::gap::kept_line`. It is private to the crate, and the runtime of a `Page` draws it.
+- **Did:** drew a `Div` of the same class and foot by hand, with other words.
+- **Would serve:** the line as a component that takes its words.
+
+### 33. Two values that an event cannot name
+
+- **Cost:** a wrapper and an `expect`.
+- **Wanted:** an event that names a person's root key, at a time that nobody asks for.
+- **Looked:** `PublicKey`, which is no `Literal`, and `Datetime`, whose only way in is a constructor that can refuse.
+- **Did:** `Root`, a wrapper of `PublicKey` with a `Literal`, and `Datetime::new(1970, 1, 1, …)` with an `expect`.
+- **Would serve:** `Literal` for `PublicKey`, as `Hash` has it, and `Datetime::EPOCH`.
+
+### 15. A person's own local time
+
+- **Cost:** a time that is an hour off after a change of the clocks.
+- **Wanted:** "Wed 23 Dec, 19:04" on the reader's clock.
+- **Looked:** the catalogue, for `time`, `zone` and `date`.
+- **Did:** the page passes the offset of today, and the program adds it. A message from before a change of the clocks is
+  then shown an hour off.
+- **Would serve:** a text node for an instant that the host prints in the browser's own zone and language.
+
+### 30. A box for digits
+
+- **Cost:** the wrong keyboard.
+- **Wanted:** the phone's keyboard of digits for the numbers.
+- **Looked:** `components::field::Kind`.
+- **Did:** `Kind::Line`, so the person gets the keyboard of letters.
+- **Would serve:** `Kind::Digits`.
+
+### 40. A notice of two lines touches its edge
+
+- **Cost:** a notice that looks tight.
+- **Wanted:** "This is too long for one message. Send it in parts." at phone width.
+- **Looked:** at the picture, and then at `.toast` in `components.css`. It has a least height and no room above and
+  below.
+- **Did:** left it.
+- **Would serve:** `padding-block` on `.toast`.
+
+### 16. `Kind::Lines` hears two keys in its type and none in truth
+
+- **Cost:** an arm for a case that cannot happen.
+- **Wanted:** the acts of a field of many lines.
+- **Looked:** the comment on `components::field::Heard`: `Enter` and `Escape` never come from `Lines`.
+- **Did:** wrote an arm for a case that cannot happen.
+- **Would serve:** a function for the fields that hear only `Typed`.
+
+### 17. A page with no surroundings has to name some
+
+- **Cost:** an arm that does nothing.
+- **Wanted:** `Input<Never, …>` for a page that has no context.
+- **Looked:** `prosopon::Input`. `Never` does not read as members, so it does not compile there.
+- **Did:** used `prosopon::Nothing`, and an arm that does nothing.
+- **Would serve:** `FromMembers` for `Never`.
+
+## How long the way was
+
+I kept no clock for each step, so this is counted from the entries and the commits. From Prosopon's `README.md` to a
+page that worked took five readings: the README, `docs/DESIGN.md`, `docs/components.md`, the catalogue, and the code
+of two examples, because the nearest one is written in the way that the README calls an experiment (7). There were
+four wrong turns on the way: a message that waited for a press and stopped the program with it (10), a new row that
+did not appear above a box (11), surroundings that had to be named (17), and a line that existed and was private (14).
+From the Prodrome's `README.md` to a message that is written, signed and read under one person's key took the README,
+the guide and the note about two owners, and then the sources and the tests, because none of these pages shows an
+event of one's own without a disk (21). There was one wrong turn, and it was the largest of all: the trial with the
+`Shelf` (1 to 6). The first page with two people on it is the fourth commit after the two that made the repository, 26
+minutes after them. That is a program's time, and the number to compare is the steps. What the libraries gave held
+from the first day: the set that is joined, its order, the proof of who wrote what, and the drawing of a page from a
+model. What would have halved the way is one example that both READMEs name first: a page with one event of its own,
+signed by a key, held in memory, read under one root, and joined with a second copy of itself, in about a hundred
+lines and with no server. It would have answered 7, 21 and 22 by being read, and shown for 1 to 6 and 23 where a
+peer's exchange starts, which I learned only from a trial that I threw away.

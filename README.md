@@ -8,8 +8,12 @@ two stands a relay that carries sealed messages, and it cannot read them.
 With [Nix](https://nixos.org) installed:
 
 ```
-nix run .
+nix run github:fulfilium/lalia
 ```
+
+In a clone of this repository, `nix run .` does the same. If Nix answers that an experimental feature is disabled, add
+`--extra-experimental-features 'nix-command flakes'` after `nix`. The first start compiles the program, which takes some
+minutes, and then prints the address of the page.
 
 It serves the page on `127.0.0.1:8788` and the relay on `127.0.0.1:8789`. Both are on your own machine, and nobody else can
 open them. Two browser windows are two people when the browser keeps them apart, so the second one is a private window:
@@ -24,9 +28,8 @@ phone yet: where a page and a relay run for others is not decided.
 
 ## What works today
 
-Three of four parts: two people meet, and write to each other over a relay. What is left is the last look at
-[`docs/what-was-missing.md`](docs/what-was-missing.md). [`docs/design.md`](docs/design.md) says what a talk means and shows
-each page.
+Four of four parts: two people meet, write to each other over a relay, and each keeps the whole talk.
+[`docs/design.md`](docs/design.md) says what a talk means and shows each page.
 
 ## What it protects, and what it does not
 
@@ -39,7 +42,8 @@ each page.
   signed that it holds it. Until then your program sends it again whenever the two meet.
 - **Nobody can stand between you two without a sign.** When you are in one room, each camera reads the other phone, and
   that is enough. When you are not, the invite could be changed on its way. So the person who invited types the numbers
-  that the other reads aloud, and the other says whether the talk opened. Both talks stay shut until then.
+  that the other reads aloud, and the other says whether the talk opened. Each talk stays shut until its own person has
+  done that.
 - **This depends on two true answers.** The page asks the person who invited whether their own camera read the code. It
   asks the person who answered whether the talk opened on the other phone. Someone who says yes without having looked or
   called can end up in a talk with a stranger.
@@ -48,7 +52,9 @@ each page.
   stops. Your program tells you when another phone has opened the invite and has reached yours.
 - **There is no forward secrecy.** One secret, the one in the invite, seals every message. Whoever gets hold of it and has
   recorded the sealed messages can read all of them, the old ones too.
-- **Whoever holds your unlocked phone holds the talk.** The messages and your secret are in the browser's storage, and
+- **Whoever serves the page can change the program.** The page that you open is the program, so you trust the place that it
+  comes from. Today that is your own machine.
+- **Whoever holds your unlocked phone holds the talk.** The messages and your secrets are in the browser's storage, and
   this program does not lock them. "Leave this talk" removes them from your phone.
 - **The browser can throw the talk away.** Clearing the site's data removes it. Some browsers do that by themselves when
   a page was not opened for some time. There is room for some thousands of messages. The other person's copy is not
