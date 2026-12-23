@@ -121,8 +121,8 @@ pub fn name_of(genesis: &Genesis) -> Hash {
 /// The objects that `texts` are. A text that is no object is dropped, and so is an object that is not written in its one
 /// form: this program would print it again under another name.
 fn objects(texts: impl IntoIterator<Item = String>) -> BTreeMap<Hash, Envelope<Event>> {
-    // Prosopon pins a Prodrome that takes a stranger's prints under stated names. The revision with stage 1 of
-    // `design-two-owners.md` takes the texts, and deletes this line.
+    // `Dag::from_prints` takes each text under a stated name, also at the Prodrome's 74031eb, where a page takes texts
+    // alone. A revision whose `Dag` takes them alone deletes this line (entry 22 of `docs/what-was-missing.md`).
     let named = texts
         .into_iter()
         .map(|text| (Hash::of_bytes(text.as_bytes()), Ok(text.into_bytes())));
