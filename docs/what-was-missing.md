@@ -60,6 +60,10 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 
 ### 10. A reading that waits stops the program, and not only the picture
 
+*Served by [prosopon#110](https://github.com/fulfilium/prosopon/pull/110), as far as it goes: the program hears and
+answers every letter while the picture waits, and the list of late messages is gone. In use, the library's rule tells
+a person less than the list did. Entries 41 to 43 say where.*
+
 - **Cost:** a trial to see it, then a rule of our own, `Unseen` in `chat.rs`, which was designed twice.
 - **Wanted:** a letter to be joined and answered while the reader reads on.
 - **Looked:** `viewtree::program::Runtime::reading`. A message that would move a row in view is held before `update`, so
@@ -69,6 +73,41 @@ Each of these changed what was built, or let a fault in that a test or a reader 
   view.
 - **Would serve:** hold back the view and not the message: `update` runs, its effects go, and the painter waits. Or a
   law in the documents that a program whose messages must be answered needs its own rule.
+
+### 41. A message above what is in view is told by nobody
+
+- **Cost:** a line that the page had before, and that a person who comes back needs.
+- **Wanted:** "1 new message is not in view" for a message that belongs further up. A person writes a screen of messages
+  with no network, and the other's earlier message comes when it is back.
+- **Looked:** `viewtree::still`. Rows before the first one in view may come without a word, and "N updates" counts only
+  while something waits. The program does not know which rows are in view, so it cannot say it either.
+- **Did:** nothing. We played it with twelve messages: the talk stands still, and nothing says that one came.
+- **Would serve:** the runtime telling the program, or its own line, which new rows were drawn out of view.
+
+### 42. What waits holds the whole page back, also the lines that are not in the list
+
+- **Cost:** a message that never said "arrived", found by a test, and eight lines to name what was written.
+- **Wanted:** while a late message waits: "No connection." at the foot, "Another phone has opened this invite.", and my own
+  message with its mark.
+- **Looked:** `Runtime::weigh` and `Runtime::both`. The page is the view of one older model, so a line at the foot waits
+  with the rows. A press steps both models. A message of mine names what its writer held, and the two models hold different
+  things, so they write two objects. The mark is for the one that is not on the page.
+- **Did:** for the message, `web/page/main.ts` names each write (`writes.wrote`) and then tells a state that holds it, which
+  shows the model now. For the lines at the foot, nothing: they wait until the person presses "Show" or writes.
+- **Would serve:** a part of the view that is not the list, and is always of the model now. And an effect with which the
+  program says that its page is to be shown now.
+
+### 43. News can move the rows in view all the same
+
+- **Cost:** one expectation of the scene, and a page that moves while it is read.
+- **Wanted:** nothing moves while it is read.
+- **Looked:** two places. An answer to what the person wrote is shown at once with all that its message brings: the letter
+  that says "arrived" also brings a late message, and my own message below it moves down by one row (68 points). And a row
+  that comes before the first one in view counts as moving nothing, because the page is scrolled to make up for it. A talk
+  that is shorter than the window cannot be scrolled, so there it moves too.
+- **Did:** kept it. A letter could be heard as two messages, the marks and then the rest, and we did not try it.
+- **Would serve:** an answer that shows what it answers, and lets the rest of its message wait. And `still` asking whether
+  the page can be scrolled.
 
 ### 2. A shelf is read by nobody in particular
 
