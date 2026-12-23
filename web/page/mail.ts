@@ -76,7 +76,7 @@ export namespace mail {
         let stopped = false
         void into.then(({ mailbox }) => {
           if (stopped) return
-          const again = (): void => void (health === "Lost" && start(mailbox))
+          const again = (): void => void (!stopped && health === "Lost" && start(mailbox))
           posted = answered => (answered ? again() : (health = "Lost"))
           unwake = stream.browser(again)
           addEventListener("offline", offline)
