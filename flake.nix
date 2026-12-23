@@ -37,6 +37,7 @@
           packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium ];
           # The browser scene's harness, of the same revision as the page.
           PROSOPON = prosopon;
+          PROSOPON_CHROMIUM = "chromium";
           # A runner has no fonts, and the browser needs one.
           FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts.minimal ]; };
         };

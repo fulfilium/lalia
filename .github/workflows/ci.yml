@@ -58,7 +58,6 @@ jobs:
       - name: ${{ matrix.name }}
         shell: nix develop --command bash -euo pipefail {0}
         env:
-          PROSOPON_CHROMIUM: chromium
           PROSOPON_E2E_SHOTS: ${{ github.workspace }}/pictures
         run: ${{ matrix.run }}
       - name: Upload the pictures of the scene
