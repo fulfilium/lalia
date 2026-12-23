@@ -9,6 +9,7 @@ use prodrome_json::FromJson;
 use serde::Serialize;
 
 use crate::key::Key;
+use crate::talk::Talk;
 
 /// Whom a person writes with. No letter can take a root: only a link that a person opened, or numbers that they typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +32,12 @@ pub struct Seat {
 }
 
 impl Seat {
+    /// The talk of this person with the owner of `them`, with nothing said.
+    #[must_use]
+    pub fn talk(&self, them: &PublicKey) -> Talk {
+        Talk::enter(&self.genesis, self.key.clone(), them.clone())
+    }
+
     #[must_use]
     pub fn with(self, whom: Whom) -> Self {
         Self { whom, ..self }

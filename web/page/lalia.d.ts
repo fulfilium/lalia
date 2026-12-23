@@ -4,11 +4,11 @@ import type run from "../prosopon/run"
 
 export default function init(input: { readonly module_or_path: URL | string }): Promise<unknown>
 
-/** The public key of a secret one. */
-export function public_key(secret: string): string
+/** The picture of a link as a code for a camera, in SVG. */
+export function code(link: string): string
 
 /** The program, as the host's `run.Module` reads it. */
-export class TalkPage implements run.Module {
+export class LaliaPage implements run.Module {
   constructor(flags: string)
   first(): Uint8Array
   input(json: string): Uint8Array | undefined

@@ -6,7 +6,7 @@ use prodrome::literal::{ProdromeError, Value};
 use prodrome::schema::headed::{self, Body, Stored};
 
 /// What a person wrote: words with something in them, without the space around them.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Words(String);
 
 impl Words {

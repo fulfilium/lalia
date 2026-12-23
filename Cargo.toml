@@ -17,6 +17,7 @@ prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prod
 prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5" }
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 proptest = "1"
+qrcodegen = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

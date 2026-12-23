@@ -1,40 +1,52 @@
-//! What the page does with what it is told, and what waits so that nothing moves while it is read.
+//! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
-use chrono::{FixedOffset, Offset, Utc};
-use lalia::chat::{Ask, Chat, Msg, Network, Reader};
-use lalia::flags::Flags;
+use chrono::{Offset, Utc};
+use lalia::app::{Ask, Lalia, Msg, Network, Stage};
+use lalia::chat::{Chat, Reader};
+use lalia::flags::{Device, Flags, Store};
+use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
 use prosopon::Effect;
 use viewtree::program::Hearing;
 use viewtree::{Covered, Program, Runtime, Scroll};
 
 mod people;
-use people::{at, two, words};
-
-fn zone() -> FixedOffset {
-    Utc.fix()
-}
+use people::{ada, at, bo, genesis, two, words};
 
 /// Ada's page, whose reader sees all of it, and bo.
-fn pages() -> (Runtime<Chat>, Talk) {
-    let [ada, bo] = two();
+fn pages() -> (Runtime<Lalia>, Talk) {
+    let [_, talk] = two();
+    let seat = Seat {
+        key: ada(),
+        genesis: genesis(),
+        whom: Whom::Met(bo().public().clone()),
+    };
     let (mut page, _) = Runtime::start(Flags {
-        talk: ada,
-        zone: zone(),
+        address: String::new(),
+        link: None,
+        zone: Utc.fix(),
+        device: Device::Talk(Box::new(seat), Store::default()),
     });
     see_all(&mut page);
-    (page, bo)
+    (page, talk)
+}
+
+fn chat(page: &Runtime<Lalia>) -> &Chat {
+    let Stage::Talking(chat) = &page.model().stage else {
+        panic!("no talk is open");
+    };
+    chat
 }
 
 /// Every element painted is in view.
-fn see_all(page: &mut Runtime<Chat>) {
+fn see_all(page: &mut Runtime<Lalia>) {
     page.look(&(1..1000).collect::<Vec<_>>());
 }
 
-type Effects = Vec<<Chat as Program>::Effect>;
+type Effects = Vec<<Lalia as Program>::Effect>;
 
 /// A letter arrives, as the host hands it over.
-fn arrives(page: &mut Runtime<Chat>, from: &Talk) -> Effects {
+fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
     page.hear(
         Msg::Heard(from.tell()),
         Hearing::Reading,
@@ -44,19 +56,10 @@ fn arrives(page: &mut Runtime<Chat>, from: &Talk) -> Effects {
     .effects
 }
 
-fn said(page: &Runtime<Chat>) -> Vec<String> {
-    page.model()
-        .talk
-        .said()
-        .values()
-        .map(|m| m.words.as_str().to_owned())
-        .collect()
-}
-
 /// Both hold what the other wrote.
-fn meet(page: &mut Runtime<Chat>, bo: &mut Talk) {
+fn meet(page: &mut Runtime<Lalia>, bo: &mut Talk) {
     for _ in 0..2 {
-        bo.hear(page.model().talk.tell());
+        bo.hear(chat(page).talk.tell());
         arrives(page, bo);
         page.apply();
     }
@@ -74,7 +77,7 @@ fn a_new_message_stands_after_the_last_and_does_not_wait() {
     meet(&mut page, &mut bo);
     bo.say(words("two"), at(2)).expect("said");
     let effects = arrives(&mut page, &bo);
-    assert_eq!((said(&page).len(), page.waiting()), (2, 0));
+    assert_eq!((shown(&page).len(), page.waiting()), (2, 0));
     assert!(goes_to_the_end(&effects));
 }
 
@@ -83,11 +86,35 @@ fn a_reader_further_up_is_not_moved() {
     let (mut page, mut bo) = pages();
     page.own(Msg::Reader(Reader::FurtherUp));
     bo.say(words("one"), at(1)).expect("said");
-    assert!(!goes_to_the_end(&arrives(&mut page, &bo)));
+    assert!(kept_and_answered(&arrives(&mut page, &bo)));
+    assert_eq!((shown(&page).len(), chat(&page).unseen.len()), (1, 1));
+    // The end of the page answers the line.
+    page.own(Msg::Reader(Reader::AtTheEnd));
+    assert_eq!(chat(&page).unseen.len(), 0);
+}
+
+#[test]
+fn show_goes_to_the_first_message_that_is_not_in_view() {
+    let (mut page, mut bo) = crossed();
+    page.own(Msg::Reader(Reader::FurtherUp));
+    bo.say(words("next"), at(20)).expect("said");
+    arrives(&mut page, &bo);
+    assert_eq!(chat(&page).unseen.len(), 2);
+    let late = chat(&page)
+        .unseen
+        .keys()
+        .next()
+        .expect("the late one")
+        .row();
+    let (frame, _) = page.own(Msg::Show);
+    let to = Scroll::Into { field: late };
+    assert!(frame.effects == [Effect::Scroll { to }]);
+    assert_eq!(shown(&page), ["first", "late", "last", "next"]);
+    assert_eq!(chat(&page).unseen.len(), 0);
 }
 
 /// Ada's page shows her messages of seconds 1 and 9, and bo writes one of second 5 before he hears of the later one.
-fn crossed() -> (Runtime<Chat>, Talk) {
+fn crossed() -> (Runtime<Lalia>, Talk) {
     let (mut page, mut bo) = pages();
     page.own(Msg::Sent(words("first"), at(1)));
     meet(&mut page, &mut bo);
@@ -97,28 +124,33 @@ fn crossed() -> (Runtime<Chat>, Talk) {
     (page, bo)
 }
 
-fn shown(page: &Runtime<Chat>) -> Vec<String> {
-    let late = &page.model().late;
-    let said = page
-        .model()
-        .talk
-        .said()
-        .iter()
-        .filter(|(place, _)| !late.contains(place));
-    said.map(|(_, m)| m.words.as_str().to_owned()).collect()
+fn shown(page: &Runtime<Lalia>) -> Vec<String> {
+    let shown = chat(page).shown().into_values();
+    shown.map(|m| m.words.as_str().to_owned()).collect()
+}
+
+/// A letter that brought something is kept on the device, and then answered.
+fn kept_and_answered(effects: &Effects) -> bool {
+    matches!(
+        effects[..],
+        [
+            Effect::Post { ask: Ask::Keep, .. },
+            Effect::Post { ask: Ask::Post, .. }
+        ]
+    )
 }
 
 #[test]
 fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
     let (mut page, mut bo) = crossed();
     let effects = arrives(&mut page, &bo);
-    assert!(matches!(effects[..], [Effect::Post { .. }]), "{effects:?}");
+    assert!(kept_and_answered(&effects));
     assert_eq!(
         (shown(&page), page.waiting()),
         (vec!["first".to_owned(), "last".to_owned()], 0)
     );
     // A letter that comes after it stands at the end at once, and the late one still waits.
-    bo.hear(page.model().talk.tell());
+    bo.hear(chat(&page).talk.tell());
     bo.say(words("next"), at(20)).expect("said");
     see_all(&mut page);
     arrives(&mut page, &bo);
@@ -149,11 +181,11 @@ fn a_mark_does_not_wait() {
     let (mut page, mut bo) = pages();
     page.own(Msg::Sent(words("good night"), at(1)));
     see_all(&mut page);
-    assert_eq!(Chat::unanswered(page.model()).len(), 1);
-    bo.hear(page.model().talk.tell());
+    assert_eq!(Lalia::unanswered(page.model()).len(), 1);
+    bo.hear(chat(&page).talk.tell());
     arrives(&mut page, &bo);
     assert_eq!(
-        (Chat::unanswered(page.model()).len(), page.waiting()),
+        (Lalia::unanswered(page.model()).len(), page.waiting()),
         (0, 0)
     );
 }
@@ -161,20 +193,18 @@ fn a_mark_does_not_wait() {
 #[test]
 fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     let (mut page, _) = pages();
-    let press = |page: &mut Runtime<Chat>, draft: &str| {
+    let press = |page: &mut Runtime<Lalia>, draft: &str| {
         page.own(Msg::Typed(draft.to_owned()));
         page.own(Msg::Send).0.effects
     };
-    let focus: <Chat as Program>::Effect = Effect::Focus {
+    let focus: <Lalia as Program>::Effect = Effect::Focus {
         field: "draft".to_owned(),
     };
     let ask = Ask::Time(words("hello"));
-    assert_eq!(
-        press(&mut page, " hello\n"),
-        [Effect::Timer { ask, after: 0 }, focus.clone()]
-    );
-    assert_eq!(page.model().draft, "");
-    assert_eq!(press(&mut page, " \n"), [focus]);
+    let time = Effect::Timer { ask, after: 0 };
+    assert!(press(&mut page, " hello\n") == [time, focus.clone()]);
+    assert_eq!(chat(&page).draft, "");
+    assert!(press(&mut page, " \n") == [focus]);
 }
 
 #[test]
@@ -182,7 +212,7 @@ fn words_that_no_time_can_be_given_go_back_to_the_box() {
     let (mut page, _) = pages();
     page.own(Msg::Sent(words("one"), chrono::DateTime::<Utc>::MAX_UTC));
     page.own(Msg::Unsent(words("two")));
-    assert_eq!((said(&page).len(), page.model().draft.as_str()), (0, "two"));
+    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (0, "two"));
 }
 
 #[test]
