@@ -144,11 +144,8 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   const adas = ["mine: Good night (arrived)", "theirs: Sleep well", "mine: Are you awake (arrived)", "theirs: I wrote this offline"]
   const both = ["theirs: Good night", "mine: Sleep well (arrived)", "theirs: Are you awake", "mine: I wrote this offline (arrived)"]
   await reads(ada, adas)
-  // Ada's message belongs before the one that bo wrote after it and still sees, so it waits for his press.
-  await says(bo, "1 new message is not in view.")
-  await reads(bo, both.filter(line => line !== "theirs: Are you awake"))
-  await picture("further-up-waits", bo)
-  await act(bo, "Show")
+  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived, and
+  // what answers him does not wait, so his own message moves down by one.
   await reads(bo, both)
   await picture("both-back", bo)
   assert.equal(await ada.evaluate("document.title"), "Talk")
@@ -258,6 +255,32 @@ scene("a message that arrives moves nothing for a reader further up, and one pre
   await act(ada, "Show")
   await ada.waitFor(`${below} < 60`)
   await quiet(ada, "not in view")
+})
+
+scene("a message from a phone whose clock is slow waits for a press, and writing shows it", async () => {
+  await meet()
+  await ada.evaluate("{ const now = Date.now; Date.now = () => now() - 3_600_000 }")
+  // The library's own line. Its words also stand where a screen reader hears them, and stay there.
+  const waits = `document.querySelector(".standing span")?.textContent === "1 update"`
+  await write(ada, "Are you there")
+  await reads(bo, ["theirs: Are you there"])
+  await write(bo, "Good night")
+  const [first, mine] = ["theirs: Are you there", "mine: Good night (arrived)"]
+  await reads(bo, [first, mine])
+  await write(ada, "Sleep well")
+  await bo.waitFor(waits)
+  await reads(bo, [first, mine])
+  await picture("late-waits", bo)
+  await act(bo, "Show")
+  await bo.waitFor(`!(${waits})`)
+  await reads(bo, [first, "theirs: Sleep well", mine])
+
+  await write(ada, "Until tomorrow")
+  await bo.waitFor(waits)
+  await write(bo, "Yes")
+  await reads(bo, [first, "theirs: Sleep well", "theirs: Until tomorrow", mine, "mine: Yes (arrived)"])
+  await bo.waitFor(`!(${waits})`)
+  await picture("late-shown", bo)
 })
 
 scene("two people who are not in one room read numbers, and a second phone is not let in", async () => {

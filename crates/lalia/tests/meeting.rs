@@ -45,7 +45,7 @@ fn shows(phone: &Phone) -> String {
 
 /// What a phone tells the other when the two can reach each other.
 fn tells(phone: &mut Phone) -> Letter {
-    let told = phone.own(Msg::Opened).0.effects;
+    let told = phone.own(Msg::Opened).effects;
     letters(told).pop().expect("a letter")
 }
 
@@ -113,9 +113,7 @@ fn the_camera_reads_the_answer_and_both_are_in_the_talk() {
         matches!(ada.model().stage, Stage::Answered { .. }),
         "it waits for a yes"
     );
-    let told = letters(ada.own(Msg::Take).0.effects)
-        .pop()
-        .expect("a letter");
+    let told = letters(ada.own(Msg::Take).effects).pop().expect("a letter");
     exchange(&mut bo, &mut ada, told);
     assert!(is_talking(&ada) && is_talking(&bo));
 }
