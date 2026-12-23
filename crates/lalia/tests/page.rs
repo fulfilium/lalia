@@ -19,7 +19,7 @@ fn pages() -> (Runtime<Lalia>, Talk) {
     let seat = Seat {
         key: ada(),
         genesis: genesis(),
-        whom: Whom::Met(bo().public().clone()),
+        whom: Whom::TakenBy(bo().public().clone()),
     };
     let (mut page, _) = Runtime::start(Flags {
         address: String::new(),

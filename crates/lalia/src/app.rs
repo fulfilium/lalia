@@ -13,9 +13,9 @@ use viewtree::{Answer, Beside, Handle, Node, Program, Scroll, Source, Subs};
 use crate::chat::{Chat, END, Reader};
 use crate::flags::{Device, Flags, Fresh, Store};
 use crate::letter::{self, Letter};
-use crate::meeting::{Broken, Kept, Link, Numbers, Seat, Whom};
+use crate::meeting::{Broken, How, Kept, Link, Numbers, Seat, Whom};
 use crate::said::Words;
-use crate::talk::{By, News, Reached, Talk, offered, waiting};
+use crate::talk::{By, News, Reached, Taken, Talk, name_of, offered, waiting};
 use crate::view;
 use prodrome::event::Hash;
 use prodrome::sign::PublicKey;
@@ -69,13 +69,21 @@ pub enum Stage {
     Answered {
         seat: Seat,
         them: PublicKey,
+        how: How,
     },
     Answering {
         seat: Seat,
         them: PublicKey,
         talk: Talk,
     },
-    /// Another phone took the invite before this one.
+    /// Numbers were typed on the phone of whoever sent the invite, and only the person can hear whether that is the one
+    /// they are talking to.
+    Asked {
+        seat: Seat,
+        them: PublicKey,
+        talk: Talk,
+    },
+    /// The person who invited took another phone.
     Late,
     Talking(Chat),
     Astray(Astray, Box<Stage>),
@@ -100,7 +108,9 @@ pub enum Msg {
     Numbers(String),
     /// The camera read the answer.
     Take,
-    /// It did not: back to the invite.
+    /// The person who invited me says that the numbers opened the talk on their phone.
+    TheirsOpened,
+    /// The camera did not read it: back to the invite.
     Decline,
     GoOn,
     Leave,
@@ -242,7 +252,9 @@ fn resume(device: Device) -> (Stage, Vec<Effect>) {
                     let talk = talk(&them);
                     answering(seat, them, talk)
                 }
-                Whom::Met(them) => (Stage::Talking(Chat::open(talk(&them))), vec![END]),
+                Whom::Took(them, _) | Whom::TakenBy(them) => {
+                    (Stage::Talking(Chat::open(talk(&them))), vec![END])
+                }
             }
         }
     }
@@ -254,21 +266,20 @@ fn astray(why: Astray, device: Device) -> (Stage, Vec<Effect>) {
     (Stage::Astray(why, Box::new(next)), effects)
 }
 
-/// Both have taken each other.
+/// The person who invited me has taken me, and it is them.
 fn meet(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
-    let seat = seat.with(Whom::Met(them));
+    let seat = seat.with(Whom::TakenBy(them));
     (Stage::Talking(Chat::open(talk)), vec![sit(&seat), END])
 }
 
-/// The page of a person who answered, once their program has read `talk`: they wait, or another phone was first, or they
-/// were taken.
+/// The page of a person who answered, once their program has read `talk`. Only a camera opens the talk by itself. After
+/// numbers the page asks, because a person who changed the invite could have typed them too.
 fn answering(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
-    if talk.has_another() {
-        (Stage::Late, Vec::new())
-    } else if talk.is_taken() {
-        meet(seat, them, talk)
-    } else {
-        (Stage::Answering { seat, them, talk }, Vec::new())
+    match talk.taken() {
+        Taken::Another => (Stage::Late, Vec::new()),
+        Taken::MeBySight => meet(seat, them, talk),
+        Taken::MeByVoice => (Stage::Asked { seat, them, talk }, Vec::new()),
+        Taken::Nobody => (Stage::Answering { seat, them, talk }, Vec::new()),
     }
 }
 
@@ -299,15 +310,25 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
                 astray(Astray::Busy, device)
             }
         }
-        (Link::Answer { genesis, answerer }, Device::Talk(seat, store)) => {
+        (
+            Link::Answer {
+                genesis,
+                answerer,
+                shown,
+            },
+            Device::Talk(seat, store),
+        ) => {
             let here = genesis == seat.genesis;
             match &seat.whom {
                 Whom::Awaited if here => {
+                    let how = How::Sight(shown.read_by(seat.key.public()));
                     let (seat, them) = (*seat, answerer);
-                    (Stage::Answered { seat, them }, Vec::new())
+                    (Stage::Answered { seat, them, how }, Vec::new())
                 }
-                Whom::Met(them) if here && *them == answerer => resume(Device::Talk(seat, store)),
-                Whom::Awaited | Whom::Inviter(_) | Whom::Met(_) => {
+                Whom::Took(them, _) if here && *them == answerer => {
+                    resume(Device::Talk(seat, store))
+                }
+                Whom::Awaited | Whom::Took(..) | Whom::Inviter(_) | Whom::TakenBy(_) => {
                     astray(Astray::NotMine, Device::Talk(seat, store))
                 }
             }
@@ -328,10 +349,12 @@ impl Model {
             Stage::Answering { seat, .. } => Link::Answer {
                 genesis: seat.genesis.clone(),
                 answerer: seat.key.public().clone(),
+                shown: seat.key.shown(&name_of(&seat.genesis)),
             },
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
+            | Stage::Asked { .. }
             | Stage::Late
             | Stage::Talking(_)
             | Stage::Astray(..) => return None,
@@ -348,12 +371,26 @@ impl Model {
     }
 
     /// Takes the owner of `them` as the other person of the talk that `seat` invited to.
-    fn take(&mut self, seat: Seat, them: PublicKey) -> Vec<Effect> {
-        let talk = seat.talk(&them);
-        let told = post(talk.tell());
-        let (stage, effects) = meet(seat, them, talk);
-        (self.stage, self.fold) = (stage, None);
-        effects.into_iter().chain([told]).collect()
+    fn take(&mut self, seat: Seat, them: &PublicKey, how: How) -> Vec<Effect> {
+        let seat = seat.with(Whom::Took(them.clone(), how));
+        let talk = seat.talk(them);
+        let effects = vec![sit(&seat), END, post(talk.tell())];
+        (self.stage, self.fold) = (Stage::Talking(Chat::open(talk)), None);
+        effects
+    }
+
+    fn type_numbers(&mut self, words: String) -> Vec<Effect> {
+        if let Stage::Inviting { typed, .. } = &mut self.stage {
+            *typed = words;
+        }
+        let mut effects = self.compare();
+        if let Stage::Inviting { typed, .. } = &self.stage
+            && Numbers::read(typed).is_some()
+        {
+            // What is said about these numbers stands under the box, and the fold for stopping under that.
+            effects.push(show_field(view::LEAVE.to_owned()));
+        }
+        effects
     }
 
     /// Takes the one who offered whose numbers were typed, when there is one.
@@ -370,7 +407,7 @@ impl Model {
         let same =
             |them: &&PublicKey| typed == Some(Numbers::of(&seat.genesis, seat.key.public(), them));
         match offers.iter().find(same).cloned() {
-            Some(them) => self.take(seat.clone(), them),
+            Some(them) => self.take(seat.clone(), &them, How::Voice),
             None => Vec::new(),
         }
     }
@@ -418,24 +455,20 @@ impl Program for Lalia {
                 model.fold = (model.fold != Some(fold)).then_some(fold);
                 Vec::new()
             }
-            Msg::Numbers(words) => {
-                if let Stage::Inviting { typed, .. } = &mut model.stage {
-                    *typed = words;
-                }
-                let mut effects = model.compare();
-                if let Stage::Inviting { typed, .. } = &model.stage
-                    && Numbers::read(typed).is_some()
-                {
-                    // What is said about these numbers stands under the box, and the fold for stopping under that.
-                    effects.push(show_field(view::LEAVE.to_owned()));
-                }
-                effects
-            }
+            Msg::Numbers(words) => model.type_numbers(words),
             Msg::Take => {
-                let Stage::Answered { seat, them } = model.stage.clone() else {
+                let Stage::Answered { seat, them, how } = model.stage.clone() else {
                     return Vec::new();
                 };
-                model.take(seat, them)
+                model.take(seat, &them, how)
+            }
+            Msg::TheirsOpened => {
+                let Stage::Asked { seat, them, talk } = model.stage.clone() else {
+                    return Vec::new();
+                };
+                let (stage, effects) = meet(seat, them, talk);
+                (model.stage, model.fold) = (stage, None);
+                effects
             }
             Msg::Decline => {
                 if let Stage::Answered { seat, .. } = &model.stage {
@@ -524,7 +557,9 @@ impl Program for Lalia {
             | Stage::Answered { .. }
             | Stage::Late
             | Stage::Astray(..) => Vec::new(),
-            Stage::Inviting { .. } | Stage::Answering { .. } => vec![letters()],
+            Stage::Inviting { .. } | Stage::Answering { .. } | Stage::Asked { .. } => {
+                vec![letters()]
+            }
             Stage::Talking(_) => {
                 vec![letters(), device(), prosopon::watch(Local::End, Local::End)]
             }
@@ -538,7 +573,7 @@ impl Model {
     fn tell(&self) -> Option<Letter> {
         match &self.stage {
             Stage::Inviting { seat, .. } => Some(waiting(&seat.genesis, &seat.key)),
-            Stage::Answering { talk, .. } => Some(talk.tell()),
+            Stage::Answering { talk, .. } | Stage::Asked { talk, .. } => Some(talk.tell()),
             Stage::Talking(chat) => Some(chat.talk.tell()),
             Stage::Nobody(_)
             | Stage::Left
@@ -555,7 +590,7 @@ impl Model {
                 offers.remove(seat.key.public());
                 self.compare()
             }
-            Stage::Answering { seat, them, talk } => {
+            Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
                 let (news, answer) = talk.hear(letter);
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
                 self.stage = stage;

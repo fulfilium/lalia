@@ -50,6 +50,10 @@ pub fn page(model: &Model) -> Page {
             let numbers = Numbers::of(&seat.genesis, them, seat.key.public());
             answering(model.fold, code(), numbers)
         }
+        Stage::Asked { seat, them, .. } => {
+            let numbers = Numbers::of(&seat.genesis, them, seat.key.public());
+            asked(model.fold, numbers)
+        }
         Stage::Late => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
@@ -119,11 +123,11 @@ fn answered(open: Option<Fold>) -> Page {
 /// The page of a person who opened an invite, until the one who sent it has taken them.
 fn answering(open: Option<Fold>, code: Page, numbers: Numbers) -> Page {
     let elsewhere = vec![
-        label("Call them, and read these numbers to them. They type them, and the talk opens."),
-        para("numbers", numbers.to_string().as_str()),
         label(
-            "If their phone says that the numbers are wrong, stop. Someone else has answered in between.",
+            "Call them, and read these numbers to them. When they have typed them, the talk opens on their phone first.",
         ),
+        para("numbers", numbers.to_string().as_str()),
+        label("If their phone says that the numbers are wrong, stop. Someone is in between."),
     ];
     plain(
         "One more step",
@@ -139,6 +143,20 @@ fn answering(open: Option<Fold>, code: Page, numbers: Numbers) -> Page {
             stop(open, "Stop", "This phone forgets the invite."),
         ],
     )
+}
+
+/// The page of a person who answered, when numbers were typed on the phone of whoever sent the invite. That can be someone
+/// who changed the invite on its way, so the page asks for what only the other person's own voice can tell.
+fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
+    let body = view! { Div "parts" [
+        label("Read them these numbers on the phone, and ask."),
+        para("numbers", numbers.to_string().as_str()),
+        label("If you have not talked to them yet, call them now. Someone may have changed the invite on its way to you."),
+        stop(open, "No, the numbers are wrong", "Then someone is in between. Stop here, and ask them for a new invite."),
+    ] };
+    let act = Go::Act(Msg::TheirsOpened);
+    let body = Body::Acting(body, "Yes, it has opened".into(), act);
+    frame("Has the talk opened on their phone?", Back::Nowhere, body)
 }
 
 fn stop(open: Option<Fold>, words: &str, then: &str) -> Page {
