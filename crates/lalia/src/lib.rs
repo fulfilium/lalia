@@ -3,7 +3,9 @@
 
 pub mod chat;
 pub mod flags;
+pub mod key;
 pub mod letter;
+pub mod meeting;
 pub mod said;
 pub mod talk;
 mod view;
