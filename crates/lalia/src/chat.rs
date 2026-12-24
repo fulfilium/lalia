@@ -7,9 +7,9 @@ use prosopon::ToastKind;
 use viewtree::Scroll;
 
 use crate::app::{Ask, Effect, keep, post, show_field};
-use crate::flags::Store;
+use crate::device::{Fact, Store};
 use crate::letter::Delivery;
-use crate::meeting::Line;
+use crate::meeting::Seat;
 use crate::said::{Unfit, Words};
 use crate::talk::{Place, Talk};
 
@@ -43,7 +43,7 @@ pub struct Chat {
     pub reader: Reader,
     /// How many letters could not be opened since the person last said that they know.
     pub unopened: usize,
-    line: Line,
+    pub seat: Seat,
 }
 
 pub(crate) const END: Effect = Effect::Scroll { to: Scroll::End };
@@ -51,20 +51,15 @@ pub(crate) const END: Effect = Effect::Scroll { to: Scroll::End };
 impl Chat {
     /// The talk with its reader at the end.
     #[must_use]
-    pub fn open(line: Line, talk: Talk) -> Self {
+    pub fn open(seat: Seat, talk: Talk) -> Self {
         Self {
             talk,
             unseen: BTreeSet::new(),
             draft: String::new(),
             reader: Reader::AtTheEnd,
             unopened: 0,
-            line,
+            seat,
         }
-    }
-
-    #[must_use]
-    pub fn line(&self) -> &Line {
-        &self.line
     }
 
     /// The words leave the box, and the caret stays in it. A press carries no time, so the program asks for it.
@@ -92,8 +87,8 @@ impl Chat {
             Ok(news) => {
                 self.reads(Reader::AtTheEnd);
                 vec![
-                    keep(&news, None),
-                    post(&self.line, self.talk.telling(&news)),
+                    keep(Fact::wrote(&news)),
+                    post(&self.seat.line(), self.talk.telling(&news)),
                     END,
                 ]
             }
@@ -110,8 +105,8 @@ impl Chat {
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
         let ((news, answer), follow) = self.reading(|talk| talk.hear(delivery.letters));
         self.unopened += delivery.unopened;
-        let kept = keep(&news, Some(delivery.position));
-        let answer = answer.map(|letter| post(&self.line, letter));
+        let kept = keep(Fact::brought(&news, delivery.position));
+        let answer = answer.map(|letter| post(&self.seat.line(), letter));
         [kept].into_iter().chain(answer).chain(follow).collect()
     }
 

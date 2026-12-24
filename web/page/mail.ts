@@ -10,18 +10,17 @@ export namespace mail {
   export type Ear = { readonly opened: () => void; readonly lost: () => void; readonly arrived: (delivery: string) => void }
   export type T = {
     readonly post: (letter: string) => Promise<Answer>
-    // `after` tells the last letter that this device has kept something of.
-    readonly listen: (after: () => string | null, ear: Ear) => () => void
+    readonly listen: (ear: Ear) => () => void
   }
-  // What `/letters/<writer>/<shared>` of `crates/lalia/src/meeting.rs` says.
-  const LINE = /^\/letters\/(Inviter|Answerer)\/([0-9a-f]{64})$/
+  // What `Line` of `crates/lalia/src/meeting.rs` prints: who writes, the shared secret, and the letter to read on from.
+  const LINE = /^\/letters\/(Inviter|Answerer)\/([0-9a-f]{64})\/(.*)$/
   const OTHER = { Inviter: "Answerer", Answerer: "Inviter" } as const satisfies Record<envelope.Writer, envelope.Writer>
 
   const bytes = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), letter => letter.charCodeAt(0))
 
   // The mail of the line that `path` names, or nothing when it names none.
   export const of = (relay: string, path: string): T | undefined => {
-    const [, writer, shared] = LINE.exec(path) ?? []
+    const [, writer, shared, after = ""] = LINE.exec(path) ?? []
     if ((writer !== "Inviter" && writer !== "Answerer") || shared === undefined) return undefined
     const out = envelope.of(shared, writer)
     const into = envelope.of(shared, OTHER[writer])
@@ -36,10 +35,10 @@ export namespace mail {
         posted(answer.type === "Done")
         return answer
       },
-      listen: (after, ear) => {
+      listen: ear => {
         const events: string[] = []
         let hearing = false
-        let last: string | null = null
+        let last = after
         const hear = async (): Promise<void> => {
           if (hearing) return
           hearing = true
@@ -64,7 +63,7 @@ export namespace mail {
         const offline = (): void => (close(), lost())
         const start = (mailbox: string): void => {
           close()
-          const from = (): stream.Socket => new EventSource(`${relay}${mailbox}?after=${encodeURIComponent(last ?? after() ?? "")}`)
+          const from = (): stream.Socket => new EventSource(`${relay}${mailbox}?after=${encodeURIComponent(last)}`)
           const ends = {
             frame: (event: string) => (events.push(event), void hear()),
             opened: () => ((health = "Open"), ear.opened()),

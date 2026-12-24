@@ -1,9 +1,10 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
 use chrono::{Offset, Utc};
-use lalia::app::{Ask, Change, Lalia, Msg, Network, Parcel, Stage};
+use lalia::app::{Ask, Lalia, Msg, Network, Stage};
 use lalia::chat::{Chat, Reader};
-use lalia::flags::{Device, Flags, Store};
+use lalia::device::Store;
+use lalia::flags::{Device, Flags};
 use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
 use prosopon::Effect;
@@ -21,6 +22,7 @@ fn pages() -> (Runtime<Lalia>, Talk) {
         key: ada(),
         shared: shared(),
         whom: Whom::TakenBy(bo().public().clone()),
+        after: None,
     };
     let (mut page, _) = Runtime::start(Flags {
         address: String::new(),
@@ -107,7 +109,7 @@ fn show_goes_to_the_first_message_that_is_not_in_view() {
     let field = chat(&page).unseen.first().expect("the second").row();
     assert_eq!(chat(&page).unseen.len(), 2);
     let to = Scroll::Into { field };
-    assert!(page.own(Msg::Show).effects == [Effect::Scroll { to }]);
+    assert_eq!(page.own(Msg::Show).effects, [Effect::Scroll { to }]);
     assert_eq!(chat(&page).unseen.len(), 0);
 }
 
@@ -135,11 +137,7 @@ fn shown(page: &Runtime<Lalia>) -> Vec<String> {
 fn kept_and_answered(effects: &Effects) -> bool {
     matches!(
         effects[..],
-        [
-            Effect::Post { ask: Ask::Keep, .. },
-            Effect::Post { ask: Ask::Post, .. },
-            ..
-        ]
+        [Effect::Keep { .. }, Effect::Post { ask: Ask::Post, .. }, ..]
     )
 }
 
@@ -164,15 +162,8 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
 fn writing_shows_what_waits() {
     let (mut page, mut bo) = crossed();
     arrives(&mut page, &bo);
-    let kept = page.own(Msg::Sent(words("mine"), at(30))).effects;
-    let Effect::Post {
-        body: Parcel::Device(Change::Keep { prints, .. }),
-        ..
-    } = &kept[0]
-    else {
-        panic!("not kept");
-    };
-    let wrote = ObjectKey(prints[0].0.clone());
+    page.own(Msg::Sent(words("mine"), at(30)));
+    let wrote = ObjectKey("mine".to_owned());
     page.pend(wrote.clone(), []);
     let includes = Covered {
         includes: [wrote].into(),
@@ -212,9 +203,9 @@ fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     };
     let ask = Ask::Time(words("hello"));
     let time = Effect::Timer { ask, after: 0 };
-    assert!(press(&mut page, " hello\n") == [time, focus.clone()]);
+    assert_eq!(press(&mut page, " hello\n"), [time, focus.clone()]);
     assert_eq!(chat(&page).draft, "");
-    assert!(press(&mut page, " \n") == [focus]);
+    assert_eq!(press(&mut page, " \n"), [focus]);
 }
 
 #[test]

@@ -1,14 +1,16 @@
 //! How two people meet, and who can take whose place.
 
 use chrono::{Offset, Utc};
-use lalia::app::{Astray, Change, Lalia, Msg, Parcel, Stage};
-use lalia::flags::{Device, Flags, Fresh, Store};
+use lalia::app::{Astray, Lalia, Msg, Stage};
+use lalia::device::{Fact, Held, Store};
+use lalia::flags::{Device, Flags, Fresh};
 use lalia::key::Key;
-use lalia::letter::{Letter, Wire};
+use lalia::letter::{Delivery, Letter, Wire};
 use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
-use lalia::talk::{Taken, Talk, name_of};
+use lalia::talk::{News, Taken, Talk, name_of};
+use prodrome::event::Hash;
 use proptest::prelude::*;
-use prosopon::Effect;
+use prosopon::{Effect, Thing};
 use viewtree::Runtime;
 use viewtree::program::Hearing;
 
@@ -34,7 +36,14 @@ fn empty(key: Key) -> Device {
 
 fn seated(whom: Whom) -> Device {
     let (key, shared) = (ada(), shared());
-    Device::Talk(Box::new(Seat { key, shared, whom }), Store::default())
+    let after = None;
+    let seat = Seat {
+        key,
+        shared,
+        whom,
+        after,
+    };
+    Device::Talk(Box::new(seat), Store::default())
 }
 
 /// The part after `#` of the link that a phone shows.
@@ -51,11 +60,7 @@ fn tells(phone: &mut Phone) -> Letter {
 
 fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
     let bodies = effects.into_iter().filter_map(|effect| {
-        let Effect::Post {
-            body: Parcel::Letter(wire),
-            ..
-        } = effect
-        else {
+        let Effect::Post { body: wire, .. } = effect else {
             return None;
         };
         Some(wire)
@@ -159,7 +164,7 @@ fn a_second_phone_finds_the_invite_used_and_the_first_two_are_told() {
     let mut third = phone(empty(key("c")), Some(&invite));
     let offer = tells(&mut third);
     exchange(&mut ada, &mut third, offer);
-    assert!(matches!(third.model().stage, Stage::Late));
+    assert!(matches!(third.model().stage, Stage::Late(_)));
     let Stage::Talking(chat) = &ada.model().stage else {
         panic!("ada is in the talk")
     };
@@ -216,6 +221,7 @@ fn the_word_of_a_camera_holds_for_its_owner_alone() {
             key: key(taker),
             shared: shared(),
             whom,
+            after: None,
         };
         let inviter = seat.key.public().clone();
         let mut reader = Talk::enter(&genesis(), bo(), inviter);
@@ -236,8 +242,8 @@ fn a_stranger_who_comes_before_him_does_not_shut_out_the_one_who_was_taken() {
     exchange(&mut ada, &mut stranger, offer);
     let back = tells(&mut bo);
     exchange(&mut ada, &mut bo, back);
-    assert!(!matches!(bo.model().stage, Stage::Late));
-    assert!(matches!(stranger.model().stage, Stage::Late));
+    assert!(!matches!(bo.model().stage, Stage::Late(_)));
+    assert!(matches!(stranger.model().stage, Stage::Late(_)));
 }
 
 #[test]
@@ -281,6 +287,7 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
         key: ada(),
         shared: shared(),
         whom,
+        after: None,
     };
     let mut inviter = seat.talk(bo().public());
     let mut guests = ["b", "c", "d"].map(|digit| Talk::enter(&genesis(), key(digit), root.clone()));
@@ -331,7 +338,13 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
         told = answer.map_or_else(Vec::new, |answer| hears(&mut ada, carried(answer)));
     }
     let (key, shared, whom) = (bo(), shared(), Whom::Inviter(them));
-    let seat = Seat { key, shared, whom };
+    let after = None;
+    let seat = Seat {
+        key,
+        shared,
+        whom,
+        after,
+    };
     let flags = Flags {
         address: String::new(),
         link: None,
@@ -340,14 +353,9 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     };
     let (page, first) = Runtime::<Lalia>::start(flags);
     assert!(is_talking(&page));
-    let sits = |effect: &_| {
-        matches!(
-            effect,
-            Effect::Post {
-                body: Parcel::Device(Change::Sit { .. }),
-                ..
-            }
-        )
+    let sits = |effect: &_| match effect {
+        Effect::Keep { things, .. } => Held::read(things).is_some_and(|held| held.seat.is_some()),
+        _ => false,
     };
     assert!(first.effects.iter().any(sits));
 }
@@ -392,19 +400,54 @@ fn a_seat_is_kept_like_this() {
             key: ada(),
             shared: shared(),
             whom: whom.clone(),
+            after: None,
         };
-        let text = serde_json::to_string(&Change::Sit {
-            seat: Kept::from(&seat),
-        })
-        .expect("it prints");
+        let text = serde_json::to_string(&Fact::Seat(Kept::from(&seat))).expect("it prints");
         let (secret, shared) = ("a".repeat(64), "0".repeat(64));
-        let kept = format!(r#"{{"secret":"{secret}","shared":"{shared}","whom":{print}}}"#);
-        assert_eq!(text, format!(r#"{{"type":"Sit","seat":{kept}}}"#));
+        let kept = format!(r#"{{"whom":{print},"secret":"{secret}","shared":"{shared}"}}"#);
+        assert_eq!(text, format!(r#"{{"seat":{kept}}}"#));
         let read = prodrome_json::from_str::<Kept>(&kept)
             .expect("it reads")
-            .read()
+            .read(None)
             .expect("a seat");
         assert_eq!(read.whom, whom);
+    }
+}
+
+/// What the device keeps has no order of its own, and two pages can keep the same fact. The later state of the seat
+/// holds, and the later letter.
+#[test]
+fn kept_facts_say_the_same_in_any_order() {
+    let seat = |whom| Seat {
+        key: ada(),
+        shared: shared(),
+        whom,
+        after: None,
+    };
+    let taken = seat(Whom::TakenBy(bo().public().clone()));
+    let read = |position: &str| {
+        let frame = format!(r#"{{"letters":[],"unopened":0,"position":"{position}"}}"#);
+        Delivery::read(&frame).expect("a delivery").position
+    };
+    let news = |digit: &str| News {
+        prints: [(name_of(&genesis()), "a print".to_owned())].into(),
+        reached: [Hash::of_bytes(digit.as_bytes())].into(),
+    };
+    let facts: [Thing; 5] = [
+        Fact::Seat(Kept::from(&taken)).into(),
+        Fact::Seat(Kept::from(&seat(Whom::Inviter(bo().public().clone())))).into(),
+        Fact::brought(&news("1"), read("1002-a")).into(),
+        Fact::brought(&news("2"), read("1001-b")).into(),
+        Fact::wrote(&news("3")).into(),
+    ];
+    let mut turned = facts.to_vec();
+    turned.reverse();
+    turned.extend(facts.clone());
+    for things in [facts.to_vec(), turned] {
+        let held = Held::read(&things).expect("facts");
+        assert!(held.seat == Some(Kept::from(&taken)));
+        assert_eq!(held.read, Some(read("1002-a")));
+        assert_eq!(held.store.reached.len(), 2);
     }
 }
 

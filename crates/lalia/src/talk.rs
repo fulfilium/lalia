@@ -197,7 +197,10 @@ impl Talk {
 
     /// Joins what a device kept of this talk, or what another program of the same person wrote.
     pub fn join(&mut self, prints: impl IntoIterator<Item = String>, reached: &BTreeSet<Hash>) {
-        self.take(objects(prints));
+        // A page is told of what it kept itself too.
+        if self.take(objects(prints)).is_empty() && reached.is_subset(&self.reached) {
+            return;
+        }
         self.reached = Rc::new(&*self.reached | reached);
         self.theirs = Rc::clone(&self.reached);
         self.read();

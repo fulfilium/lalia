@@ -3,28 +3,29 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
-use prosopon::{Never, Reply, answered};
+use prodrome_json::{At, FromJson, Refused};
+use prosopon::{Keeping, Never, Reply, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
 use viewtree::state::ObjectKey;
-use viewtree::{Answer, Beside, Handle, Node, Program, Scroll, Source, Subs};
+use viewtree::{Answer, Beside, Frontier, Handle, Node, Program, ReadAt, Scroll, Source, Subs};
 
 use crate::chat::{Chat, END, Reader, refusal};
-use crate::flags::{Device, Flags, Fresh, Store};
-use crate::letter::{self, Delivery, Letter, Position};
+use crate::device::{Fact, Held};
+use crate::flags::{Device, Flags, Fresh};
+use crate::letter::{self, Delivery, Letter};
 use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
 use crate::said::Words;
-use crate::talk::{By, News, Reached, Taken, Talk, name_of, offered, waiting};
+use crate::talk::{By, Reached, Taken, Talk, name_of, offered, waiting};
 use crate::view;
-use prodrome::event::Hash;
 use prodrome::sign::PublicKey;
 
-/// What this phone keeps, and where another page of the same person tells what it kept.
-const DEVICE: &str = "/device";
-
-const NOT_KEPT: &str =
+const NO_ROOM: &str =
     "This phone could not keep that. Free some space, or it is gone when you close this page.";
+
+const BARRED: &str =
+    "This browser does not let the page keep anything. This talk is gone when you close the page.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Network {
@@ -57,7 +58,7 @@ pub enum Astray {
 pub enum Stage {
     /// No talk.
     Nobody(Fresh),
-    /// The talk was left, and the device is asked for what a next one is made of.
+    /// The talk was left. The device forgets it, and then the page starts again.
     Left,
     Inviting {
         seat: Seat,
@@ -84,7 +85,7 @@ pub enum Stage {
         talk: Talk,
     },
     /// The person who invited took another phone.
-    Late,
+    Late(Seat),
     Talking(Chat),
     Astray(Astray, Box<Stage>),
 }
@@ -114,11 +115,9 @@ pub enum Msg {
     Decline,
     GoOn,
     Leave,
-    /// The device is empty, and this is what a talk is made of.
-    Emptied(Fresh),
-    NotKept,
-    /// Another page of this person added to the device.
-    Beside(Store),
+    NotKept(&'static str),
+    /// The device keeps more than when this page opened.
+    Added(Held),
     Typed(String),
     Send,
     /// The words that were sent, with the time at which they were.
@@ -146,10 +145,9 @@ pub enum Ask {
     Time(Words),
     Post,
     Keep,
-    Empty,
 }
 
-viewtree::kinded!(Ask: Time, Post, Keep, Empty);
+viewtree::kinded!(Ask: Time, Post, Keep);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stream {
@@ -168,32 +166,7 @@ pub enum Local {
 
 viewtree::kinded!(Local: End);
 
-/// What the program posts: a letter to the other person, or a change of what the device holds.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(untagged)]
-pub enum Parcel {
-    Letter(letter::Wire),
-    Device(Change),
-}
-
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type")]
-pub enum Change {
-    /// Adds to the talk.
-    Keep {
-        prints: Vec<(String, String)>,
-        reached: Vec<String>,
-        /// The last letter that this is from, when it is from letters.
-        read: Option<Position>,
-    },
-    Sit {
-        seat: Kept,
-    },
-    /// Removes the talk and the seat.
-    Empty,
-}
-
-pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
+pub(crate) type Effect = prosopon::Effect<Ask, letter::Wire, Never>;
 type Slot = prosopon::Slot<Local, Ask, Stream>;
 type Input<B> = prosopon::Input<Never, Local, Ask, Stream, B>;
 
@@ -201,32 +174,19 @@ pub(crate) fn post(line: &Line, letter: Letter) -> Effect {
     Effect::Post {
         ask: Ask::Post,
         path: line.to_string(),
-        body: Parcel::Letter(letter.into()),
+        body: letter.into(),
     }
 }
 
-fn device(ask: Ask, change: Change) -> Effect {
-    Effect::Post {
-        ask,
-        path: DEVICE.to_owned(),
-        body: Parcel::Device(change),
+pub(crate) fn keep(fact: Fact) -> Effect {
+    Effect::Keep {
+        ask: Ask::Keep,
+        things: vec![fact.into()],
     }
-}
-
-pub(crate) fn keep(news: &News, read: Option<Position>) -> Effect {
-    let prints = news.prints.iter();
-    let change = Change::Keep {
-        prints: prints
-            .map(|(name, print)| (name.to_hex(), print.clone()))
-            .collect(),
-        reached: news.reached.iter().copied().map(Hash::to_hex).collect(),
-        read,
-    };
-    device(Ask::Keep, change)
 }
 
 fn sit(seat: &Seat) -> Effect {
-    device(Ask::Keep, Change::Sit { seat: seat.into() })
+    keep(Fact::Seat(seat.into()))
 }
 
 pub(crate) fn show_field(field: String) -> Effect {
@@ -261,7 +221,10 @@ fn resume(device: Device) -> (Stage, Vec<Effect>) {
                     answering(seat, them, talk)
                 }
                 Whom::Took(them, _) | Whom::TakenBy(them) => {
-                    let chat = Chat::open(seat.line(), talk(&them));
+                    let chat = {
+                        let talk = talk(&them);
+                        Chat::open(seat, talk)
+                    };
                     (Stage::Talking(chat), vec![END])
                 }
             }
@@ -278,15 +241,15 @@ fn astray(why: Astray, device: Device) -> (Stage, Vec<Effect>) {
 /// The person who invited me has taken me, and it is them.
 fn meet(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
     let seat = seat.with(Whom::TakenBy(them));
-    let chat = Chat::open(seat.line(), talk);
-    (Stage::Talking(chat), vec![sit(&seat), END])
+    let kept = sit(&seat);
+    (Stage::Talking(Chat::open(seat, talk)), vec![kept, END])
 }
 
 /// The page of a person who answered, once their program has read `talk`. Only a camera opens the talk by itself. After
 /// numbers the page asks, because a person who changed the invite could have typed them too.
 fn answering(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
     match talk.taken() {
-        Taken::Another => (Stage::Late, Vec::new()),
+        Taken::Another => (Stage::Late(seat), Vec::new()),
         Taken::MeBySight => meet(seat, them, talk),
         Taken::MeByVoice => (Stage::Asked { seat, them, talk }, Vec::new()),
         Taken::Nobody => (Stage::Answering { seat, them, talk }, Vec::new()),
@@ -304,7 +267,13 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
     match (link, device) {
         (Link::Invite { shared, inviter }, Device::Empty(Fresh { key, .. })) => {
             let whom = Whom::Inviter(inviter.clone());
-            let seat = Seat { key, shared, whom };
+            let after = None;
+            let seat = Seat {
+                key,
+                shared,
+                whom,
+                after,
+            };
             let talk = seat.talk(&inviter);
             let kept = sit(&seat);
             let (stage, effects) = answering(seat, inviter, talk);
@@ -347,7 +316,32 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
     }
 }
 
+impl Stage {
+    fn seat(&self) -> Option<&Seat> {
+        match self {
+            Stage::Nobody(_) | Stage::Left => None,
+            Stage::Inviting { seat, .. }
+            | Stage::Answered { seat, .. }
+            | Stage::Answering { seat, .. }
+            | Stage::Asked { seat, .. }
+            | Stage::Late(seat) => Some(seat),
+            Stage::Talking(chat) => Some(&chat.seat),
+            Stage::Astray(_, next) => next.seat(),
+        }
+    }
+}
+
 impl Model {
+    /// Joins what the device keeps now. A seat that this page does not have was taken on another one, and this page
+    /// starts again from it.
+    fn join(&mut self, held: Held) -> Vec<Effect> {
+        if held.seat > self.stage.seat().map(Kept::from) {
+            let href = self.address.clone();
+            return vec![Effect::Leave { href }];
+        }
+        self.chat(|chat| chat.join(held.store))
+    }
+
     /// The link that this page shows as a code.
     #[must_use]
     pub fn link(&self) -> Option<String> {
@@ -365,7 +359,7 @@ impl Model {
             | Stage::Left
             | Stage::Answered { .. }
             | Stage::Asked { .. }
-            | Stage::Late
+            | Stage::Late(_)
             | Stage::Talking(_)
             | Stage::Astray(..) => return None,
         };
@@ -384,9 +378,8 @@ impl Model {
     fn take(&mut self, seat: Seat, them: &PublicKey, how: How) -> Vec<Effect> {
         let seat = seat.with(Whom::Took(them.clone(), how));
         let talk = seat.talk(them);
-        let line = seat.line();
-        let effects = vec![sit(&seat), END, post(&line, talk.tell())];
-        (self.stage, self.fold) = (Stage::Talking(Chat::open(line, talk)), None);
+        let effects = vec![sit(&seat), END, post(&seat.line(), talk.tell())];
+        (self.stage, self.fold) = (Stage::Talking(Chat::open(seat, talk)), None);
         effects
     }
 
@@ -454,7 +447,13 @@ impl Program for Lalia {
                     return Vec::new();
                 };
                 let whom = Whom::Awaited;
-                let seat = Seat { key, shared, whom };
+                let after = None;
+                let seat = Seat {
+                    key,
+                    shared,
+                    whom,
+                    after,
+                };
                 let effects = vec![sit(&seat)];
                 model.stage = inviting(seat);
                 effects
@@ -498,14 +497,10 @@ impl Program for Lalia {
             }
             Msg::Leave => {
                 (model.stage, model.fold) = (Stage::Left, None);
-                vec![device(Ask::Empty, Change::Empty)]
+                vec![Effect::Forget]
             }
-            Msg::Emptied(fresh) => {
-                model.stage = Stage::Nobody(fresh);
-                Vec::new()
-            }
-            Msg::NotKept => vec![refusal(NOT_KEPT)],
-            Msg::Beside(store) => model.chat(|chat| chat.join(store)),
+            Msg::NotKept(why) => vec![refusal(why)],
+            Msg::Added(held) => model.join(held),
             Msg::Typed(draft) => model.chat(|chat| {
                 chat.draft = draft;
                 Vec::new()
@@ -564,25 +559,24 @@ impl Program for Lalia {
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
         let letters = |line: &Line| prosopon::stream(Stream::Letters, line.to_string());
-        let device = || prosopon::stream(Stream::Device, DEVICE.to_owned());
         let sources = match &model.stage {
-            Stage::Nobody(_)
-            | Stage::Left
-            | Stage::Answered { .. }
-            | Stage::Late
-            | Stage::Astray(..) => Vec::new(),
+            // What is still being kept belongs to the talk that was left.
+            Stage::Left => return Subs::default(),
+            Stage::Nobody(_) | Stage::Answered { .. } | Stage::Late(_) | Stage::Astray(..) => {
+                Vec::new()
+            }
             Stage::Inviting { seat, .. }
             | Stage::Answering { seat, .. }
             | Stage::Asked { seat, .. } => vec![letters(&seat.line())],
             Stage::Talking(chat) => {
                 vec![
-                    letters(chat.line()),
-                    device(),
+                    letters(&chat.seat.line()),
                     prosopon::watch(Local::End, Local::End),
                 ]
             }
         };
-        sources.into_iter().collect()
+        let device = prosopon::device(Stream::Device);
+        sources.into_iter().chain([device]).collect()
     }
 }
 
@@ -596,11 +590,11 @@ impl Model {
             Stage::Answering { seat, talk, .. } | Stage::Asked { seat, talk, .. } => {
                 (seat.line(), talk.tell())
             }
-            Stage::Talking(chat) => (chat.line().clone(), chat.talk.tell()),
+            Stage::Talking(chat) => (chat.seat.line(), chat.talk.tell()),
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
-            | Stage::Late
+            | Stage::Late(_)
             | Stage::Astray(..) => return Vec::new(),
         };
         vec![post(&line, letter)]
@@ -615,7 +609,7 @@ impl Model {
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
                 let (news, answer) = talk.hear(delivery.letters);
-                let kept = keep(&news, Some(delivery.position));
+                let kept = keep(Fact::brought(&news, delivery.position));
                 let answer = answer.map(|letter| post(&seat.line(), letter));
                 let first = [kept].into_iter().chain(answer);
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
@@ -626,7 +620,7 @@ impl Model {
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
-            | Stage::Late
+            | Stage::Late(_)
             | Stage::Astray(..) => Vec::new(),
         }
     }
@@ -640,11 +634,12 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             frame,
             ..
         } => Delivery::read(&frame).map(Msg::Heard),
-        Input::Heard {
-            ask: Stream::Device,
-            frame,
-            ..
-        } => prodrome_json::from_str(&frame).ok().map(Msg::Beside),
+        Input::Added { things, .. } => Held::read(&things).map(Msg::Added),
+        Input::Kept { keeping, .. } => match keeping {
+            Keeping::Kept => None,
+            Keeping::NoRoom => Some(Msg::NotKept(NO_ROOM)),
+            Keeping::Barred => Some(Msg::NotKept(BARRED)),
+        },
         Input::Opened {
             ask: Stream::Letters,
         } => Some(Msg::Opened),
@@ -670,17 +665,6 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             Answer::Done { .. } | Answer::Refused { .. } => Network::Here,
             Answer::Unreached => Network::Away,
         })),
-        Input::Answered {
-            ask: Ask::Keep,
-            answer,
-        } => match answer {
-            Answer::Done { .. } => None,
-            Answer::Refused { .. } | Answer::Unreached => Some(Msg::NotKept),
-        },
-        Input::Answered {
-            ask: Ask::Empty,
-            answer,
-        } => answered(answer).ok().map(Msg::Emptied),
         Input::Held {
             ask: Local::End,
             reading: Reading::Val { v },
@@ -698,6 +682,11 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             reading: Reading::Loading | Reading::Error { .. },
             ..
         }
+        | Input::Answered { ask: Ask::Keep, .. }
+        | Input::Heard {
+            ask: Stream::Device,
+            ..
+        }
         | Input::Opened {
             ask: Stream::Device,
         }
@@ -708,14 +697,40 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
     }
 }
 
+/// An input as the host prints it. The device keeps what the other person wrote too, and the library takes all that is kept
+/// for this person's own, which is shown at once (entry 44 of `docs/what-was-missing.md`).
+pub struct Outside(prosopon::Input<Never, Handle, Handle, Handle, Beside>);
+
+impl FromJson for Outside {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        at.read().map(Self)
+    }
+}
+
+impl Frontier for Outside {
+    fn at(&self) -> ReadAt {
+        match &self.0 {
+            prosopon::Input::Added { things, .. }
+                if !things
+                    .iter()
+                    .filter_map(Fact::read)
+                    .any(|fact| fact.is_mine()) =>
+            {
+                ReadAt::Unsaid
+            }
+            input => input.at(),
+        }
+    }
+}
+
 impl Hosted for Lalia {
-    type Told = prosopon::Effect<Handle, Parcel, Never>;
+    type Told = prosopon::Effect<Handle, letter::Wire, Never>;
     fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
 
-    type Input = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
-    fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
+    type Input = Outside;
+    fn input(Outside(input): Outside, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
         input.resolve(ask).and_then(|input| heard(input.bare()))
     }
 

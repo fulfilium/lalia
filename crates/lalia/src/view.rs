@@ -38,7 +38,9 @@ type Page = Node<Msg>;
 pub fn page(model: &Model) -> Page {
     let code = || view! { Div "code" [block(model.link().unwrap_or_default(), "")] };
     match &model.stage {
-        Stage::Nobody(_) | Stage::Left => told(
+        // It is not gone yet, and a page that is shut now can find it again.
+        Stage::Left => plain("Talk", vec![label("Removing this talk from this phone…")]),
+        Stage::Nobody(_) => told(
             "Talk",
             "Write with one other person. What you write stays on your phone and theirs.",
             "Invite someone",
@@ -57,7 +59,7 @@ pub fn page(model: &Model) -> Page {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
             meeting(model, asked(model.fold, numbers))
         }
-        Stage::Late => told(
+        Stage::Late(_) => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
             "Go on",
