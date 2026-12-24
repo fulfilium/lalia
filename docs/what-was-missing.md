@@ -1,8 +1,8 @@
 # What was missing
 
 This is the list of places where writing this chat needed a guess, a look into a library's source, a piece written by
-hand that looks general, or a way around something. It was kept from the first hour. The revisions are Prosopon
-`e96b104` and Prodrome `05eb80f`. An entry that a later revision serves says so in its first line, and what that
+hand that looks general, or a way around something. It was kept from the first hour. The first revisions were
+Prosopon `e96b104` and Prodrome `05eb80f`. An entry that a later revision serves says so in its first line, and what that
 replaced here is gone.
 
 The entries stand in the order of what each one cost, the dearest first. The number of an entry is its name, from the
@@ -17,12 +17,14 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 
 ### 23. The exchange is not in the library
 
+*Served by [prodrome#270](https://github.com/fulfilium/prodrome/pull/270): `exchange::Peer` has `letter`, `tell`,
+`hear` and `reached`, and a report is signed for its reader. What it left open is entries 46 and 47.*
+
 - **Cost:** about 80 lines of `talk.rs`. The rule for what the other side lacks was written three times, once in each
   part.
 - **Wanted:** `tell` and `hear`.
 - **Looked:** the note says that the parts of it which the library must define are `hold` and `lack`.
 - **Did:** wrote them over `Dag::tips` and `Dag::closure`.
-- **Since then:** the Prodrome has `Dag::lack` (`74031eb`), which is half of this. Prosopon does not pin it yet.
 - **Would serve:** a type `Exchange` over a set of prints with `tell`, `hear` and `reached`, with its laws. It names
   nothing of a chat.
 
@@ -135,6 +137,28 @@ a person less than the list did. Entries 41 to 43 say where.*
   done.
 - **Would serve:** `tx.commit()` in `forget`.
 
+### 46. A report needs a reader, and who invites has none
+
+- **Cost:** a letter with a report that nobody opens, and a paragraph that explains it.
+- **Wanted:** the person who invited to tell whoever answers what they hold, before they know any key.
+- **Looked:** `Letter::sign` takes the key of one reader, and `SignedReport::open` gives the report to that reader
+  alone.
+- **Did:** signed the first letter for its writer's own key. The other program takes the prints, and the report says
+  nothing to it.
+- **Would serve:** a letter with no report, for a reader who is not known yet.
+
+### 47. The rule against endless answers also keeps back an answer that was lost
+
+- **Cost:** one property test that failed, and one case that heals later than before.
+- **Wanted:** the other person to connect again, say that they still lack my messages, and get them.
+- **Looked:** `docs/design-exchange.md`, "When a program sends". An answer that is equal to the last letter waits for
+  a clock. When I stayed connected and the relay dropped my letter, the report of the other is the same as before, so
+  my answer is too, and it waits.
+- **Did:** followed the rule. My next connection sends it, and so does anything new that I have to tell. The test has
+  that connection now.
+- **Would serve:** a letter that says whether it answers or begins. One that begins would always get what is owed, and
+  an exchange that does not end is made of answers alone.
+
 ### 2. A shelf is read by nobody in particular
 
 - **Cost:** as entry 1.
@@ -233,6 +257,12 @@ added, and `Effect::Forget` starts every tab again.*
 
 ### 24. A talk is read again from its texts after each change
 
+*Served by [prodrome#270](https://github.com/fulfilium/prodrome/pull/270) for the reading: `Proof::grow` proves the
+new objects alone. In a talk of 1,000 messages a letter that brings one takes 5 ms, where it took 10.5 ms (native,
+middle of nine), and the shortcut for my own message is gone. Without the shortcut my own message takes 4 ms, where it
+took 2 ms. One thing is still missing: `grow` over a table of `Checks`. Two roots check each signature twice, so what
+the device kept is proven as a whole with `Proof::through`. The part of the browser is entry 31.*
+
 - **Cost:** a measurement, and a shortcut for my own message that has to be right by argument.
 - **Wanted:** to add two objects to a `Dag` that I hold, and to read what they add.
 - **Looked:** `Dag`, `Proof`, `prove`.
@@ -264,6 +294,10 @@ added, and `Effect::Forget` starts every tab again.*
   `components.css`.
 
 ### 26. A `Secret` cannot be kept
+
+*Served by [prodrome#270](https://github.com/fulfilium/prodrome/pull/270): `expose_seed` gives the text to keep, so no
+text stands beside the secret. `Secret` is `Clone` too. The key still holds it in an `Rc`, so that the model does not
+copy it.*
 
 - **Cost:** `key.rs`, 93 lines with what a code shows.
 - **Wanted:** to hold a key in a program's model, which is cloned, and to store it on the device.
@@ -303,6 +337,9 @@ and the button stand in `components::row`, and the comment is gone.*
 
 ### 25. The parser reads an object that is not in its one form
 
+*Served by [prodrome#270](https://github.com/fulfilium/prodrome/pull/270): `Dag::from_texts` takes an object only in
+its one form.*
+
 - **Cost:** a loop that would not have ended: each side asking for a text under another name. It was seen before it
   was met.
 - **Wanted:** to keep a stranger's text as it came, under the name of that text.
@@ -325,6 +362,11 @@ the same words when to write a `Page`.*
 - **Would serve:** one sentence in both documents that says when to take which.
 
 ### 31. A long list is drawn as a whole
+
+*Not served yet. Prosopon `4eca3da` draws a list as before:
+[prosopon#114](https://github.com/fulfilium/prosopon/pull/114) says which nodes are rows, and
+[prosopon#104](https://github.com/fulfilium/prosopon/pull/104) is about the letters of a typeset page. What is
+missing: `components::list` still draws every row of the list when one is new.*
 
 - **Cost:** a round of measurements. It is not solved.
 - **Wanted:** a talk of 1,000 messages to take one more without a wait.
@@ -411,6 +453,8 @@ Each of these is small, and was seen at once.
 
 ### 22. A stranger's texts have no way in without names
 
+*Served by [prodrome#270](https://github.com/fulfilium/prodrome/pull/270): `Dag::from_texts` takes texts alone.*
+
 - **Cost:** three lines, and a comment that promised too much.
 - **Wanted:** to open a set of texts.
 - **Looked:** `Dag::from_prints` takes pairs of a name and a text.
@@ -460,6 +504,9 @@ words and the acts, and the copy of both here is gone.*
 - **Would serve:** the line as a component that takes its words.
 
 ### 33. Two values that an event cannot name
+
+*Served by [prodrome#270](https://github.com/fulfilium/prodrome/pull/270): `PublicKey` is a `Literal`, and
+`Datetime::EPOCH` is a value. The wrapper and the `expect` are gone.*
 
 - **Cost:** a wrapper and an `expect`.
 - **Wanted:** an event that names a person's root key, at a time that nobody asks for.
