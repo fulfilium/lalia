@@ -1,6 +1,6 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
-use chrono::{Offset, Utc};
+use chrono::Utc;
 use lalia::app::{Ask, Lalia, Msg, Network, Stage};
 use lalia::chat::{Chat, Reader};
 use lalia::device::Store;
@@ -27,7 +27,6 @@ fn pages() -> (Runtime<Lalia>, Talk) {
     let (mut page, _) = Runtime::start(Flags {
         address: String::new(),
         link: None,
-        zone: Utc.fix(),
         device: Device::Talk(Box::new(seat), Store::default()),
     });
     see_all(&mut page);

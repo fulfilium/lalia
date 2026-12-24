@@ -1,6 +1,5 @@
 //! How two people meet, and who can take whose place.
 
-use chrono::{Offset, Utc};
 use lalia::app::{Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Store};
 use lalia::flags::{Device, Flags, Fresh};
@@ -23,7 +22,6 @@ fn phone(device: Device, link: Option<&str>) -> Phone {
     Runtime::start(Flags {
         address: String::new(),
         link: link.map(Link::read),
-        zone: Utc.fix(),
         device,
     })
     .0
@@ -350,7 +348,6 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let flags = Flags {
         address: String::new(),
         link: None,
-        zone: Utc.fix(),
         device: Device::Talk(Box::new(seat), store),
     };
     let (page, first) = Runtime::<Lalia>::start(flags);

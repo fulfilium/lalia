@@ -3,17 +3,17 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
-use chrono::{FixedOffset, TimeZone};
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, label, line,
-    list, page as frame, pinned, row,
+    Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, instant, label,
+    line, list, page as frame, pinned, row,
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
+use viewtree::node::text;
 use viewtree::node::{block, lazy};
 use viewtree::optic::All;
-use viewtree::{Node, view};
+use viewtree::{Moment, Node, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
 use crate::chat::{Chat, DRAFT};
@@ -234,7 +234,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         leaves("Leave"),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = lazy(messages, (chat.talk.said().clone(), model.zone));
+    let messages = lazy(messages, chat.talk.said().clone());
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
@@ -254,7 +254,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
 }
 
 /// Drawn again only when a message or a mark is new, and not for each letter typed.
-fn messages((shown, zone): &(BTreeMap<Place, Message>, FixedOffset)) -> Page {
+fn messages(shown: &BTreeMap<Place, Message>) -> Page {
     list(
         &All::new(),
         shown,
@@ -262,7 +262,7 @@ fn messages((shown, zone): &(BTreeMap<Place, Message>, FixedOffset)) -> Page {
         0,
         "talk",
         "Say the first word.",
-        |place, message, _| said(place, message, *zone),
+        |place, message, _| said(place, message),
         Place::row,
         |_, never: Msg| never,
     )
@@ -291,15 +291,15 @@ fn write(draft: &str) -> Node<Msg> {
     view! { Div "write" {Data("foot") => "bar"} [parts] }
 }
 
-fn said(place: &Place, message: &Message, zone: FixedOffset) -> Node<Msg> {
-    let at = zone.from_utc_datetime(&place.at).format("%a %-d %b, %H:%M");
-    let (class, facts) = match message.by {
-        By::Them => ("theirs", at.to_string()),
-        By::Me(Reached::Here) => ("mine", format!("You · {at}")),
-        By::Me(Reached::Them) => ("mine", format!("You · {at} · arrived")),
+fn said(place: &Place, message: &Message) -> Node<Msg> {
+    let (class, writer, mark) = match message.by {
+        By::Them => ("theirs", "", ""),
+        By::Me(Reached::Here) => ("mine", "You · ", ""),
+        By::Me(Reached::Them) => ("mine", "You · ", " · arrived"),
     };
+    let at = instant(Moment(place.at.and_utc().timestamp_millis()));
     view! { Li {Class => class, Data("field") => place.row()} [
         para("words", message.words.as_str()),
-        para("facts", facts.as_str()),
+        view! { P "facts" [text(writer), at, text(mark)] },
     ] }
 }

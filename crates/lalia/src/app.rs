@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, Utc};
 use prodrome_json::{At, FromJson, Refused};
 use prosopon::{Keeping, Never, Reply, answered};
 use serde::Serialize;
@@ -93,7 +93,6 @@ pub enum Stage {
 #[derive(Clone)]
 pub struct Model {
     pub address: String,
-    pub zone: FixedOffset,
     pub network: Network,
     pub fold: Option<Fold>,
     pub stage: Stage,
@@ -434,7 +433,6 @@ impl Program for Lalia {
         let (stage, effects) = open(flags.device, flags.link);
         let model = Model {
             address: flags.address,
-            zone: flags.zone,
             network: Network::Here,
             fold: None,
             stage,
