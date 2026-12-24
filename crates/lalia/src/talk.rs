@@ -23,7 +23,7 @@ use prodrome::store::Sender;
 use crate::key::Key;
 use crate::letter::Letter;
 use crate::meeting::How;
-use crate::said::{Event, Root, Says, Words};
+use crate::said::{Event, Says, Words};
 
 /// How many bytes of prints one letter carries: under half of what the relay takes, because JSON and padding add to them.
 const PRINTS: usize = 100 << 10;
@@ -220,15 +220,14 @@ impl Talk {
 
     /// This talk, with my word that I took the other person. The same person taken the same way is the same object.
     pub(crate) fn taking(mut self, how: How) -> Self {
-        let root = Root(self.them.clone());
+        let root = self.them.clone();
         let says = match how {
             How::Sight(sight) => Says::TookBySight { root, sight },
             How::Voice => Says::TookByVoice { root },
         };
         let actor = self.me.actor().clone();
         // Nobody asks when it was, and a time of its own would make each program of mine write another object.
-        let at = Datetime::new(1970, 1, 1, 0, 0, 0, 0).expect("a day of the calendar");
-        let event = Event::of(format!("{actor}-took"), at, actor, says);
+        let event = Event::of(format!("{actor}-took"), Datetime::EPOCH, actor, says);
         let (_, taking) = self.sign(event);
         self.take(taking);
         self
@@ -392,7 +391,7 @@ impl Talk {
         for (name, event) in proven(&self.held, &self.them, &self.checks) {
             let says = match event.body() {
                 Says::Said { .. } => Taken::Nobody,
-                Says::TookBySight { root, .. } | Says::TookByVoice { root } if root.0 != *me => {
+                Says::TookBySight { root, .. } | Says::TookByVoice { root } if *root != *me => {
                     Taken::Another
                 }
                 Says::TookBySight { sight, .. } if *sight == sight_of_me => Taken::MeBySight,

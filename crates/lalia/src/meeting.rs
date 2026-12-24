@@ -160,7 +160,7 @@ impl From<&Seat> for Kept {
     fn from(seat: &Seat) -> Self {
         let text = |root: &PublicKey| root.as_str().to_owned();
         Self {
-            secret: seat.key.text().to_owned(),
+            secret: seat.key.text(),
             shared: seat.shared.to_string(),
             whom: match &seat.whom {
                 Whom::Awaited => KeptWhom::Awaited,
@@ -181,7 +181,7 @@ impl Kept {
     pub fn read(self, after: Option<Position>) -> Option<Seat> {
         Some(Seat {
             after,
-            key: Key::read(self.secret)?,
+            key: Key::read(&self.secret)?,
             shared: Shared::read(self.shared)?,
             whom: match self.whom {
                 KeptWhom::Awaited => Whom::Awaited,

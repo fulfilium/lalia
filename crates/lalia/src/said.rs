@@ -53,20 +53,6 @@ impl TryFrom<String> for Words {
 
 prodrome::text_literal!(Words => |words| words.0.clone());
 
-/// The root key of a person, as an event names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Root(pub PublicKey);
-
-impl TryFrom<String> for Root {
-    type Error = ProdromeError;
-
-    fn try_from(text: String) -> Result<Self, Self::Error> {
-        PublicKey::new(text).map(Self)
-    }
-}
-
-prodrome::text_literal!(Root => |root| root.0.as_str().to_owned());
-
 /// What an event of the talk says. The person who invited says once whom they took as the other person.
 #[derive(Clone, Debug, PartialEq, Eq, Literal)]
 #[literal(key = "message")]
@@ -76,12 +62,12 @@ pub enum Says {
     },
     /// Their camera read the answer on the phone of `root`. `sight` proves it to that phone.
     TookBySight {
-        root: Root,
+        root: PublicKey,
         sight: Hash,
     },
     /// They typed the numbers that the owner of `root` read to them.
     TookByVoice {
-        root: Root,
+        root: PublicKey,
     },
 }
 

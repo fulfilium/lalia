@@ -17,7 +17,7 @@ pub fn genesis() -> Genesis {
 }
 
 pub fn key(digit: &str) -> Key {
-    Key::read(digit.repeat(64)).expect("64 digits")
+    Key::read(&digit.repeat(64)).expect("64 digits")
 }
 
 pub fn ada() -> Key {

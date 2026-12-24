@@ -9,11 +9,12 @@ rust-version = "1.97"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-# One revision of Prosopon, the one `flake.nix` pins, and the revision of the Prodrome that it pins.
+# One revision of Prosopon, the one `flake.nix` pins. `prodrome_json` is of the revision that Prosopon pins, because its
+# types pass between them. No type of `prodrome` does, so it is of a later one.
 components = { git = "https://github.com/fulfilium/prosopon", rev = "4eca3da69bb96c6ba767a88cddd003c138b22ed8" }
 prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "4eca3da69bb96c6ba767a88cddd003c138b22ed8" }
 viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "4eca3da69bb96c6ba767a88cddd003c138b22ed8", features = ["host"] }
-prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5", default-features = false }
+prodrome = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "861b2f4500f94c8db28c7e2a30dcc3961c056a2c", default-features = false }
 prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium/prodrome", rev = "05eb80fc7621627f0394fd5d80f5120280d744c5" }
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 proptest = "1"

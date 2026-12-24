@@ -57,7 +57,7 @@ impl FromJson for Fresh {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let FreshWire { secret, shared } = FreshWire::read(at)?;
         Ok(Self {
-            key: Key::read(secret).ok_or_else(|| bad("secret"))?,
+            key: Key::read(&secret).ok_or_else(|| bad("secret"))?,
             shared: Shared::read(shared).ok_or_else(|| bad("shared secret"))?,
         })
     }
