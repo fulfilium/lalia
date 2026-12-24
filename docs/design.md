@@ -127,7 +127,7 @@ list's items are, and now they are plain text.
 | Tapped with an empty box | The caret goes in the box. Nothing else changes. |
 | On its way | The same as "just tapped". Nothing spins, because nothing is wanted of the person. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
-| Refused | Nobody else can refuse it. When the device has no usable time, the words go back in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
+| Refused | Nobody else can refuse it. When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
 | Done | "arrived" stands after the time. The message does not move. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
 
@@ -238,14 +238,17 @@ one letter typed in the box. "A slow phone" is the same machine with the browser
 | Before these changes | 111 ms | 509 ms | 18 ms | 91 ms | 1.9 s |
 | Now | 40 ms | 178 ms | 2 ms | 10 ms | 2.0 s |
 
-Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where it
-was 739 KB, before the server's compression). The list of messages is a `lazy` part of the page, so a letter typed does
-not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow` now proves the
-new objects alone, for my message and for a letter, so that shortcut is gone. What is left is the browser's work on
-1,000 rows, which is for the library to serve: a list that draws only what is near the window (entry 31). Since the library keeps the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the
+Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where
+it was 739 KB, before the server's compression). The list of messages is a `lazy` part of the page, so a letter typed
+does not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow` now
+proves the new objects alone, for my message and for a letter, so that shortcut is gone. What is left is the browser's
+work on 1,000 rows, which is for the library to serve: a list that draws only what is near the window (entry 31).
+Since the library keeps the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the
 same machine, and 1.7 s where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut
-writing one more message takes about 165 ms on a slow phone, where it took 135 ms. Otherwise it takes about 35 ms, as
-before.
+writing one more message took 165 ms on a slow phone, where it took 135 ms, and otherwise about 35 ms, as before.
+Since a press carries its time, no timer stands between the press and the message: 125 ms on a slow phone, where the
+page before took 148 ms in the same runs. Since the browser writes the times, opening takes 1.9 s on a slow phone,
+where it took 1.6 s in the same runs (entry 49).
 
 ### The types
 

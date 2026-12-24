@@ -464,6 +464,9 @@ Each of these is small, and was seen at once.
 
 ### 12. A press has no time
 
+*Served by [prosopon#117](https://github.com/fulfilium/prosopon/pull/117): `Go::Press` gives the message the `Moment`
+at which the finger came down. The timer is gone, and so is the message that gave the words back.*
+
 - **Cost:** a timer that is no timer, and a message to give the words back.
 - **Wanted:** the instant at which "Send" was pressed.
 - **Looked:** `Listener`, `Msg`, `Effect`.
@@ -516,6 +519,10 @@ words and the acts, and the copy of both here is gone.*
 
 ### 15. A person's own local time
 
+*Served by [prosopon#117](https://github.com/fulfilium/prosopon/pull/117): `components::instant`. The page passes no
+zone. A message written in July at 05:05 in London read 04:05 in December, and reads 05:05 now. What it left open is
+entry 48.*
+
 - **Cost:** a time that is an hour off after a change of the clocks.
 - **Wanted:** "Wed 23 Dec, 19:04" on the reader's clock.
 - **Looked:** the catalogue, for `time`, `zone` and `date`.
@@ -567,6 +574,26 @@ alone, and the arm is gone.*
 - **Looked:** `prosopon::Input`. `Never` does not read as members, so it does not compile there.
 - **Did:** used `prosopon::Nothing`, and an arm that does nothing.
 - **Would serve:** `FromMembers` for `Never`.
+
+### 48. A time is written in another language than the page
+
+- **Cost:** nothing here, and a line in two languages for some readers.
+- **Wanted:** a time in the language of the words around it.
+- **Looked:** `web/src/prosopon/instant.ts`. It asks the browser for its own language, and the words of this page are
+  English. A phone set to German shows "You · Do., 24. Dez., 04:05 · arrived".
+- **Did:** kept it. The time is right, and the reader can read it.
+- **Would serve:** `instant` in the language that the page says it is in (`lang` of the document), with the reader's
+  zone and their way of writing the hour.
+
+### 49. Each time on the page makes a formatter of its own
+
+- **Cost:** a third of a second. A talk of 1,000 messages opens in 1.87 s on a slow phone, where it took 1.56 s.
+- **Wanted:** a list of times to open as fast as a list of texts.
+- **Looked:** `web/src/prosopon/instant.ts`. `toLocaleString` with options makes a formatter for each time that it
+  writes.
+- **Did:** kept `instant`, because a right time is worth more. In a copy of the built page I kept one
+  `Intl.DateTimeFormat` with the year and one without: 1.67 s, where the page as it is took 1.82 s in the same runs.
+- **Would serve:** those two formatters in `instant.ts`.
 
 ## How long the way was
 
