@@ -26,7 +26,9 @@ arrived x     = the other program has reported x and my signature on it
 
 ## The hypothesis: is the other person's program a keeper of a `Shelf`?
 
-In meaning, yes. In the types of the revision that we pin, no. We ran a `Shelf` over this chat's own events to check.
+In meaning, yes. In the types of Prosopon `e96b104`, no. We ran a `Shelf` over this chat's own events to check. Since
+Prosopon `22cb4d7` a shelf speaks the Prodrome's exchange, so the last four rows of the table hold no more. The first
+three do.
 
 What holds: ada seals a message, bo's shelf joins the object, ada's shelf joins an answer with bo's heads and no object,
 and the message settles. "Arrived" is "settled, under the other side's heads". The function that decides it
@@ -105,7 +107,6 @@ a way back.
 | **Answering from elsewhere.** They read the numbers aloud. | <img src="drawings/by-voice.png" width="260"> |
 | **Numbers were typed.** By the other person, or by someone who changed the invite. The page cannot know, so it asks what only the other person's voice can tell. | <img src="drawings/asked.png" width="260"> |
 | **The camera has read the answer.** The link of an answer can also come in a message from a stranger, so the page asks the one thing that it cannot know. | <img src="drawings/pointed.png" width="260"> |
-| **A message that is not in view**, further down. One line, and "Show" goes to it. | <img src="drawings/new-message.png" width="260"> |
 | **Another phone has opened the invite.** The other person's new phone, or a stranger. "What now?" opens the fold for leaving. | <img src="drawings/another-phone.png" width="260"> |
 | **Leaving.** What goes, and what the other person keeps. | <img src="drawings/leaving.png" width="260"> |
 | **The invite was already used.** | <img src="drawings/invite-used.png" width="260"> |
@@ -136,18 +137,18 @@ list's items are, and now they are plain text.
 | State | What the person sees |
 |---|---|
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
-| Reading further up | Nothing moves. One line at the foot: "1 new message is not in view.", with "Show". |
-| It belongs between two messages that they see | Nothing moves. The library's line at the foot: "1 update", with "Show". |
+| Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
+| It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
 | It comes with the word that a message of theirs arrived | It stands in its place at once, and what is below it moves down by one. |
-| It belongs above what they see | Nothing moves, and nothing tells them of it: entry 41 of the list. |
+| It belongs above what they see | Nothing moves. The same line. |
 
-The library decides what may move. The program hears every letter at once, so the exchange goes on while a person reads,
-and only the picture waits. The program tells of one thing that the library does not: a message after the last one, for a
-reader who is further up. Reaching the end of the talk answers that line, and so does writing something.
+The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the
+exchange goes on while a person reads, and only the picture waits. Coming to the message answers the line, and so does
+"Show".
 
-Writing also shows what waits. While the page is behind, the page's older talk and the talk now each write the message on
-top of what they hold, so they make two objects, and the one on the page would never say "arrived". So the page names what
-was written, and then a state that holds it. The library then shows the talk as it is.
+Writing also shows what waits. While the page is behind, the page's older talk and the talk now each write the message
+on top of what they hold, so they make two objects, and the one on the page would never say "arrived". So the library
+names what was written, and the page tells a state that holds it. The library then shows the talk as it is.
 
 ### Two simplicities
 
@@ -239,16 +240,18 @@ one letter typed in the box. "A slow phone" is the same machine with the browser
 | Now | 40 ms | 178 ms | 2 ms | 10 ms | 2.0 s |
 
 Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where
-it was 739 KB, before the server's compression). The list of messages is a `lazy` part of the page, so a letter typed
-does not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow` now
-proves the new objects alone, for my message and for a letter, so that shortcut is gone. What is left is the browser's
-work on 1,000 rows, which is for the library to serve: a list that draws only what is near the window (entry 31).
-Since the library keeps the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the
-same machine, and 1.7 s where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut
-writing one more message took 165 ms on a slow phone, where it took 135 ms, and otherwise about 35 ms, as before.
-Since a press carries its time, no timer stands between the press and the message: 125 ms on a slow phone, where the
-page before took 148 ms in the same runs. Since the browser writes the times, opening takes 1.9 s on a slow phone,
-where it took 1.6 s in the same runs (entry 49).
+it was 739 KB, before the server's compression). The list of messages was one `lazy` part of the page, so a letter
+typed does not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow`
+now proves the new objects alone, for my message and for a letter, so that shortcut is gone. Since the library keeps
+the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the same machine, and 1.7 s
+where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut writing one more message
+took 165 ms on a slow phone, where it took 135 ms, and otherwise about 35 ms, as before. Since a press carries its
+time, no timer stands between the press and the message: 125 ms on a slow phone, where the page before took 148 ms in
+the same runs. Since the browser writes the times, opening takes 1.9 s on a slow phone, where it took 1.6 s in the
+same runs (entry 49). The library then made each row a lazy part and kept its two formatters of times (entries 31 and
+49). Opening takes 1.56 s on a slow phone, where it took 1.79 s in the same runs. One more message takes 112 ms there,
+as before (110 ms): the drawing was no longer what it waits for. Nearly all of the program's step is the talk's own,
+which seals and proves the message.
 
 ### The types
 

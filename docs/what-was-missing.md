@@ -33,7 +33,7 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 - **Cost:** the first question of the work. A trial over a real `Shelf`, which was thrown away, and a design without
   it. Entries 2 to 6 are of the same trial.
 - **Wanted:** to seal a message with the person's key.
-- **Looked:** `crates/prosopon-store/src/shelf.rs`, `Recorded::print`, `viewtree::replica::Store::object`.
+- **Looked:** `crates/prosopon-store/src/shelf.rs`, `Recorded::print`.
 - **Did:** wrote the objects with the Prodrome's own functions, beside no shelf.
 - **Would serve:** `Recorded::print` answers the objects of a write, one or more, and the shelf is made with a signer (a
   function from a name to a signature) in place of the actor's name.
@@ -43,7 +43,8 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 - **Cost:** as entry 1. The two reports that `Talk` keeps are this frontier.
 - **Wanted:** "kept on this device" and "held by the other person" as two answers about one message.
 - **Looked:** `Shelf::join`, `Shelf::frontier`.
-- **Did:** kept the other side's last report and the union of its reports in `Talk`.
+- **Did:** kept the other side's last report and the union of its reports in `Talk`. The Prodrome's `Peer` keeps both
+  now, and a shelf holds one `Peer`.
 - **Would serve:** a frontier for each holder, with the holder's name given to `join`. A write then has one gap for
   each holder. The last report must be kept beside the union: the union decides the mark, the last report what to send.
 
@@ -78,6 +79,10 @@ a person less than the list did. Entries 41 to 43 say where.*
 
 ### 41. A message above what is in view is told by nobody
 
+*Served by [prosopon#128](https://github.com/fulfilium/prosopon/pull/128): "1 new" counts a row above and a row below
+what is in view, and "Show" goes to it. We played the case below: the talk stood still, the line came, and one press
+showed the message. The page's own line, its set and its message are gone.*
+
 - **Cost:** a line that the page had before, and that a person who comes back needs.
 - **Wanted:** "1 new message is not in view" for a message that belongs further up. A person writes a screen of messages
   with no network, and the other's earlier message comes when it is back.
@@ -87,6 +92,10 @@ a person less than the list did. Entries 41 to 43 say where.*
 - **Would serve:** the runtime telling the program, or its own line, which new rows were drawn out of view.
 
 ### 42. What waits holds the whole page back, also the lines that are not in the list
+
+*Served in part. The library names what I wrote since [prosopon#124](https://github.com/fulfilium/prosopon/pull/124),
+and says "1 new" since [prosopon#128](https://github.com/fulfilium/prosopon/pull/128). `web/page/main.ts` still tells
+a state that holds the write, in two lines, and without them a scene fails. The lines at the foot still wait.*
 
 - **Cost:** a message that never said "arrived", found by a test, and eight lines to name what was written.
 - **Wanted:** while a late message waits: "No connection." at the foot, "Another phone has opened this invite.", and my own
@@ -101,6 +110,9 @@ a person less than the list did. Entries 41 to 43 say where.*
 
 ### 43. News can move the rows in view all the same
 
+*Not served. The rule is the same. What comes with an answer is told since
+[prosopon#128](https://github.com/fulfilium/prosopon/pull/128) when it is not in view.*
+
 - **Cost:** one expectation of the scene, and a page that moves while it is read.
 - **Wanted:** nothing moves while it is read.
 - **Looked:** two places. An answer to what the person wrote is shown at once with all that its message brings: the letter
@@ -112,6 +124,9 @@ a person less than the list did. Entries 41 to 43 say where.*
   the page can be scrolled.
 
 ### 44. What the device keeps is taken for the person's own
+
+*Served by [prosopon#124](https://github.com/fulfilium/prosopon/pull/124): `Effect::Keep` and `Added` say whose the
+things are, and the library names what I wrote. `Outside`, the handler and the empty `Added` are gone.*
 
 - **Cost:** two tries that a scene refused, 24 lines of `app.rs`, and 8 of `main.ts`.
 - **Wanted:** to keep what the other person wrote, with nothing moving under a reader.
@@ -127,6 +142,10 @@ a person less than the list did. Entries 41 to 43 say where.*
   told to it again.
 
 ### 45. What is forgotten can still be there
+
+*Served by [prosopon#124](https://github.com/fulfilium/prosopon/pull/124): `forget` commits in the task that asks. The
+sentence stays for another reason: the page needs a moment to start again, 0.25 s on a slow phone from this machine
+and more over a network, and the press needs an answer until then.*
 
 - **Cost:** one scene that failed, and a sentence on the page.
 - **Wanted:** "Leave" to have happened when the page says so.
@@ -169,6 +188,9 @@ a person less than the list did. Entries 41 to 43 say where.*
 
 ### 6. A shelf believes the name that arrives beside a text
 
+*Served by [prosopon#119](https://github.com/fulfilium/prosopon/pull/119) for the names: a text is named by its bytes.
+One text that cannot be read still refuses the message with its good texts.*
+
 - **Cost:** as entry 1, and the one that is a fault for any keeper that is not trusted.
 - **Wanted:** to give a stranger's objects to `join`.
 - **Looked:** `Shelf::join`, by a run. One object with a bad name refuses the message with its good objects. An object
@@ -178,6 +200,9 @@ a person less than the list did. Entries 41 to 43 say where.*
 
 ### 4. A shelf does not say what it holds
 
+*Served by [prosopon#119](https://github.com/fulfilium/prosopon/pull/119): a page and its server exchange the
+Prodrome's letters, and a letter has the report of what its writer holds.*
+
 - **Cost:** as entry 1.
 - **Wanted:** the other side to compute what I lack.
 - **Looked:** `Syncing::Send { objects, readings }`.
@@ -185,6 +210,9 @@ a person less than the list did. Entries 41 to 43 say where.*
 - **Would serve:** `hold` in `Send`. A keeper that needs nothing of it ignores it.
 
 ### 5. After a reload, a shelf forgets which writes are its own
+
+*Served by [prosopon#119](https://github.com/fulfilium/prosopon/pull/119): `Recorded::event` reads the person's own
+writes back from the store.*
 
 - **Cost:** as entry 1.
 - **Wanted:** an unsent message to be sent after the page was closed and opened.
@@ -208,6 +236,10 @@ A piece that names nothing of this chat, and that the next application would wri
   silent.
 
 ### 37. A stream that an application opens itself
+
+*Served by [prosopon#123](https://github.com/fulfilium/prosopon/pull/123): the id beside the data, `offline` as a
+failure, and `look`. The relay writes the name of a letter once, as the id. What `mail.ts` still does itself is to say
+when to look: a letter that reaches the relay after one that did not.*
 
 - **Cost:** most of the 90 lines of `mail.ts`, and one failed scene that showed that an open stream does not notice a
   lost network.
@@ -274,6 +306,9 @@ the device kept is proven as a whole with `Proof::through`. The part of the brow
   objects alone when none of them is about a key.
 
 ### 29. A picture of a code
+
+*Served by [prosopon#123](https://github.com/fulfilium/prosopon/pull/123): `components::code`. The crate, the export
+and the use of the door are gone. The scenes read the code from the picture, as a camera does.*
 
 - **Cost:** a crate, an export and a door that was made for something else.
 - **Wanted:** a link as a code that a camera reads.
@@ -363,10 +398,10 @@ the same words when to write a `Page`.*
 
 ### 31. A long list is drawn as a whole
 
-*Not served yet. Prosopon `4eca3da` draws a list as before:
-[prosopon#114](https://github.com/fulfilium/prosopon/pull/114) says which nodes are rows, and
-[prosopon#104](https://github.com/fulfilium/prosopon/pull/104) is about the letters of a typeset page. What is
-missing: `components::list` still draws every row of the list when one is new.*
+*Served by [prosopon#120](https://github.com/fulfilium/prosopon/pull/120): each row of `list` is a lazy part, and the
+`lazy` around the whole list is gone. One more message in a talk of 1,000 costs 165 ms of script on a slow phone,
+where it cost 240 ms. The picture still comes after about 125 ms, as before: 83 ms of that are the program's step, and
+nearly all of it is the talk's own, which seals and proves my message.*
 
 - **Cost:** a round of measurements. It is not solved.
 - **Wanted:** a talk of 1,000 messages to take one more without a wait.
@@ -475,6 +510,10 @@ at which the finger came down. The timer is gone, and so is the message that gav
 
 ### 38. A stream has a path and nothing else
 
+*Served by [prosopon#123](https://github.com/fulfilium/prosopon/pull/123) for a source: `Sub::Stream` holds the
+application's own type, and the text form of `Line` is gone. `Effect::Post` still takes a path, which this page does
+not read. The line goes in the body beside the letter.*
+
 - **Cost:** a secret in a text that looks like an address.
 - **Wanted:** a subscription that says whose mailbox it reads, and with which secret.
 - **Looked:** `prosopon::stream(ask, path)`. An effect takes a typed body, and a source takes a text.
@@ -581,11 +620,15 @@ alone, and the arm is gone.*
 - **Wanted:** a time in the language of the words around it.
 - **Looked:** `web/src/prosopon/instant.ts`. It asks the browser for its own language, and the words of this page are
   English. A phone set to German shows "You · Do., 24. Dez., 04:05 · arrived".
-- **Did:** kept it. The time is right, and the reader can read it.
+- **Did:** kept it. The time is right, and the reader can read it. It stays so on purpose: the library writes a time
+  in the reader's own language, and nobody is held up by that.
 - **Would serve:** `instant` in the language that the page says it is in (`lang` of the document), with the reader's
   zone and their way of writing the hour.
 
 ### 49. Each time on the page makes a formatter of its own
+
+*Served by [prosopon#129](https://github.com/fulfilium/prosopon/pull/129): two formatters, each made once. With it and
+entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it took 1.79 s in the same runs.*
 
 - **Cost:** a third of a second. A talk of 1,000 messages opens in 1.87 s on a slow phone, where it took 1.56 s.
 - **Wanted:** a list of times to open as fast as a list of texts.
