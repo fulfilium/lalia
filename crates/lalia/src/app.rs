@@ -2,21 +2,21 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Utc};
 use prodrome_json::{At, FromJson, Refused};
 use prosopon::{Keeping, Never, Reply, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
 use viewtree::state::ObjectKey;
-use viewtree::{Answer, Beside, Frontier, Handle, Node, Program, ReadAt, Scroll, Source, Subs};
+use viewtree::{
+    Answer, Beside, Frontier, Handle, Moment, Node, Program, ReadAt, Scroll, Source, Subs,
+};
 
 use crate::chat::{Chat, END, Reader, refusal};
 use crate::device::{Fact, Held};
 use crate::flags::{Device, Flags, Fresh};
 use crate::letter::{Delivery, Letter};
 use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
-use crate::said::Words;
 use crate::talk::{By, Reached, Taken, Talk, name_of, offered, waiting};
 use crate::view;
 use prodrome::sign::PublicKey;
@@ -118,11 +118,7 @@ pub enum Msg {
     /// The device keeps more than when this page opened.
     Added(Held),
     Typed(String),
-    Send,
-    /// The words that were sent, with the time at which they were.
-    Sent(Words, DateTime<Utc>),
-    /// The words that were sent while the clock told no time.
-    Unsent(Words),
+    Send(Moment),
     Heard(Delivery),
     /// Show the messages that are not in view.
     Show,
@@ -141,12 +137,11 @@ pub enum Msg {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Time(Words),
     Post,
     Keep,
 }
 
-viewtree::kinded!(Ask: Time, Post, Keep);
+viewtree::kinded!(Ask: Post, Keep);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stream {
@@ -505,9 +500,7 @@ impl Program for Lalia {
                 chat.draft = draft;
                 Vec::new()
             }),
-            Msg::Send => model.chat(Chat::send),
-            Msg::Sent(words, now) => model.chat(|chat| chat.sent(&words, now)),
-            Msg::Unsent(words) => model.chat(|chat| chat.unsent(&words)),
+            Msg::Send(pressed) => model.chat(|chat| chat.send(pressed)),
             Msg::Show => model.chat(|chat| chat.show().into_iter().collect()),
             Msg::WhatNow => {
                 model.fold = Some(Fold::Leave);
@@ -647,18 +640,6 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
         Input::Lost {
             ask: Stream::Letters,
         } => Some(Msg::Network(Network::Away)),
-        Input::Answered {
-            ask: Ask::Time(words),
-            answer,
-        } => {
-            let now = answered::<i64>(answer)
-                .ok()
-                .and_then(DateTime::from_timestamp_millis);
-            Some(match now {
-                Some(now) => Msg::Sent(words, now),
-                None => Msg::Unsent(words),
-            })
-        }
         Input::Answered {
             ask: Ask::Post,
             answer,

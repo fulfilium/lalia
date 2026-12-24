@@ -13,7 +13,7 @@ use viewtree::kit::para;
 use viewtree::node::text;
 use viewtree::node::{block, lazy};
 use viewtree::optic::All;
-use viewtree::{Moment, Node, view};
+use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
 use crate::chat::{Chat, DRAFT};
@@ -286,7 +286,7 @@ fn write(draft: &str) -> Node<Msg> {
     let words = Field::new(DRAFT, "Message", Unkeyed::Lines { most: LINES }, draft);
     let parts = row([
         ("words", field(&words, |Typed(words)| Msg::Typed(words))),
-        ("send", button("Send", Go::Act(Msg::Send))),
+        ("send", button("Send", Go::Press(When::Release, Msg::Send))),
     ]);
     view! { Div "write" {Data("foot") => "bar"} [parts] }
 }
