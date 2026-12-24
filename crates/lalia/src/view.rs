@@ -1,6 +1,5 @@
 //! What a person sees.
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
@@ -10,8 +9,7 @@ use components::{
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
-use viewtree::node::text;
-use viewtree::node::{block, lazy};
+use viewtree::node::{block, text};
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
@@ -38,7 +36,7 @@ type Page = Node<Msg>;
 pub fn page(model: &Model) -> Page {
     let code = || view! { Div "code" [block(model.link().unwrap_or_default(), "")] };
     match &model.stage {
-        // It is not gone yet, and a page that is shut now can find it again.
+        // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
         Stage::Left => plain("Talk", vec![label("Removing this talk from this phone…")]),
         Stage::Nobody(_) => told(
             "Talk",
@@ -234,38 +232,28 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         leaves("Leave"),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = lazy(messages, chat.talk.said().clone());
+    let messages = list(
+        &All::new(),
+        chat.talk.said(),
+        Answered::In,
+        0,
+        "talk",
+        "Say the first word.",
+        &(),
+        |place, message, _, ()| said(place, message),
+        Place::row,
+        |_, never: Msg| never,
+    );
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
             [quiet("What now?", Msg::WhatNow)],
         )
     });
-    let unseen = match chat.unseen.len() {
-        0 => None,
-        1 => Some("1 new message is not in view.".to_owned()),
-        many => Some(format!("{many} new messages are not in view.")),
-    };
-    let unseen = unseen.map(|words| line(&words, [quiet("Show", Msg::Show)]));
     let unopened = (chat.unopened > 0).then(|| line(UNOPENED, [quiet("All right", Msg::LeftOut)]));
-    let foot = pinned(vec![another, unseen, unopened, away(model.network, AWAY)]);
+    let foot = pinned(vec![another, unopened, away(model.network, AWAY)]);
     let body = view! { Div [leave, messages, write(&chat.draft), foot] };
     frame("Talk", Back::Nowhere, body)
-}
-
-/// Drawn again only when a message or a mark is new, and not for each letter typed.
-fn messages(shown: &BTreeMap<Place, Message>) -> Page {
-    list(
-        &All::new(),
-        shown,
-        Answered::In,
-        0,
-        "talk",
-        "Say the first word.",
-        |place, message, _| said(place, message),
-        Place::row,
-        |_, never: Msg| never,
-    )
 }
 
 fn away(network: Network, words: &str) -> Option<Page> {

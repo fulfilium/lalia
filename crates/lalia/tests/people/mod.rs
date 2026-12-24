@@ -46,8 +46,8 @@ pub fn words(text: &str) -> Words {
 /// What arrives when `texts` were sealed: the page hands them over and the program reads them.
 pub fn arrived(texts: &[String]) -> Delivery {
     let letters = serde_json::to_string(texts).expect("texts print");
-    let frame = format!(r#"{{"letters":{letters},"unopened":0,"position":"the last"}}"#);
-    Delivery::read(&frame).expect("a delivery")
+    let frame = format!(r#"{{"letters":{letters},"unopened":0}}"#);
+    Delivery::read(&frame, "the last".to_owned()).expect("a delivery")
 }
 
 pub fn delivered(letters: &[Letter]) -> Delivery {

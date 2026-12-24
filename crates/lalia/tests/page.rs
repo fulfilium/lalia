@@ -9,7 +9,7 @@ use lalia::talk::Talk;
 use prosopon::Effect;
 use viewtree::program::Hearing;
 use viewtree::state::ObjectKey;
-use viewtree::{Covered, Moment, Program, Runtime, Scroll};
+use viewtree::{Covered, Moment, News, Program, Runtime, Scroll};
 
 mod people;
 use people::{ada, arrived, at, bo, carried, delivered, shared, told, two, words};
@@ -85,7 +85,10 @@ fn a_new_message_stands_after_the_last_and_does_not_wait() {
     meet(&mut page, &mut bo);
     bo.say(&words("two"), at(2)).expect("said");
     let effects = arrives(&mut page, &bo);
-    assert_eq!((shown(&page).len(), page.waiting()), (2, 0));
+    assert_eq!(
+        (shown(&page).len(), page.news()),
+        (2, News::New { rows: 1 })
+    );
     assert!(goes_to_the_end(&effects));
 }
 
@@ -95,27 +98,7 @@ fn a_reader_further_up_is_not_moved() {
     page.own(Msg::Reader(Reader::FurtherUp));
     bo.say(&words("one"), at(1)).expect("said");
     assert!(kept_and_answered(&arrives(&mut page, &bo)));
-    assert_eq!((shown(&page).len(), chat(&page).unseen.len()), (1, 1));
-    // The end of the page answers the line.
-    page.own(Msg::Reader(Reader::AtTheEnd));
-    assert_eq!(chat(&page).unseen.len(), 0);
-}
-
-#[test]
-fn show_goes_to_the_first_message_that_is_not_in_view() {
-    let (mut page, mut bo) = pages();
-    bo.say(&words("one"), at(1)).expect("said");
-    meet(&mut page, &mut bo);
-    page.own(Msg::Reader(Reader::FurtherUp));
-    for (n, said) in [(2, "two"), (3, "three")] {
-        bo.say(&words(said), at(n)).expect("said");
-        arrives(&mut page, &bo);
-    }
-    let field = chat(&page).unseen.first().expect("the second").row();
-    assert_eq!(chat(&page).unseen.len(), 2);
-    let to = Scroll::Into { field };
-    assert_eq!(page.own(Msg::Show).effects, [Effect::Scroll { to }]);
-    assert_eq!(chat(&page).unseen.len(), 0);
+    assert_eq!(shown(&page).len(), 1);
 }
 
 /// Ada's page shows her messages of seconds 1 and 9, and bo writes one of second 5 before he hears of the later one.
@@ -151,8 +134,11 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
     let (mut page, mut bo) = crossed();
     assert!(kept_and_answered(&arrives(&mut page, &bo)));
     assert_eq!(
-        (shown(&page), page.waiting()),
-        (vec!["first".to_owned(), "last".to_owned()], 1)
+        (shown(&page), page.news()),
+        (
+            vec!["first".to_owned(), "last".to_owned()],
+            News::New { rows: 1 }
+        )
     );
     // A letter that comes after it is answered too.
     bo.say(&words("next"), at(20)).expect("said");
@@ -162,7 +148,7 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
 }
 
 /// While the page is behind, both models write the message, and each on what it holds, so the two are not one object. The
-/// page names what was written, as `web/page/main.ts` does, and then shows the talk as it is.
+/// library names what was written, and `web/page/main.ts` then shows the talk as it is.
 #[test]
 fn writing_shows_what_waits() {
     let (mut page, mut bo) = crossed();
@@ -191,8 +177,8 @@ fn a_mark_does_not_wait() {
     bo.hear(vec![told(&chat(&page).talk)]);
     arrives(&mut page, &bo);
     assert_eq!(
-        (Lalia::unanswered(page.model()).len(), page.waiting()),
-        (0, 0)
+        (Lalia::unanswered(page.model()).len(), page.news()),
+        (0, News::None)
     );
 }
 

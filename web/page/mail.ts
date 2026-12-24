@@ -7,21 +7,18 @@ import stream from "../prosopon/stream"
 import envelope from "./envelope"
 
 export namespace mail {
-  export type Ear = { readonly opened: () => void; readonly lost: () => void; readonly arrived: (delivery: string) => void }
+  export type Ear = { readonly opened: () => void; readonly lost: () => void; readonly arrived: (delivery: string, position: string) => void }
   export type T = {
     readonly post: (letter: string) => Promise<Answer>
     readonly listen: (ear: Ear) => () => void
   }
-  // What `Line` of `crates/lalia/src/meeting.rs` prints: who writes, the shared secret, and the letter to read on from.
-  const LINE = /^\/letters\/(Inviter|Answerer)\/([0-9a-f]{64})\/(.*)$/
+  // `Line` of `crates/lalia/src/meeting.rs`.
+  export type Line = { readonly writer: envelope.Writer; readonly shared: string; readonly after: string | null }
   const OTHER = { Inviter: "Answerer", Answerer: "Inviter" } as const satisfies Record<envelope.Writer, envelope.Writer>
 
   const bytes = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), letter => letter.charCodeAt(0))
 
-  // The mail of the line that `path` names, or nothing when it names none.
-  export const of = (relay: string, path: string): T | undefined => {
-    const [, writer, shared, after = ""] = LINE.exec(path) ?? []
-    if ((writer !== "Inviter" && writer !== "Answerer") || shared === undefined) return undefined
+  export const of = (relay: string, { writer, shared, after }: Line): T => {
     const out = envelope.of(shared, writer)
     const into = envelope.of(shared, OTHER[writer])
     // The open stream, told when a letter did or did not reach the relay.
@@ -36,52 +33,40 @@ export namespace mail {
         return answer
       },
       listen: ear => {
-        const events: string[] = []
+        const events: { readonly sealed: readonly string[]; readonly position: string }[] = []
         let hearing = false
-        let last = after
         const hear = async (): Promise<void> => {
           if (hearing) return
           hearing = true
           const { open } = await into
           // What is no base64 is no letter either.
           const opening = async (sealed: string): Promise<string | undefined> => open(bytes(sealed))
-          while (events.length > 0) {
-            const some = events.splice(0).map(event => event.split("\n"))
-            const position = some.at(-1)?.[0] ?? ""
-            const texts = await Promise.all(some.flatMap(([, ...sealed]) => sealed.map(letter => opening(letter).catch(() => undefined))))
+          for (let some = events.splice(0); some.length > 0; some = events.splice(0)) {
+            const texts = await Promise.all(some.flatMap(({ sealed }) => sealed.map(letter => opening(letter).catch(() => undefined))))
             const letters = texts.filter(text => text !== undefined)
-            last = position
-            ear.arrived(JSON.stringify({ letters, unopened: texts.length - letters.length, position }))
+            ear.arrived(JSON.stringify({ letters, unopened: texts.length - letters.length }), some.at(-1)?.position ?? "")
           }
           hearing = false
         }
-        // The stream is `Lost` when it was given up, or when a letter did not reach the relay that it is from.
-        let health: "Open" | "Lost" = "Open"
         let close = (): void => {}
-        const lost = (): void => ((health = "Lost"), ear.lost())
-        // An open stream does not end by itself when the phone loses its network.
-        const offline = (): void => (close(), lost())
-        const start = (mailbox: string): void => {
-          close()
-          const from = (): stream.Socket => new EventSource(`${relay}${mailbox}?after=${encodeURIComponent(last)}`)
-          const ends = {
-            frame: (event: string) => (events.push(event), void hear()),
-            opened: () => ((health = "Open"), ear.opened()),
-            gaveUp: lost,
-          }
-          close = stream.open(from, ends, () => () => {})
-        }
-        let unwake = (): void => {}
         let stopped = false
         void into.then(({ mailbox }) => {
           if (stopped) return
-          const again = (): void => void (!stopped && health === "Lost" && start(mailbox))
-          posted = answered => (answered ? again() : (health = "Lost"))
-          unwake = stream.browser(again)
-          addEventListener("offline", offline)
-          start(mailbox)
+          const from = (last: string): stream.Socket => new EventSource(`${relay}${mailbox}?after=${encodeURIComponent(last || (after ?? ""))}`)
+          // The stream is `Lost` when it was given up, or when a letter did not reach the relay that it is from.
+          let health: "Open" | "Lost" = "Open"
+          const letters = stream.open(from, {
+            frame: (event, position) => (events.push({ sealed: event.split("\n"), position }), void hear()),
+            opened: () => ((health = "Open"), ear.opened()),
+            gaveUp: () => ((health = "Lost"), ear.lost()),
+          })
+          posted = answered => {
+            if (!answered) health = "Lost"
+            else if (health === "Lost") letters.look()
+          }
+          close = letters.close
         })
-        return () => ((stopped = true), removeEventListener("offline", offline), unwake(), close())
+        return () => ((stopped = true), close())
       },
     }
   }

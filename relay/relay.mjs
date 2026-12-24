@@ -4,7 +4,7 @@
 //   POST /<mailbox>                 appends the body to the mailbox
 //   GET  /<mailbox>?after=<letter>  streams what the mailbox holds after that letter, and then each letter as it comes
 //
-// An event of the stream is one letter's name and, on the lines after it, the letters up to that one in base64. A name that
+// An event of the stream has the letters up to one in base64, a line for each, and that one's name as its id. A name that
 // the relay does not hold is of a letter that it dropped, so all that is left came later, and the stream starts with that.
 // The name of a later letter sorts after it, so a phone that kept many names knows the last.
 //
@@ -27,7 +27,7 @@ let named = 0 // the instant in the last name, in ms
 const drop = () => {
   while (letters.length > 0 && (held > ALL || letters[0].at < Date.now() - KEPT)) held -= letters.shift().bytes.length
 }
-const event = some => `id: ${some.at(-1).name}\ndata: ${some.at(-1).name}\n${some.map(({ bytes }) => `data: ${bytes.toString("base64")}\n`).join("")}\n`
+const event = some => `id: ${some.at(-1).name}\n${some.map(({ bytes }) => `data: ${bytes.toString("base64")}\n`).join("")}\n`
 
 const append = (mailbox, bytes) => {
   named = Math.max(named + 1, Date.now())

@@ -6,7 +6,7 @@ use prodrome::event::Hash;
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::key::{Key, Shown};
 use crate::letter::Position;
@@ -43,33 +43,33 @@ impl fmt::Display for Shared {
     }
 }
 
+impl Serialize for Shared {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
 impl fmt::Debug for Shared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Shared")
     }
 }
 
-/// Where a person's letters go and where those for them come from, as a path of the page. The page derives the mailboxes
-/// and the keys from it, and it goes no further than the page. It ends with the letter that is read on from.
-#[derive(Clone, Debug)]
+/// Where a person's letters go and where those for them come from. The page derives the mailboxes and the keys from it, and
+/// it goes no further than the page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Line {
     writer: Writer,
     shared: Shared,
+    /// The letter that is read on from.
     after: Option<Position>,
 }
 
 /// Whose letters a direction holds. The page knows them by these names.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 enum Writer {
     Inviter,
     Answerer,
-}
-
-impl fmt::Display for Line {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "/letters/{:?}/{}/", self.writer, self.shared)?;
-        self.after.iter().try_for_each(|after| after.fmt(f))
-    }
 }
 
 /// Whom a person writes with. No letter can take a root: only a link that a person opened, or numbers that they typed.

@@ -72,6 +72,9 @@ const keptAll = (who: Page): Promise<unknown> =>
     }
   })`)
 
+// The line of the library that tells of messages out of view.
+const line = (words: string): string => `document.querySelector(".standing span")?.textContent === ${JSON.stringify(words)}`
+const NO_LINE = `document.querySelector(".standing") === null`
 const AWAY = "No connection."
 const FIRST = "Say the first word."
 const NOBODY = "Write with one other person."
@@ -182,10 +185,10 @@ scene("what is written while the other phone is shut stands there when it opens"
   await meet()
   await bo.navigate("about:blank")
   const lines = ["One", "Two", "Three"]
-  for (const line of lines) await write(ada, line)
+  for (const words of lines) await write(ada, words)
   await bo.navigate(address)
-  await reads(bo, lines.map(line => `theirs: ${line}`))
-  await reads(ada, lines.map(line => `mine: ${line} (arrived)`))
+  await reads(bo, lines.map(words => `theirs: ${words}`))
+  await reads(ada, lines.map(words => `mine: ${words} (arrived)`))
 })
 
 scene("the relay is not reached, a press looks for it, and what cannot be opened is left out", async () => {
@@ -251,8 +254,8 @@ scene("a first meeting waits for the network, and says so", async () => {
 scene("a message that arrives moves nothing for a reader further up, and one press goes to it", async () => {
   await meet()
   const lines = Array.from({ length: 14 }, (_, n) => `Line ${n + 1}`)
-  for (const line of lines) await write(bo, line)
-  await reads(ada, lines.map(line => `theirs: ${line}`))
+  for (const words of lines) await write(bo, words)
+  await reads(ada, lines.map(words => `theirs: ${words}`))
   const below = "(document.documentElement.scrollHeight - innerHeight - scrollY)"
   // A reader at the end is kept at the end.
   await ada.waitFor(`scrollY > 0 && ${below} < 2`)
@@ -261,20 +264,20 @@ scene("a message that arrives moves nothing for a reader further up, and one pre
   await ada.scrollSettled()
   const top = await ada.evaluate<number>("scrollY")
   await write(bo, "One more")
-  await reads(ada, [...lines, "One more"].map(line => `theirs: ${line}`))
+  await reads(ada, [...lines, "One more"].map(words => `theirs: ${words}`))
   assert.equal(await ada.evaluate("scrollY"), top)
-  await says(ada, "1 new message is not in view.")
+  // The library's own line. Its words also stand where a screen reader hears them, and stay there.
+  await ada.waitFor(line("1 new"))
   await picture("further-up", ada)
   await act(ada, "Show")
   await ada.waitFor(`${below} < 60`)
-  await quiet(ada, "not in view")
+  await ada.waitFor(NO_LINE)
 })
 
 scene("a message from a phone whose clock is slow waits for a press, and writing shows it", async () => {
   await meet()
   await ada.evaluate("{ const now = Date.now; Date.now = () => now() - 3_600_000 }")
-  // The library's own line. Its words also stand where a screen reader hears them, and stay there.
-  const waits = `document.querySelector(".standing span")?.textContent === "1 update"`
+  const waits = line("1 new")
   await write(ada, "Are you there")
   await reads(bo, ["theirs: Are you there"])
   await write(bo, "Good night")
