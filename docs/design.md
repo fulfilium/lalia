@@ -90,9 +90,11 @@ The pictures are drawings with the library's own components at 390 points of wid
 numbers in them are samples. The two
 pages of answering by voice are pictures of the built page. The states of the talk itself are in the scene's pictures.
 
-**One page has one main act.** The library has one kind of button, and it is strong. Its quiet control is the fold: a
-line that opens and shuts. So what a person seldom wants stands in a fold, with the words that explain it and then the
-button. "Leave" is two presses with the truth between them, and no page needs a way back.
+**One page has one main act.** What a person seldom wants stands in a fold: a line that opens. Under it stands the
+truth about what the press does, and then the button, which is red when it takes the talk or the invite from the
+phone. The acts in the lines at the foot are quiet. "Back to the invite" is as strong as the "yes" beside it, because
+it is the safe one for a person who came to it. "Leave" is two presses with the truth between them, and no page needs
+a way back.
 
 | | |
 |---|---|
