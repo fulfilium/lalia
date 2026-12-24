@@ -3,17 +3,18 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use lalia::key::Key;
-use lalia::letter::{Letter, Wire};
+use lalia::letter::Letter;
 use lalia::said::{Event, Says, Unfit, Words};
-use lalia::talk::{By, News, Place, Reached, Talk, name_of};
+use lalia::talk::{By, News, Place, Reached, Talk};
 use prodrome::change::mk_change;
 use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
+use prodrome::exchange::{self, Report};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::{KeyAdded, mk_key_revoked};
 use proptest::prelude::*;
 
 mod people;
-use people::{ada, at, bo, carried, genesis, key, two, words};
+use people::{ada, at, bo, carried, genesis, key, told, two, words};
 
 /// A talk as nobody in particular sees it.
 fn text(talk: &Talk) -> Vec<(Place, Words)> {
@@ -32,10 +33,24 @@ fn mine(talk: &Talk) -> Vec<(String, By)> {
         .collect()
 }
 
+/// A letter of `by` to `to` that says that its writer holds `hold`.
+fn reports(by: &Key, to: &Key, hold: BTreeSet<Hash>, prints: Vec<String>) -> Letter {
+    let both = BTreeSet::new();
+    let report = Report { both, more: hold };
+    by.write_to(to.public(), exchange::Letter { report, prints })
+}
+
+/// The names in the report of `letter`, as the person of `reader` reads them.
+fn names(letter: Letter, reader: &Key) -> BTreeSet<Hash> {
+    let (_, report) = letter.report.open(reader.public()).expect("a report");
+    &report.both | &report.more
+}
+
 /// Both programs open on a transport that delivers, and write until neither has news. The answer is how many letters
 /// that took.
 fn meet(talks: &mut [Talk; 2]) -> usize {
-    let mut under_way = VecDeque::from([(1, talks[0].tell()), (0, talks[1].tell())]);
+    let mut opens = |who: usize| talks[who].tell().expect("a letter");
+    let mut under_way = VecDeque::from([(1, opens(0)), (0, opens(1))]);
     let mut letters = 0;
     while let Some((to, letter)) = under_way.pop_front() {
         letters += 1;
@@ -44,6 +59,7 @@ fn meet(talks: &mut [Talk; 2]) -> usize {
             talks[to]
                 .hear(vec![carried(letter)])
                 .1
+                .into_iter()
                 .map(|answer| (1 - to, answer)),
         );
     }
@@ -94,11 +110,13 @@ fn play(talks: &mut [Talk; 2], turns: Vec<Turn>) -> usize {
             Turn::Say { who, second } => {
                 written += 1;
                 let news = talks[who]
-                    .say(words(&format!("message {written}")), at(second))
+                    .say(&words(&format!("message {written}")), at(second))
                     .expect("said");
-                under_way.push((1 - who, talks[who].telling(&news)));
+                under_way.push((1 - who, talks[who].telling(&news).expect("a letter")));
             }
-            Turn::Open { who } => under_way.push((1 - who, talks[who].tell())),
+            Turn::Open { who } => {
+                under_way.push((1 - who, talks[who].tell().expect("a letter")));
+            }
             Turn::Arrive {
                 which,
                 stays,
@@ -130,6 +148,7 @@ fn play(talks: &mut [Talk; 2], turns: Vec<Turn>) -> usize {
                     talks[to]
                         .hear(vec![carried(letter)])
                         .1
+                        .into_iter()
                         .map(|answer| (1 - to, answer)),
                 );
                 assert!(marks(&talks[to]) >= before, "a mark went away");
@@ -201,7 +220,7 @@ proptest! {
         prop_assert_eq!(talks[0].said().len(), written);
         for talk in &talks {
             prop_assert!(mine(talk).iter().all(|(_, by)| *by == By::Me(Reached::Them)));
-            prop_assert!(talk.tell().prints.is_empty());
+            prop_assert!(told(talk).prints.is_empty());
         }
     }
 
@@ -212,13 +231,13 @@ proptest! {
     ) {
         let mut talks = two();
         for second in 0..said {
-            talks[0].say(words("mine"), at(i64::try_from(second).expect("small"))).expect("said");
+            talks[0].say(&words("mine"), at(i64::try_from(second).expect("small"))).expect("said");
         }
         meet(&mut talks);
         let before = mine(&talks[0]);
         let target = talks[0].said().keys().next().expect("a message").name;
         let prints = harms.iter().flat_map(|which| harm(*which, target)).collect();
-        let letter = Letter::signed(&name_of(&genesis()), &bo(), BTreeSet::new(), prints);
+        let letter = reports(&bo(), &ada(), BTreeSet::new(), prints);
         talks[0].hear(vec![carried(letter.clone())]);
         talks[1].hear(vec![carried(letter)]);
         prop_assert_eq!(mine(&talks[0]), before);
@@ -236,11 +255,11 @@ proptest! {
         for (who, second, heard) in turns {
             let text = words(&format!("at {second}"));
             if who == 0 {
-                let news = ada.say(text, at(second)).expect("said");
-                if heard { bo.hear(vec![ada.telling(&news)]); }
+                let news = ada.say(&text, at(second)).expect("said");
+                if heard { bo.hear(vec![ada.telling(&news).expect("a letter")]); }
             } else {
-                let news = bo.say(text, at(second)).expect("said");
-                letters.push(bo.telling(&news));
+                let news = bo.say(&text, at(second)).expect("said");
+                letters.push(bo.telling(&news).expect("a letter"));
             }
         }
         let mut one_by_one = ada.clone();
@@ -263,22 +282,22 @@ proptest! {
         for (delivered, who, second) in turns {
             let text = words(&format!("at {second}"));
             match who {
-                0 => { bo.say(text, at(second)).expect("said"); }
+                0 => { bo.say(&text, at(second)).expect("said"); }
                 1 => {
-                    let news = page.say(text, at(second)).expect("said");
+                    let news = page.say(&text, at(second)).expect("said");
                     kept.add(&news);
                     beside.join(news.prints.into_values(), &news.reached);
                 }
                 _ => {
-                    let news = beside.say(text, at(second)).expect("said");
+                    let news = beside.say(&text, at(second)).expect("said");
                     kept.add(&news);
                     page.join(news.prints.into_values(), &news.reached);
                 }
             }
             if delivered {
                 for _ in 0..2 {
-                    bo.hear(vec![page.tell()]);
-                    let news = page.hear(vec![bo.tell()]).0;
+                    bo.hear(vec![told(&page)]);
+                    let news = page.hear(vec![told(&bo)]).0;
                     kept.add(&news);
                     beside.join(news.prints.into_values(), &news.reached);
                 }
@@ -292,23 +311,26 @@ proptest! {
 
     #[test]
     fn a_text_that_is_no_letter_is_not_read(noise in ".*", name in "[0-9a-fA-F]{0,70}") {
-        prop_assert_eq!(Letter::read(&noise), None);
+        prop_assert!(Letter::parse(&noise).is_err());
         let is_name = name.len() == 64 && !name.contains(char::is_uppercase);
-        let signature = "0".repeat(128);
-        let text = format!(r#"{{"hold":["{name}"],"prints":[],"signature":"{signature}"}}"#);
-        prop_assert_eq!(Letter::read(&text).is_some(), is_name);
+        let named = Hash::of_bytes(b"a name");
+        let text = reports(&bo(), &ada(), [named].into(), Vec::new()).print();
+        prop_assert!(Letter::parse(&text).is_ok());
+        let text = text.replace(&named.to_hex(), &name);
+        prop_assert_eq!(Letter::parse(&text).is_ok(), is_name);
     }
 
     #[test]
     fn prints_that_are_no_objects_change_nothing_that_is_read(prints in prop::collection::vec(".*", 0..5)) {
         let mut talks = two();
-        talks[0].say(words("good night"), at(1)).expect("said");
+        talks[0].say(&words("good night"), at(1)).expect("said");
         meet(&mut talks);
         let before = talks[0].said().clone();
-        let letter = Letter::signed(&name_of(&genesis()), &bo(), talks[1].tell().hold, prints);
-        let (news, answer) = talks[0].hear(vec![letter]);
+        let mut letter = told(&talks[1]);
+        letter.prints = prints;
+        let (news, answers) = talks[0].hear(vec![letter]);
         prop_assert_eq!(talks[0].said(), &before);
-        prop_assert_eq!((news, answer), (News::default(), None));
+        prop_assert_eq!((news, answers), (News::default(), Vec::new()));
     }
 }
 
@@ -317,22 +339,22 @@ proptest! {
 fn a_talk_that_fits_in_no_letter_crosses_in_many() {
     let [mut ada, mut bo] = two();
     for n in 0..60 {
-        ada.say(words(&format!("{n}{}", "é".repeat(9_000))), at(n))
+        ada.say(&words(&format!("{n}{}", "é".repeat(9_000))), at(n))
             .expect("said");
     }
-    let mut letter = ada.tell();
+    let mut letter = ada.tell().expect("a letter");
     for so_far in 0.. {
-        let text = serde_json::to_string(&Wire::from(letter.clone())).expect("it prints");
+        let text = letter.print();
         assert!(text.len() < 200 << 10, "{} bytes", text.len());
         let before = bo.said().len();
-        let Some(answer) = bo.hear(vec![letter]).1 else {
+        let Some(answer) = bo.hear(vec![letter]).1.pop() else {
             break;
         };
         assert!(
             bo.said().len() > before || bo.said().len() == 60,
             "{so_far}"
         );
-        let Some(next) = ada.hear(vec![answer]).1 else {
+        let Some(next) = ada.hear(vec![answer]).1.pop() else {
             break;
         };
         letter = next;
@@ -340,28 +362,53 @@ fn a_talk_that_fits_in_no_letter_crosses_in_many() {
     assert_eq!(bo.said().len(), 60);
 }
 
+/// Each program takes no message of the other that says "no", as one of another version could, and each offers it again in
+/// every letter.
+#[test]
+fn an_exchange_ends_where_each_side_refuses_an_object() {
+    let mut talks = two();
+    for talk in &mut talks {
+        for (second, text) in [(1, "no"), (2, "yes")] {
+            talk.say(&words(text), at(second)).expect("said");
+        }
+    }
+    let mut under_way = vec![(1, talks[0].tell().expect("a letter"))];
+    let mut letters = 0;
+    while let Some((to, mut letter)) = under_way.pop() {
+        letters += 1;
+        assert!(letters <= 12, "the exchange did not end");
+        letter.prints.retain(|print| !print.contains("text='no'"));
+        let answers = talks[to].hear(vec![letter]).1.into_iter();
+        under_way.extend(answers.map(|answer| (1 - to, answer)));
+    }
+    assert!(letters > 2, "both were heard");
+    for talk in &mut talks {
+        assert!(
+            told(talk)
+                .prints
+                .iter()
+                .any(|print| print.contains("text='no'"))
+        );
+    }
+}
+
 /// Someone with the invite reports that they hold everything, and no message of ada's says that it arrived.
 #[test]
 fn a_report_of_somebody_else_marks_nothing() {
     let [mut ada, _] = two();
-    ada.say(words("hello"), at(1)).expect("said");
-    let hold = ada.tell().hold;
+    ada.say(&words("hello"), at(1)).expect("said");
+    let hold = names(told(&ada), &bo());
     for (by, reached) in [("c", Reached::Here), ("b", Reached::Them)] {
-        let report = Letter::signed(&name_of(&genesis()), &key(by), hold.clone(), Vec::new());
+        let report = reports(&key(by), &people::ada(), hold.clone(), Vec::new());
         ada.hear(vec![carried(report)]);
         assert_eq!(mine(&ada), [("hello".to_owned(), By::Me(reached))]);
     }
     // A report of the stranger alone does not keep the message from bo.
     let [mut ada, mut bo] = two();
-    ada.say(words("hello"), at(1)).expect("said");
-    let hold = ada.tell().hold;
-    ada.hear(vec![Letter::signed(
-        &name_of(&genesis()),
-        &key("c"),
-        hold,
-        Vec::new(),
-    )]);
-    bo.hear(vec![ada.tell()]);
+    ada.say(&words("hello"), at(1)).expect("said");
+    let hold = names(told(&ada), &people::bo());
+    ada.hear(vec![reports(&key("c"), &people::ada(), hold, Vec::new())]);
+    bo.hear(vec![told(&ada)]);
     assert_eq!(bo.said().len(), 1);
 }
 
@@ -376,8 +423,8 @@ fn a_message_that_fits_in_no_letter_is_no_message() {
 #[test]
 fn an_object_in_another_form_is_not_kept() {
     let [mut ada, mut bo] = two();
-    ada.say(words("hello"), at(1)).expect("said");
-    let mut letter = ada.tell();
+    ada.say(&words("hello"), at(1)).expect("said");
+    let mut letter = ada.tell().expect("a letter");
     for print in &mut letter.prints {
         *print = print.replace("(genesis", "( genesis");
     }
@@ -391,8 +438,8 @@ fn an_object_in_another_form_is_not_kept() {
 #[test]
 fn a_program_that_lost_everything_gets_the_talk_again() {
     let mut talks = two();
-    talks[0].say(words("one"), at(1)).expect("said");
-    talks[1].say(words("two"), at(2)).expect("said");
+    talks[0].say(&words("one"), at(1)).expect("said");
+    talks[1].say(&words("two"), at(2)).expect("said");
     meet(&mut talks);
     let whole = text(&talks[0]);
     let [_, empty] = two();
@@ -405,7 +452,7 @@ fn a_program_that_lost_everything_gets_the_talk_again() {
 fn a_clock_that_goes_back_keeps_my_messages_in_the_order_written() {
     let [mut talk, _] = two();
     for (text, second) in [("first", 9), ("second", 3), ("third", 9)] {
-        talk.say(words(text), at(second)).expect("said");
+        talk.say(&words(text), at(second)).expect("said");
     }
     assert_eq!(
         mine(&talk)
@@ -420,18 +467,17 @@ fn a_clock_that_goes_back_keeps_my_messages_in_the_order_written() {
 #[test]
 fn the_print_of_a_message_is_this() {
     let [mut talk, _] = two();
-    talk.say(words("  it's late\ngood night "), at(1))
+    talk.say(&words("  it's late\ngood night "), at(1))
         .expect("said");
-    let prints = talk.tell().prints;
+    let prints = told(&talk).prints;
     let change = prints
         .iter()
         .find(|print| print.starts_with("Change("))
         .expect("a change");
     let key = format!("k{}", ada().public().as_str());
     let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis())).to_hex();
-    let rests_on = Talk::enter(&self::genesis(), ada(), bo().public().clone())
-        .tell()
-        .hold;
+    let first = Talk::enter(&self::genesis(), ada(), bo().public().clone());
+    let rests_on = names(told(&first), &bo());
     let rests_on = rests_on.first().expect("the registration").to_hex();
     assert_eq!(
         change

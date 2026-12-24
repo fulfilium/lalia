@@ -5,7 +5,7 @@ use lalia::app::{Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Store};
 use lalia::flags::{Device, Flags, Fresh};
 use lalia::key::Key;
-use lalia::letter::{Delivery, Letter, Wire};
+use lalia::letter::{Delivery, Letter};
 use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
 use lalia::talk::{News, Taken, Talk, name_of};
 use prodrome::event::Hash;
@@ -15,7 +15,7 @@ use viewtree::Runtime;
 use viewtree::program::Hearing;
 
 mod people;
-use people::{ada, arrived, at, bo, carried, delivered, genesis, key, shared, words};
+use people::{ada, arrived, at, bo, carried, delivered, genesis, key, shared, told, words};
 
 type Phone = Runtime<Lalia>;
 
@@ -60,23 +60,18 @@ fn tells(phone: &mut Phone) -> Letter {
 
 fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
     let bodies = effects.into_iter().filter_map(|effect| {
-        let Effect::Post { body: wire, .. } = effect else {
+        let Effect::Post { body, .. } = effect else {
             return None;
         };
-        Some(wire)
+        Some(body)
     });
-    let texts = bodies.map(|wire| serde_json::to_string(&wire).expect("a letter prints"));
-    arrived(&texts.collect::<Vec<_>>()).letters
+    arrived(&bodies.collect::<Vec<_>>()).letters
 }
 
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
     let covered = viewtree::Covered::default();
     let effects = phone
-        .hear(
-            Msg::Heard(delivered(vec![letter])),
-            Hearing::Reading,
-            &covered,
-        )
+        .hear(Msg::Heard(delivered(&[letter])), Hearing::Reading, &covered)
         .0
         .effects;
     phone.apply();
@@ -205,7 +200,7 @@ fn no_letter_holds_what_the_code_of_the_answer_shows() {
     }
     assert!(is_talking(&bo));
     for letter in letters {
-        let text = serde_json::to_string(&Wire::from(letter)).expect("it prints");
+        let text = letter.print();
         assert!(!text.contains(&shown.to_string()));
     }
 }
@@ -225,7 +220,7 @@ fn the_word_of_a_camera_holds_for_its_owner_alone() {
         };
         let inviter = seat.key.public().clone();
         let mut reader = Talk::enter(&genesis(), bo(), inviter);
-        reader.hear(vec![seat.talk(bo().public()).tell()]);
+        reader.hear(vec![told(&seat.talk(bo().public()))]);
         assert_eq!(reader.taken(), taken);
     }
 }
@@ -299,14 +294,18 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
         .iter()
         .copied()
         .chain((0..9).map(|step| (step % 3, 3, false)));
-    for (from, to, lost) in all_told {
-        let letter = guests[from].tell();
-        let answer = match guests.get_mut(to) {
+    for (step, (from, to, lost)) in all_told.enumerate() {
+        if step == steps.len() {
+            // A letter that did not reach the relay ends the connection, and the next one tells again.
+            guests[0].hear(vec![inviter.tell().expect("a letter")]);
+        }
+        let letter = guests[from].tell().expect("a letter");
+        let answers = match guests.get_mut(to) {
             Some(guest) => guest.hear(vec![letter]).1,
             None => inviter.hear(vec![letter]).1,
         };
         if !lost {
-            guests[from].hear(answer.into_iter().collect());
+            guests[from].hear(answers);
         }
         assert!([Taken::Nobody, told].contains(&guests[0].taken()));
         for other in &guests[1..] {
@@ -332,10 +331,13 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let mut talk = Talk::enter(&genesis(), bo(), them.clone());
     let mut store = Store::default();
     while let Some(letter) = told.pop() {
-        let (news, answer) = talk.hear(vec![letter]);
+        let (news, answers) = talk.hear(vec![letter]);
         store.prints.extend(news.prints.into_values());
         store.reached.extend(news.reached);
-        told = answer.map_or_else(Vec::new, |answer| hears(&mut ada, carried(answer)));
+        let answers = answers.into_iter();
+        told = answers
+            .flat_map(|answer| hears(&mut ada, carried(answer)))
+            .collect();
     }
     let (key, shared, whom) = (bo(), shared(), Whom::Inviter(them));
     let after = None;
@@ -486,8 +488,8 @@ proptest! {
         let stranger = Talk::enter(&people::genesis(), key("c"), ada().public().clone());
         let mut others = [bo, stranger];
         for (other, text) in others.iter_mut().zip(["bo's", "a stranger's"]) {
-            other.say(words(text), at(1)).expect("said");
-            hears(&mut page, other.tell());
+            other.say(&words(text), at(1)).expect("said");
+            hears(&mut page, told(other));
         }
         let Stage::Talking(chat) = &page.model().stage else { panic!("the talk went away") };
         let said: Vec<_> = chat.talk.said().values().map(|m| m.words.as_str()).collect();

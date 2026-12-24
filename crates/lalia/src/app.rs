@@ -14,7 +14,7 @@ use viewtree::{Answer, Beside, Frontier, Handle, Node, Program, ReadAt, Scroll, 
 use crate::chat::{Chat, END, Reader, refusal};
 use crate::device::{Fact, Held};
 use crate::flags::{Device, Flags, Fresh};
-use crate::letter::{self, Delivery, Letter};
+use crate::letter::{Delivery, Letter};
 use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
 use crate::said::Words;
 use crate::talk::{By, Reached, Taken, Talk, name_of, offered, waiting};
@@ -166,15 +166,15 @@ pub enum Local {
 
 viewtree::kinded!(Local: End);
 
-pub(crate) type Effect = prosopon::Effect<Ask, letter::Wire, Never>;
+pub(crate) type Effect = prosopon::Effect<Ask, String, Never>;
 type Slot = prosopon::Slot<Local, Ask, Stream>;
 type Input<B> = prosopon::Input<Never, Local, Ask, Stream, B>;
 
-pub(crate) fn post(line: &Line, letter: Letter) -> Effect {
+pub(crate) fn post(line: &Line, letter: &Letter) -> Effect {
     Effect::Post {
         ask: Ask::Post,
         path: line.to_string(),
-        body: letter.into(),
+        body: letter.print(),
     }
 }
 
@@ -377,8 +377,10 @@ impl Model {
     /// Takes the owner of `them` as the other person of the talk that `seat` invited to.
     fn take(&mut self, seat: Seat, them: &PublicKey, how: How) -> Vec<Effect> {
         let seat = seat.with(Whom::Took(them.clone(), how));
-        let talk = seat.talk(them);
-        let effects = vec![sit(&seat), END, post(&seat.line(), talk.tell())];
+        let mut talk = seat.talk(them);
+        let told = talk.tell().into_iter();
+        let told = told.map(|letter| post(&seat.line(), &letter));
+        let effects = [sit(&seat), END].into_iter().chain(told).collect();
         (self.stage, self.fold) = (Stage::Talking(Chat::open(seat, talk)), None);
         effects
     }
@@ -582,8 +584,8 @@ impl Program for Lalia {
 
 impl Model {
     /// Tells the other program what this one holds and what it seems to lack.
-    fn tell(&self) -> Vec<Effect> {
-        let (line, letter) = match &self.stage {
+    fn tell(&mut self) -> Vec<Effect> {
+        let (line, letter) = match &mut self.stage {
             Stage::Inviting { seat, .. } => {
                 (seat.line(), waiting(seat.shared.genesis(), &seat.key))
             }
@@ -597,7 +599,8 @@ impl Model {
             | Stage::Late(_)
             | Stage::Astray(..) => return Vec::new(),
         };
-        vec![post(&line, letter)]
+        let letter = letter.into_iter();
+        letter.map(|letter| post(&line, &letter)).collect()
     }
 
     fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
@@ -608,13 +611,13 @@ impl Model {
                 self.compare()
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let (news, answer) = talk.hear(delivery.letters);
+                let (news, answers) = talk.hear(delivery.letters);
                 let kept = keep(Fact::brought(&news, delivery.position));
-                let answer = answer.map(|letter| post(&seat.line(), letter));
-                let first = [kept].into_iter().chain(answer);
+                let answers = answers.iter().map(|letter| post(&seat.line(), letter));
+                let first: Vec<_> = [kept].into_iter().chain(answers).collect();
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
                 self.stage = stage;
-                first.chain(effects).collect()
+                first.into_iter().chain(effects).collect()
             }
             Stage::Talking(chat) => chat.hear(delivery),
             Stage::Nobody(_)
@@ -724,7 +727,7 @@ impl Frontier for Outside {
 }
 
 impl Hosted for Lalia {
-    type Told = prosopon::Effect<Handle, letter::Wire, Never>;
+    type Told = prosopon::Effect<Handle, String, Never>;
     fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
