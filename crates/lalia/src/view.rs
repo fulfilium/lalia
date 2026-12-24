@@ -7,7 +7,7 @@ use chrono::{FixedOffset, TimeZone};
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
     Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, label, line,
-    list, page as frame, pinned,
+    list, page as frame, pinned, row,
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
@@ -281,14 +281,14 @@ fn meeting(model: &Model, page: Page) -> Page {
     view! { Div [page, pinned(away(model.network, AWAY_FIRST))] }
 }
 
-/// The box to write in and the one way to send. The parts have no keys: a keyed part that is in view counts as a row
-/// after the last message, and a new message between two rows in view would wait for a press.
+/// The box to write in and the one way to send.
 fn write(draft: &str) -> Node<Msg> {
     let words = Field::new(DRAFT, "Message", Unkeyed::Lines { most: LINES }, draft);
-    view! { Div "write layout-row" {Data("foot") => "bar"} [
-        field(&words, |Typed(words)| Msg::Typed(words)),
-        button("Send", Go::Act(Msg::Send)),
-    ] }
+    let parts = row([
+        ("words", field(&words, |Typed(words)| Msg::Typed(words))),
+        ("send", button("Send", Go::Act(Msg::Send))),
+    ]);
+    view! { Div "write" {Data("foot") => "bar"} [parts] }
 }
 
 fn said(place: &Place, message: &Message, zone: FixedOffset) -> Node<Msg> {

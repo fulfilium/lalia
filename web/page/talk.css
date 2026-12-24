@@ -26,5 +26,6 @@ body { margin: 0; }
 .code img { display: block; width: 100%; }
 .numbers { font-size: 1.75rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 
-.write { flex-wrap: nowrap; justify-content: center; padding: var(--s-2) var(--s-3) var(--s-3); background: var(--surface); border-top: 1px solid var(--rule); }
-.write > .field { max-width: 34rem; }
+.write { padding: var(--s-2) var(--s-3) var(--s-3); background: var(--surface); border-top: 1px solid var(--rule); }
+.write > .layout-row { flex-wrap: nowrap; justify-content: center; }
+.write .field { max-width: 34rem; }
