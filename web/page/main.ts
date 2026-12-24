@@ -51,7 +51,7 @@ const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: ne
 addEventListener("hashchange", () => location.reload())
 plain.mount<never, Sub<"End", never>>({
   page: "talk",
-  flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), zone: -new Date().getTimezoneOffset(), fresh: { secret: random(), shared: random() }, device: kept.held }),
+  flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: random(), shared: random() }, device: kept.held }),
   make: flags => new LaliaPage(flags),
   door: { plain: () => document.createElement("div"), held: link => Promise.resolve(() => picture(link)), owns: () => false },
   ports: { post: (path, letter) => line(path)?.post(String(letter)) ?? Promise.resolve({ type: "Unreached" }) },

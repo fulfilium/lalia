@@ -1,6 +1,5 @@
 //! What a page starts with, read once.
 
-use chrono::FixedOffset;
 use prodrome_json::{At, FromJson, Refused};
 
 use crate::device::{Held, Store};
@@ -12,8 +11,6 @@ pub struct Flags {
     pub address: String,
     /// The link that this page was opened with, when there was one.
     pub link: Option<Result<Link, Broken>>,
-    /// Where the person's clock stands.
-    pub zone: FixedOffset,
     pub device: Device,
 }
 
@@ -36,8 +33,6 @@ struct Wire {
     address: String,
     /// The part after `#`, empty when there is none.
     link: String,
-    /// In minutes east of UTC.
-    zone: i32,
     fresh: Fresh,
     device: prosopon::Device,
 }
@@ -66,7 +61,6 @@ impl FromJson for Fresh {
 impl FromJson for Flags {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let wire = Wire::read(at)?;
-        let zone = wire.zone.checked_mul(60).and_then(FixedOffset::east_opt);
         let held = Held::read(wire.device.things()).ok_or_else(|| bad("device"))?;
         let device = match held.seat {
             None => Device::Empty(wire.fresh),
@@ -78,7 +72,6 @@ impl FromJson for Flags {
         Ok(Self {
             address: wire.address,
             link: (!wire.link.is_empty()).then(|| Link::read(&wire.link)),
-            zone: zone.ok_or_else(|| bad("zone"))?,
             device,
         })
     }

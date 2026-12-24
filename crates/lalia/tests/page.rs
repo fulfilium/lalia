@@ -1,6 +1,5 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
-use chrono::{Offset, Utc};
 use lalia::app::{Ask, Lalia, Msg, Network, Stage};
 use lalia::chat::{Chat, Reader};
 use lalia::device::Store;
@@ -10,7 +9,7 @@ use lalia::talk::Talk;
 use prosopon::Effect;
 use viewtree::program::Hearing;
 use viewtree::state::ObjectKey;
-use viewtree::{Covered, Program, Runtime, Scroll};
+use viewtree::{Covered, Moment, Program, Runtime, Scroll};
 
 mod people;
 use people::{ada, arrived, at, bo, carried, delivered, shared, told, two, words};
@@ -27,7 +26,6 @@ fn pages() -> (Runtime<Lalia>, Talk) {
     let (mut page, _) = Runtime::start(Flags {
         address: String::new(),
         link: None,
-        zone: Utc.fix(),
         device: Device::Talk(Box::new(seat), Store::default()),
     });
     see_all(&mut page);
@@ -57,6 +55,13 @@ fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
     )
     .0
     .effects
+}
+
+/// Ada writes `text`, and presses "Send" at `second`.
+fn writes(page: &mut Runtime<Lalia>, text: &str, second: i64) -> Effects {
+    page.own(Msg::Typed(text.to_owned()));
+    page.own(Msg::Send(Moment(at(second).timestamp_millis())))
+        .effects
 }
 
 /// Both hold what the other wrote.
@@ -116,9 +121,9 @@ fn show_goes_to_the_first_message_that_is_not_in_view() {
 /// Ada's page shows her messages of seconds 1 and 9, and bo writes one of second 5 before he hears of the later one.
 fn crossed() -> (Runtime<Lalia>, Talk) {
     let (mut page, mut bo) = pages();
-    page.own(Msg::Sent(words("first"), at(1)));
+    writes(&mut page, "first", 1);
     meet(&mut page, &mut bo);
-    page.own(Msg::Sent(words("last"), at(9)));
+    writes(&mut page, "last", 9);
     see_all(&mut page);
     bo.say(&words("late"), at(5)).expect("said");
     (page, bo)
@@ -162,7 +167,7 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
 fn writing_shows_what_waits() {
     let (mut page, mut bo) = crossed();
     arrives(&mut page, &bo);
-    page.own(Msg::Sent(words("mine"), at(30)));
+    writes(&mut page, "mine", 30);
     let wrote = ObjectKey("mine".to_owned());
     page.pend(wrote.clone(), []);
     let includes = Covered {
@@ -180,7 +185,7 @@ fn writing_shows_what_waits() {
 #[test]
 fn a_mark_does_not_wait() {
     let (mut page, mut bo) = pages();
-    page.own(Msg::Sent(words("good night"), at(1)));
+    writes(&mut page, "good night", 1);
     see_all(&mut page);
     assert_eq!(Lalia::unanswered(page.model()).len(), 1);
     bo.hear(vec![told(&chat(&page).talk)]);
@@ -194,26 +199,22 @@ fn a_mark_does_not_wait() {
 #[test]
 fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     let (mut page, _) = pages();
-    let press = |page: &mut Runtime<Lalia>, draft: &str| {
-        page.own(Msg::Typed(draft.to_owned()));
-        page.own(Msg::Send).effects
-    };
     let focus: <Lalia as Program>::Effect = Effect::Focus {
         field: "draft".to_owned(),
     };
-    let ask = Ask::Time(words("hello"));
-    let time = Effect::Timer { ask, after: 0 };
-    assert_eq!(press(&mut page, " hello\n"), [time, focus.clone()]);
-    assert_eq!(chat(&page).draft, "");
-    assert_eq!(press(&mut page, " \n"), [focus]);
+    let sent = writes(&mut page, " hello\n", 1);
+    assert!(sent.len() > 1 && sent.last() == Some(&focus));
+    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (1, ""));
+    assert_eq!(writes(&mut page, " \n", 2), [focus]);
+    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (1, ""));
 }
 
 #[test]
-fn words_that_no_time_can_be_given_go_back_to_the_box() {
+fn words_that_no_time_can_be_given_stay_in_the_box() {
     let (mut page, _) = pages();
-    page.own(Msg::Sent(words("one"), chrono::DateTime::<Utc>::MAX_UTC));
-    page.own(Msg::Unsent(words("two")));
-    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (0, "two"));
+    page.own(Msg::Typed("one".to_owned()));
+    page.own(Msg::Send(Moment(i64::MAX)));
+    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (0, "one"));
 }
 
 #[test]
@@ -255,7 +256,7 @@ fn a_message_that_is_too_long_stays_in_the_box() {
     let (mut page, _) = pages();
     let long = "a".repeat(10_001);
     page.own(Msg::Typed(long.clone()));
-    let effects = page.own(Msg::Send).effects;
+    let effects = page.own(Msg::Send(Moment(0))).effects;
     assert!(matches!(
         effects[..],
         [Effect::Toast { .. }, Effect::Focus { .. }]

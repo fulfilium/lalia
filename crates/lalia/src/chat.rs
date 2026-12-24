@@ -2,11 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, Utc};
+use chrono::DateTime;
 use prosopon::ToastKind;
-use viewtree::Scroll;
+use viewtree::{Moment, Scroll};
 
-use crate::app::{Ask, Effect, keep, post, show_field};
+use crate::app::{Effect, keep, post, show_field};
 use crate::device::{Fact, Store};
 use crate::letter::Delivery;
 use crate::meeting::Seat;
@@ -62,46 +62,36 @@ impl Chat {
         }
     }
 
-    /// The words leave the box, and the caret stays in it. A press carries no time, so the program asks for it.
-    pub(crate) fn send(&mut self) -> Vec<Effect> {
-        let first = match Words::try_from(self.draft.clone()) {
-            Ok(words) => {
-                self.draft.clear();
-                let ask = Ask::Time(words);
-                Some(Effect::Timer { ask, after: 0 })
-            }
+    /// The words leave the box once they are said, and the caret stays in it.
+    pub(crate) fn send(&mut self, pressed: Moment) -> Vec<Effect> {
+        let effects = match Words::try_from(self.draft.clone()) {
+            Ok(words) => self.say(&words, pressed),
             Err(Unfit::Blank) => {
                 self.draft.clear();
-                None
+                Vec::new()
             }
-            Err(Unfit::TooLong) => Some(refusal(TOO_LONG)),
+            Err(Unfit::TooLong) => vec![refusal(TOO_LONG)],
         };
         let focus = Effect::Focus {
             field: DRAFT.to_owned(),
         };
-        first.into_iter().chain([focus]).collect()
+        effects.into_iter().chain([focus]).collect()
     }
 
-    pub(crate) fn sent(&mut self, words: &Words, now: DateTime<Utc>) -> Vec<Effect> {
-        match self.talk.say(words, now) {
-            Ok(news) => {
-                self.reads(Reader::AtTheEnd);
-                let told = self.talk.telling(&news).into_iter();
-                let told = told.map(|letter| post(&self.seat.line(), &letter));
-                [keep(Fact::wrote(&news))]
-                    .into_iter()
-                    .chain(told)
-                    .chain([END])
-                    .collect()
-            }
-            Err(_) => self.unsent(words),
-        }
-    }
-
-    /// Gives the words back to the box.
-    pub(crate) fn unsent(&mut self, words: &Words) -> Vec<Effect> {
-        words.as_str().clone_into(&mut self.draft);
-        vec![refusal(NO_CLOCK)]
+    fn say(&mut self, words: &Words, pressed: Moment) -> Vec<Effect> {
+        let now = DateTime::from_timestamp_millis(pressed.0);
+        let Some(news) = now.and_then(|now| self.talk.say(words, now).ok()) else {
+            return vec![refusal(NO_CLOCK)];
+        };
+        self.draft.clear();
+        self.reads(Reader::AtTheEnd);
+        let told = self.talk.telling(&news).into_iter();
+        let told = told.map(|letter| post(&self.seat.line(), &letter));
+        [keep(Fact::wrote(&news))]
+            .into_iter()
+            .chain(told)
+            .chain([END])
+            .collect()
     }
 
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
