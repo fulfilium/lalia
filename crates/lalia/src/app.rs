@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
-use prosopon::{Never, Nothing, Reply, answered};
+use prosopon::{Never, Reply, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
@@ -195,7 +195,7 @@ pub enum Change {
 
 pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
 type Slot = prosopon::Slot<Local, Ask, Stream>;
-type Input<B> = prosopon::Input<Nothing, Local, Ask, Stream, B>;
+type Input<B> = prosopon::Input<Never, Local, Ask, Stream, B>;
 
 pub(crate) fn post(line: &Line, letter: Letter) -> Effect {
     Effect::Post {
@@ -703,8 +703,8 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
         }
         | Input::Lost {
             ask: Stream::Device,
-        }
-        | Input::Context(Nothing {}) => None,
+        } => None,
+        Input::Context(never) => match never {},
     }
 }
 
@@ -714,7 +714,7 @@ impl Hosted for Lalia {
         prosopon::told(effect, ask)
     }
 
-    type Input = prosopon::Input<Nothing, Handle, Handle, Handle, Beside>;
+    type Input = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
     fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
         input.resolve(ask).and_then(|input| heard(input.bare()))
     }

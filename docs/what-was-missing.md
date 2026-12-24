@@ -401,6 +401,10 @@ Each of these is small, and was seen at once.
 
 ### 8. No main act that is destructive
 
+*Served by [prosopon#113](https://github.com/fulfilium/prosopon/pull/113): `Tone` is a button's too. "Leave" and
+"Stop" are destructive, and the acts in the lines at the foot are quiet, so "Send" is the one strong act on the page
+of a talk.*
+
 - **Cost:** pages on which a small act looks like the main one.
 - **Wanted:** "Leave" to look different from "Copy the link".
 - **Looked:** `components::button`, `components::action_sheet::Tone`.
@@ -409,6 +413,9 @@ Each of these is small, and was seen at once.
 - **Would serve:** `Tone` on `button`, as an action of a sheet has it, with one more tone that is quiet.
 
 ### 14. The line for "no connection" is not for programs
+
+*Served by [prosopon#113](https://github.com/fulfilium/prosopon/pull/113): `components::pinned` and `line` take the
+words and the acts, and the copy of both here is gone.*
 
 - **Cost:** one line drawn by hand.
 - **Wanted:** the one line that a page shows while it is offline.
@@ -435,6 +442,9 @@ Each of these is small, and was seen at once.
 
 ### 30. A box for digits
 
+*Served by [prosopon#113](https://github.com/fulfilium/prosopon/pull/113): `Keyed::Digits` sets `inputmode="numeric"`
+on the box for the numbers. No real phone has opened its keyboard for it yet.*
+
 - **Cost:** the wrong keyboard.
 - **Wanted:** the phone's keyboard of digits for the numbers.
 - **Looked:** `components::field::Kind`.
@@ -442,6 +452,9 @@ Each of these is small, and was seen at once.
 - **Would serve:** `Kind::Digits`.
 
 ### 40. A notice of two lines touches its edge
+
+*Served by [prosopon#113](https://github.com/fulfilium/prosopon/pull/113): the notice has room above and below its two
+lines.*
 
 - **Cost:** a notice that looks tight.
 - **Wanted:** "This is too long for one message. Send it in parts." at phone width.
@@ -452,6 +465,9 @@ Each of these is small, and was seen at once.
 
 ### 16. `Kind::Lines` hears two keys in its type and none in truth
 
+*Served by [prosopon#113](https://github.com/fulfilium/prosopon/pull/113): a field of `Unkeyed::Lines` answers `Typed`
+alone, and the arm is gone.*
+
 - **Cost:** an arm for a case that cannot happen.
 - **Wanted:** the acts of a field of many lines.
 - **Looked:** the comment on `components::field::Heard`: `Enter` and `Escape` never come from `Lines`.
@@ -459,6 +475,9 @@ Each of these is small, and was seen at once.
 - **Would serve:** a function for the fields that hear only `Typed`.
 
 ### 17. A page with no surroundings has to name some
+
+*Served by [prosopon#113](https://github.com/fulfilium/prosopon/pull/113): `Input<Never, …>` compiles, and the arm is
+`match never {}`.*
 
 - **Cost:** an arm that does nothing.
 - **Wanted:** `Input<Never, …>` for a page that has no context.

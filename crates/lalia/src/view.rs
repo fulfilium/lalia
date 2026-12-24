@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
 use chrono::{FixedOffset, TimeZone};
-use components::field::{Heard, Kind, Said, Typed};
+use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, Disclosure, Field, Go, button, disclosure, field, label, list,
-    page as frame,
+    Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, label, line,
+    list, page as frame, pinned,
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
@@ -75,7 +75,7 @@ fn inviting(open: Option<Fold>, code: Page, offered: bool, typed: &str) -> Page 
         Some(_) if offered => (Said::Refused(WRONG.to_owned()), None),
         Some(_) => (Said::Quiet, Some(label(NOTHING_YET))),
     };
-    let kind = Kind::Line { most: None };
+    let kind = Keyed::Digits { most: None };
     let numbers = Field::new("numbers", "The numbers on their phone", kind, typed)
         .hint("Four times four, as they read them to you")
         .said(said);
@@ -88,7 +88,7 @@ fn inviting(open: Option<Fold>, code: Page, offered: bool, typed: &str) -> Page 
         label(
             "Send them this link. Then call them. Their phone shows numbers: type them here as they read them to you.",
         ),
-        act("Copy the link", Msg::Copy),
+        button("Copy the link", Go::Act(Msg::Copy)),
         field(&numbers, heard),
         view! { Div "waits" [waits] },
     ];
@@ -109,7 +109,8 @@ fn inviting(open: Option<Fold>, code: Page, offered: bool, typed: &str) -> Page 
 fn answered(open: Option<Fold>) -> Page {
     let no = vec![
         label("Then anyone could have sent it. Call them, and type the numbers on their phone."),
-        act("Back to the invite", Msg::Decline),
+        // As strong as the page's "yes": for someone who came here, it is the safe one.
+        button("Back to the invite", Go::Act(Msg::Decline)),
     ];
     let body = view! { Div "parts" [
         label("Then it is them, and the talk can open."),
@@ -163,16 +164,17 @@ fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
 }
 
 fn stop(open: Option<Fold>, words: &str, then: &str) -> Page {
-    folded(
-        open,
-        Fold::Leave,
-        words,
-        vec![label(then), act("Stop", Msg::Leave)],
-    )
+    folded(open, Fold::Leave, words, vec![label(then), leaves("Stop")])
 }
 
-fn act(words: &str, msg: Msg) -> Page {
-    button(words, Go::Act(msg))
+/// An act that waits beside the main one of its page.
+fn quiet(words: &str, msg: Msg) -> Page {
+    Tone::Quiet.button(words, Go::Act(msg))
+}
+
+/// The act that takes the talk, or the invite to it, from this phone.
+fn leaves(words: &str) -> Page {
+    Tone::Destructive.button(words, Go::Act(Msg::Leave))
 }
 
 /// A page with one sentence and one thing to do.
@@ -188,7 +190,7 @@ fn plain(title: &str, parts: Vec<Page>) -> Page {
     frame(title, Back::Nowhere, view! { Div "parts" [parts] })
 }
 
-/// What a person seldom wants, behind the library's one quiet control.
+/// What a person seldom wants, behind a press of its own.
 fn folded(open: Option<Fold>, fold: Fold, words: &str, body: Vec<Page>) -> Page {
     let id = match fold {
         Fold::Elsewhere => "elsewhere",
@@ -227,15 +229,14 @@ fn talking(model: &Model, chat: &Chat) -> Page {
             "Every message is removed from this phone, and you cannot come back to this talk. To write to them again, invite them again.",
         ),
         label("The other person keeps everything that has arrived."),
-        act("Leave", Msg::Leave),
+        leaves("Leave"),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
     let messages = lazy(messages, (chat.talk.said().clone(), model.zone));
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
-            "What now?",
-            Msg::WhatNow,
+            [quiet("What now?", Msg::WhatNow)],
         )
     });
     let unseen = match chat.unseen.len() {
@@ -243,9 +244,9 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         1 => Some("1 new message is not in view.".to_owned()),
         many => Some(format!("{many} new messages are not in view.")),
     };
-    let unseen = unseen.map(|words| line(&words, "Show", Msg::Show));
-    let unopened = (chat.unopened > 0).then(|| line(UNOPENED, "All right", Msg::LeftOut));
-    let foot = foot(vec![another, unseen, unopened, away(model.network, AWAY)]);
+    let unseen = unseen.map(|words| line(&words, [quiet("Show", Msg::Show)]));
+    let unopened = (chat.unopened > 0).then(|| line(UNOPENED, [quiet("All right", Msg::LeftOut)]));
+    let foot = pinned(vec![another, unseen, unopened, away(model.network, AWAY)]);
     let body = view! { Div [leave, messages, write(&chat.draft), foot] };
     frame("Talk", Back::Nowhere, body)
 }
@@ -265,41 +266,25 @@ fn messages((shown, zone): &(BTreeMap<Place, Message>, FixedOffset)) -> Page {
     )
 }
 
-/// What stands over the end of the page.
-fn foot(lines: Vec<Option<Page>>) -> Page {
-    view! { Div "pinned" {Data("foot") => "line"} [lines] }
-}
-
 fn away(network: Network, words: &str) -> Option<Page> {
     match network {
         Network::Here => None,
-        Network::Trying => Some(view! { Div "line" [para("said", "Trying…")] }),
-        Network::Away => Some(line(words, "Try now", Msg::TryNow)),
+        Network::Trying => Some(line("Trying…", [])),
+        Network::Away => Some(line(words, [quiet("Try now", Msg::TryNow)])),
     }
 }
 
 /// A page of the first meeting, which needs the network.
 fn meeting(model: &Model, page: Page) -> Page {
-    view! { Div [page, foot(vec![away(model.network, AWAY_FIRST)])] }
-}
-
-/// One line at the foot, with the one thing to do about it.
-fn line(words: &str, act: &str, msg: Msg) -> Page {
-    view! { Div "line" [para("said", words), button(act, Go::Act(msg))] }
+    view! { Div [page, pinned(away(model.network, AWAY_FIRST))] }
 }
 
 /// The box to write in and the one way to send. The parts have no keys: a keyed part that is in view counts as a row
 /// after the last message, and a new message between two rows in view would wait for a press.
 fn write(draft: &str) -> Node<Msg> {
-    let words = Field::new(DRAFT, "Message", Kind::Lines { most: LINES }, draft);
-    let kept = draft.to_owned();
-    let heard = move |heard| match heard {
-        Heard::Typed(Typed(words)) => Msg::Typed(words),
-        // A box of many lines hears neither key, and its type does not say so.
-        Heard::Enter | Heard::Escape => Msg::Typed(kept.clone()),
-    };
+    let words = Field::new(DRAFT, "Message", Unkeyed::Lines { most: LINES }, draft);
     view! { Div "write layout-row" {Data("foot") => "bar"} [
-        field(&words, heard),
+        field(&words, |Typed(words)| Msg::Typed(words)),
         button("Send", Go::Act(Msg::Send)),
     ] }
 }
