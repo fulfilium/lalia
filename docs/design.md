@@ -19,9 +19,9 @@ arrived x     = the other program has reported x and my signature on it
   the writer gave.
 - **The exchange is a join.** Union does not care about loss that is repaired, repetition or order, so the talk needs no
   sequence number, no acknowledgement and no retry counter. One letter does both halves:
-  `{ hold: the tips of what I hold, prints: what you lack }`. A program answers a letter that brought it something, or
-  that shows that the other lacks something. When neither is true, the exchange ends.
-- **"Arrived" is not a new fact.** It is read from the `hold` of the other person's letters.
+  a report of what I hold, and the prints that you lack. The library decides what is owed, and the exchange ends when
+  neither side owes a letter (see "The exchange is the library's").
+- **"Arrived" is not a new fact.** It is read from the reports in the other person's letters.
 - **Both people see one order**, because the three parts of a place are the same on both sides.
 
 ## The hypothesis: is the other person's program a keeper of a `Shelf`?
@@ -51,15 +51,14 @@ So the chat does not use a `Shelf`, and it does not bend to look like one. What 
 
 - `Words`: a text that is not blank. A blank draft makes no `Words`, so there is no blank message.
 - `Says::Said { text }`: the one event.
-- `Letter { hold: set of names, prints: list of texts }`: a message between programs. It is parsed once, at the edge. A
-  text that is no letter is no value of the type, and nothing past the edge sees it. It does not carry the note's
-  `unsendable` list: this chat has no sealed parts, so the list would always be empty.
+- `Letter`: the library's `exchange::Letter<SignedReport>`, a message between programs. It is parsed once, at the edge.
+  A text that is no letter is no value of the type, and nothing past the edge sees it.
 - `Talk`: my secret key, the other's root key, the prints, and the reading of them. `say`, `tell` and `hear` are its
-  three operations. The name of a print is computed from its text, in `hear`.
+  three operations. The library computes the name of a print from its text.
 - `By::Me(Reached) | By::Them`: whose message it is. Only a message of mine has a mark.
 
 **The one general piece** is the exchange: `tell` and `hear` over a set of objects. It names no message, so it belongs
-in a library. The list of what was missing says so.
+in a library. It was written here first, and since the Prodrome `861b2f4` the library has it.
 
 `arrived` is a reading, and not a flag. A first version asked whether everything above a message was reported. The law
 "nothing that the other person writes changes what is read as mine" then failed: a false revocation, which nobody had
@@ -74,10 +73,10 @@ delivered messages, and a conflict rule.
 two sets, so nothing about it is stored. *Law:* hearing a letter twice is hearing it once, and the order of letters does
 not matter for what is held. *By construction:* it has one parser and no other way in. *What goes:* acknowledgements.
 
-**The two reports, `theirs` and `reached`.** *Meaning:* `theirs` is what the other program says it holds now, and
-`reached` is everything that it has ever said it holds. *Already there:* one could be thought to be the other, and the
+**The two reports.** The library's `Peer` keeps both now. *Meaning:* the last one is what the other program says it holds
+now, and `reached` is everything that it has ever said it holds. *Already there:* one could be thought to be the other, and the
 frontier of a `Shelf` makes that mistake. A mark must never go away, so it needs the union. What to send must follow a
-store that was lost, so it needs the last report. *Law:* `reached` is a monotone join, and `theirs` is the last value.
+store that was lost, so it needs the last report. *Law:* `reached` is a monotone join, and the last report is one value.
 *By construction:* only `hear` writes them, and both from one letter. *What goes:* a "sent" flag on each message.
 
 **`Place`.** *Meaning:* where a message stands in the talk. *Already there:* the time, the name and the root are in the
@@ -153,7 +152,7 @@ was written, and then a state that holds it. The library then shows the talk as 
 ### Two simplicities
 
 *Behavior.* The person learns one mark and one line. There is one way to send. An error speaks only when the person
-can do something. *Code.* The exchange is two functions. The talk is read again as a whole after each change, which is
+can do something. *Code.* The talk is read again as a whole after each change, which is
 simple and costs time in a long talk. Part 2 keeps a talk over a reload, so it measures this and does better: see
 "Time" there. *Where both differ:* a message that waits costs the person one line and one press, and the code nothing
 since Prosopon `7762b0a`. Without it, a message would push away the line that they are reading.
@@ -241,13 +240,12 @@ one letter typed in the box. "A slow phone" is the same machine with the browser
 
 Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where it
 was 739 KB, before the server's compression). The list of messages is a `lazy` part of the page, so a letter typed does
-not draw it again. And a message that I write is added to the reading: my signature on my own message adds that message
-and changes nothing else, so the talk is not read again as a whole. A message that arrives still is, because a key object
-in a letter can change what was read before. The property test `what_was_kept_is_the_talk` compares the two ways of
-reading. What is left is the browser's work on 1,000 rows and the full reading of a letter. Both are for the libraries to
-serve: a list that draws only what is near the window, and a reading that takes the new objects alone (entries 24 and
-31). Since the library keeps the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the
-same machine, and 1.7 s where it took 1.3 s on a slow phone. Writing takes as long as before.
+not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow` now proves the
+new objects alone, for my message and for a letter, so that shortcut is gone. What is left is the browser's work on
+1,000 rows, which is for the library to serve: a list that draws only what is near the window (entry 31). Since the library keeps the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the
+same machine, and 1.7 s where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut
+writing one more message takes about 165 ms on a slow phone, where it took 135 ms. Otherwise it takes about 35 ms, as
+before.
 
 ### The types
 
@@ -307,8 +305,8 @@ page around the two phones no longer mints keys. One function opens every page.
 - The invite does not carry the three first prints. The nonce makes the genesis, and the inviter's own letter brings the
   rest, so the picture is half as large. The secret that seals the letters joins it in part 3, with the envelope that
   uses it.
-- A message rests on what its writer held (`deps`). In part 1 each message stood alone, so `hold` named every message.
-  Now `hold` names one or two, and a message that is missing before another one is seen to be missing.
+- A message rests on what its writer held (`deps`). In part 1 each message stood alone, so a report named every message.
+  Now it names one or two, and a message that is missing before another one is seen to be missing.
 - A new phone is a new talk, and not a second root.
 - When a report names something that is not held here, what to send is not decided by all that was ever reported. It is
   decided by what the other person's signed events rest on. The test of the law above found the reason: a stranger with
@@ -331,7 +329,7 @@ page around the two phones no longer mints keys. One function opens every page.
 ```text
 shared      = 32 random bytes that the invite carries
 talk's nonce, two mailbox names, two keys = functions of shared
-letter      = (what I hold, prints that you may lack, my signature on what I hold)
+letter      = (what I hold, prints that you may lack, my signature on what I hold and on who is to read it)
 letters     : a list of letters means the union of their prints, and the last report that the other person signed
 sealed      = nonce, AES-256-GCM(key of the direction, padded letter)
 relay       = a list of (mailbox, sealed bytes), from which it may drop anything at any time
@@ -375,7 +373,7 @@ A test reads every letter of a first meeting and looks for the value, and anothe
 
 | What happens | What the person sees |
 |---|---|
-| The relay is full | Nothing. It drops its oldest letters. The other phone's next report shows what is missing, and it is sent again. |
+| The relay is full | Nothing. It drops its oldest letters. When a phone connects again, it tells what it holds, and what is missing is sent again. |
 | The relay lost everything | Nothing, or "No connection" while it is away. Both phones report again when it is back. |
 | A letter is too large | Nothing. A letter carries as many prints as fit, parents first, and the next one carries the rest. |
 | One message is too large | "This is too long for one message. Send it in parts." The words stay in the box. |
@@ -466,6 +464,37 @@ the opening of a phone that was away one reading in place of many.
 - "Trying…" stands as high as the line that it replaces. In the first picture the foot of the page moved under the finger.
 - The words "logs one line" hold for the relay by itself. `nix run .` shows the page's address alone, because it is the one
   to open.
+
+### The exchange is the library's
+
+Since the Prodrome `861b2f4` the exchange of this chat is `prodrome::exchange`. A `Talk` holds one `Peer`, for the other
+person. What went: the rule for what the other lacks, the two reports, the signed form of a report, its JSON form, and
+the check that a text is in its one form.
+
+**When a program sends.** The library says what a letter holds, and `docs/design-exchange.md` there says when it goes:
+
+- When the stream of letters opens, the page sends `Talk::tell`, owed or not. It does so too when the person presses "Try
+  now".
+- After a message is written, it sends that message alone with the report. The library allows that, because the report
+  stays true. `tell` would send again all that the other has not reported yet, with each message to a phone that is off.
+- After letters were heard, it sends what is owed, but not a letter that is equal to the last one it sent. This ends an
+  exchange in which each side refuses an object of the other, as two versions of this program could
+  (`an_exchange_ends_where_each_side_refuses_an_object`).
+- There is no clock. A letter that did not reach the relay ends the stream, and the stream that opens next tells again. So
+  one case is slower than before: the relay was full and dropped my letter, and I stayed connected. What the other then
+  asks for goes out when I next connect or have something new to tell, and not at once (entry 47).
+
+**Who else writes.** A report is signed for one reader. One that is for me and not from the person I took is answered from
+that report alone, once, and nothing of it is kept. That is how another phone learns that the invite was used. A report
+for somebody else says nothing to me, and the prints beside it still join.
+
+**Who invites has no reader yet.** Their first letter carries a report for their own key, and the other program takes its
+prints alone (entry 46). A key serves one talk, so a report needs no name of the talk.
+
+**Five questions for the last letter that was sent.** *Meaning:* a fact about the transport, and not about the talk.
+*Already there:* the library leaves it to the program. *Law:* the exchange ends, whatever each side refuses. *By
+construction:* every letter to the other person passes through `Talk::send`, which keeps it. *What goes:* the rule "answer
+when something was new".
 
 ### What stays open
 

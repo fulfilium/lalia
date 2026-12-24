@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use lalia::key::Key;
-use lalia::letter::{Delivery, Letter, Wire};
+use lalia::letter::{Delivery, Letter};
 use lalia::meeting::Shared;
 use lalia::said::Words;
 use lalia::talk::Talk;
@@ -17,7 +17,7 @@ pub fn genesis() -> Genesis {
 }
 
 pub fn key(digit: &str) -> Key {
-    Key::read(digit.repeat(64)).expect("64 digits")
+    Key::read(&digit.repeat(64)).expect("64 digits")
 }
 
 pub fn ada() -> Key {
@@ -50,12 +50,16 @@ pub fn arrived(texts: &[String]) -> Delivery {
     Delivery::read(&frame).expect("a delivery")
 }
 
-pub fn delivered(letters: Vec<Letter>) -> Delivery {
-    let print = |letter| serde_json::to_string(&Wire::from(letter)).expect("a letter prints");
-    arrived(&letters.into_iter().map(print).collect::<Vec<_>>())
+pub fn delivered(letters: &[Letter]) -> Delivery {
+    arrived(&letters.iter().map(Letter::print).collect::<Vec<_>>())
 }
 
 /// A letter as it arrives.
 pub fn carried(letter: Letter) -> Letter {
-    delivered(vec![letter]).letters.remove(0)
+    delivered(&[letter]).letters.remove(0)
+}
+
+/// What `talk` would tell now, with nothing sent.
+pub fn told(talk: &Talk) -> Letter {
+    talk.clone().tell().expect("a letter")
 }

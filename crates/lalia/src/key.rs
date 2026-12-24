@@ -4,13 +4,15 @@ use std::fmt;
 use std::rc::Rc;
 
 use prodrome::event::{Actor, Hash};
+use prodrome::exchange;
 use prodrome::literal::ProdromeError;
 use prodrome::sign::{PublicKey, Secret, Signed};
 
-/// A person's secret key, with the text that the device keeps of it. It has no `Debug`, so nothing prints it.
+use crate::letter::Letter;
+
+/// A person's secret key. It has no `Debug`, so nothing prints it.
 #[derive(Clone)]
 pub struct Key {
-    text: String,
     secret: Rc<Secret>,
     public: PublicKey,
     actor: Actor,
@@ -19,12 +21,11 @@ pub struct Key {
 impl Key {
     /// The key whose seed is `text`, or nothing: a refusal must not hold the text.
     #[must_use]
-    pub fn read(text: String) -> Option<Self> {
-        let secret = Rc::new(Secret::new(&text).ok()?);
+    pub fn read(text: &str) -> Option<Self> {
+        let secret = Rc::new(Secret::new(text).ok()?);
         let public = secret.public();
         let actor = Actor::new(format!("k{}", public.as_str())).ok()?;
         Some(Self {
-            text,
             secret,
             public,
             actor,
@@ -48,16 +49,23 @@ impl Key {
         self.secret.sign(object)
     }
 
+    /// `letter` for the owner of `reader` alone, with its report signed.
+    #[must_use]
+    pub fn write_to(&self, reader: &PublicKey, letter: exchange::Letter) -> Letter {
+        letter.sign(&self.secret, reader)
+    }
+
     /// What this person's phone shows in the code of its answer and tells in no letter. The key makes it, so nothing more
     /// is kept.
     #[must_use]
     pub fn shown(&self, genesis: &Hash) -> Shown {
-        let (text, genesis) = (&self.text, genesis.to_hex());
+        let (text, genesis) = (self.text(), genesis.to_hex());
         Shown(Hash::of_bytes(format!("shown {genesis} {text}").as_bytes()))
     }
 
-    pub(crate) fn text(&self) -> &str {
-        &self.text
+    /// The text that [`Key::read`] takes, for the device.
+    pub(crate) fn text(&self) -> String {
+        self.secret.expose_seed()
     }
 }
 

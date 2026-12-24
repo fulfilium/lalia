@@ -83,14 +83,16 @@ impl Chat {
     }
 
     pub(crate) fn sent(&mut self, words: &Words, now: DateTime<Utc>) -> Vec<Effect> {
-        match self.talk.say(words.clone(), now) {
+        match self.talk.say(words, now) {
             Ok(news) => {
                 self.reads(Reader::AtTheEnd);
-                vec![
-                    keep(Fact::wrote(&news)),
-                    post(&self.seat.line(), self.talk.telling(&news)),
-                    END,
-                ]
+                let told = self.talk.telling(&news).into_iter();
+                let told = told.map(|letter| post(&self.seat.line(), &letter));
+                [keep(Fact::wrote(&news))]
+                    .into_iter()
+                    .chain(told)
+                    .chain([END])
+                    .collect()
             }
             Err(_) => self.unsent(words),
         }
@@ -103,11 +105,12 @@ impl Chat {
     }
 
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
-        let ((news, answer), follow) = self.reading(|talk| talk.hear(delivery.letters));
+        let ((news, answers), follow) = self.reading(|talk| talk.hear(delivery.letters));
         self.unopened += delivery.unopened;
         let kept = keep(Fact::brought(&news, delivery.position));
-        let answer = answer.map(|letter| post(&self.seat.line(), letter));
-        [kept].into_iter().chain(answer).chain(follow).collect()
+        let answers = answers.iter();
+        let answers = answers.map(|letter| post(&self.seat.line(), letter));
+        [kept].into_iter().chain(answers).chain(follow).collect()
     }
 
     /// Another page of this person added to the device.

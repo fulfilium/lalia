@@ -13,7 +13,7 @@ use viewtree::state::ObjectKey;
 use viewtree::{Covered, Program, Runtime, Scroll};
 
 mod people;
-use people::{ada, arrived, at, bo, carried, delivered, shared, two, words};
+use people::{ada, arrived, at, bo, carried, delivered, shared, told, two, words};
 
 /// Ada's page, whose reader sees all of it, and bo.
 fn pages() -> (Runtime<Lalia>, Talk) {
@@ -51,7 +51,7 @@ type Effects = Vec<<Lalia as Program>::Effect>;
 /// A letter arrives, as the host hands it over.
 fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
     page.hear(
-        Msg::Heard(delivered(vec![from.tell()])),
+        Msg::Heard(delivered(&[told(from)])),
         Hearing::Reading,
         &Covered::default(),
     )
@@ -62,7 +62,7 @@ fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
 /// Both hold what the other wrote.
 fn meet(page: &mut Runtime<Lalia>, bo: &mut Talk) {
     for _ in 0..2 {
-        bo.hear(vec![carried(chat(page).talk.tell())]);
+        bo.hear(vec![carried(told(&chat(page).talk))]);
         arrives(page, bo);
         page.apply();
     }
@@ -76,9 +76,9 @@ fn goes_to_the_end(effects: &Effects) -> bool {
 #[test]
 fn a_new_message_stands_after_the_last_and_does_not_wait() {
     let (mut page, mut bo) = pages();
-    bo.say(words("one"), at(1)).expect("said");
+    bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
-    bo.say(words("two"), at(2)).expect("said");
+    bo.say(&words("two"), at(2)).expect("said");
     let effects = arrives(&mut page, &bo);
     assert_eq!((shown(&page).len(), page.waiting()), (2, 0));
     assert!(goes_to_the_end(&effects));
@@ -88,7 +88,7 @@ fn a_new_message_stands_after_the_last_and_does_not_wait() {
 fn a_reader_further_up_is_not_moved() {
     let (mut page, mut bo) = pages();
     page.own(Msg::Reader(Reader::FurtherUp));
-    bo.say(words("one"), at(1)).expect("said");
+    bo.say(&words("one"), at(1)).expect("said");
     assert!(kept_and_answered(&arrives(&mut page, &bo)));
     assert_eq!((shown(&page).len(), chat(&page).unseen.len()), (1, 1));
     // The end of the page answers the line.
@@ -99,11 +99,11 @@ fn a_reader_further_up_is_not_moved() {
 #[test]
 fn show_goes_to_the_first_message_that_is_not_in_view() {
     let (mut page, mut bo) = pages();
-    bo.say(words("one"), at(1)).expect("said");
+    bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
     page.own(Msg::Reader(Reader::FurtherUp));
     for (n, said) in [(2, "two"), (3, "three")] {
-        bo.say(words(said), at(n)).expect("said");
+        bo.say(&words(said), at(n)).expect("said");
         arrives(&mut page, &bo);
     }
     let field = chat(&page).unseen.first().expect("the second").row();
@@ -120,7 +120,7 @@ fn crossed() -> (Runtime<Lalia>, Talk) {
     meet(&mut page, &mut bo);
     page.own(Msg::Sent(words("last"), at(9)));
     see_all(&mut page);
-    bo.say(words("late"), at(5)).expect("said");
+    bo.say(&words("late"), at(5)).expect("said");
     (page, bo)
 }
 
@@ -150,7 +150,7 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
         (vec!["first".to_owned(), "last".to_owned()], 1)
     );
     // A letter that comes after it is answered too.
-    bo.say(words("next"), at(20)).expect("said");
+    bo.say(&words("next"), at(20)).expect("said");
     assert!(kept_and_answered(&arrives(&mut page, &bo)));
     page.apply();
     assert_eq!(shown(&page), ["first", "late", "last", "next"]);
@@ -172,7 +172,7 @@ fn writing_shows_what_waits() {
     page.hear(Msg::Reader(Reader::AtTheEnd), Hearing::Reading, &includes);
     assert_eq!(shown(&page), ["first", "late", "last", "mine"]);
     see_all(&mut page);
-    bo.hear(vec![carried(chat(&page).talk.tell())]);
+    bo.hear(vec![carried(told(&chat(&page).talk))]);
     arrives(&mut page, &bo);
     assert_eq!(Lalia::unanswered(page.seen()).len(), 0);
 }
@@ -183,7 +183,7 @@ fn a_mark_does_not_wait() {
     page.own(Msg::Sent(words("good night"), at(1)));
     see_all(&mut page);
     assert_eq!(Lalia::unanswered(page.model()).len(), 1);
-    bo.hear(vec![chat(&page).talk.tell()]);
+    bo.hear(vec![told(&chat(&page).talk)]);
     arrives(&mut page, &bo);
     assert_eq!(
         (Lalia::unanswered(page.model()).len(), page.waiting()),
@@ -241,7 +241,7 @@ fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
 #[test]
 fn what_is_no_letter_is_left_out() {
     let (mut page, mut bo) = pages();
-    bo.say(words("one"), at(1)).expect("said");
+    bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
     let delivery = arrived(&["{}".to_owned(), "no letter".to_owned()]);
     page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
