@@ -6,9 +6,10 @@
 //
 // An event of the stream is one letter's name and, on the lines after it, the letters up to that one in base64. A name that
 // the relay does not hold is of a letter that it dropped, so all that is left came later, and the stream starts with that.
+// The name of a later letter sorts after it, so a phone that kept many names knows the last.
 //
-// A copy must keep that it logs and repeats nothing of what it is sent, that every size has a limit, and that an unknown name
-// starts at the beginning. It may change the limits, where letters are held, and the form of an event. A relay that others
+// A copy must keep that it logs and repeats nothing of what it is sent, that every size has a limit, that names sort, and that
+// an unknown name starts at the beginning. It may change the limits, where letters are held, and the form of an event. A relay that others
 // can reach needs a limit for each sender too: here anyone can push the letters of others out.
 
 import { randomUUID } from "node:crypto"
@@ -21,6 +22,7 @@ const KEPT = 14 * 24 * 60 * 60 * 1000 // how long a letter is kept, in ms
 const letters = [] // { mailbox, name, at, bytes }, the oldest first
 const readers = new Map() // the open streams of each mailbox
 let held = 0
+let named = 0 // the instant in the last name, in ms
 
 const drop = () => {
   while (letters.length > 0 && (held > ALL || letters[0].at < Date.now() - KEPT)) held -= letters.shift().bytes.length
@@ -28,7 +30,8 @@ const drop = () => {
 const event = some => `id: ${some.at(-1).name}\ndata: ${some.at(-1).name}\n${some.map(({ bytes }) => `data: ${bytes.toString("base64")}\n`).join("")}\n`
 
 const append = (mailbox, bytes) => {
-  const letter = { mailbox, name: randomUUID(), at: Date.now(), bytes }
+  named = Math.max(named + 1, Date.now())
+  const letter = { mailbox, name: `${named}-${randomUUID()}`, at: Date.now(), bytes }
   letters.push(letter)
   held += bytes.length
   drop()

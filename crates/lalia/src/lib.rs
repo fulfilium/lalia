@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod chat;
+pub mod device;
 pub mod flags;
 pub mod key;
 pub mod letter;

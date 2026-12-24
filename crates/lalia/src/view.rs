@@ -7,7 +7,7 @@ use chrono::{FixedOffset, TimeZone};
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
     Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, label, line,
-    list, page as frame, pinned,
+    list, page as frame, pinned, row,
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
@@ -38,7 +38,9 @@ type Page = Node<Msg>;
 pub fn page(model: &Model) -> Page {
     let code = || view! { Div "code" [block(model.link().unwrap_or_default(), "")] };
     match &model.stage {
-        Stage::Nobody(_) | Stage::Left => told(
+        // It is not gone yet, and a page that is shut now can find it again.
+        Stage::Left => plain("Talk", vec![label("Removing this talk from this phone…")]),
+        Stage::Nobody(_) => told(
             "Talk",
             "Write with one other person. What you write stays on your phone and theirs.",
             "Invite someone",
@@ -57,7 +59,7 @@ pub fn page(model: &Model) -> Page {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
             meeting(model, asked(model.fold, numbers))
         }
-        Stage::Late => told(
+        Stage::Late(_) => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
             "Go on",
@@ -279,14 +281,14 @@ fn meeting(model: &Model, page: Page) -> Page {
     view! { Div [page, pinned(away(model.network, AWAY_FIRST))] }
 }
 
-/// The box to write in and the one way to send. The parts have no keys: a keyed part that is in view counts as a row
-/// after the last message, and a new message between two rows in view would wait for a press.
+/// The box to write in and the one way to send.
 fn write(draft: &str) -> Node<Msg> {
     let words = Field::new(DRAFT, "Message", Unkeyed::Lines { most: LINES }, draft);
-    view! { Div "write layout-row" {Data("foot") => "bar"} [
-        field(&words, |Typed(words)| Msg::Typed(words)),
-        button("Send", Go::Act(Msg::Send)),
-    ] }
+    let parts = row([
+        ("words", field(&words, |Typed(words)| Msg::Typed(words))),
+        ("send", button("Send", Go::Act(Msg::Send))),
+    ]);
+    view! { Div "write" {Data("foot") => "bar"} [parts] }
 }
 
 fn said(place: &Place, message: &Message, zone: FixedOffset) -> Node<Msg> {

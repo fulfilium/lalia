@@ -48,6 +48,7 @@ test("a mailbox is read after a letter, and from its beginning when that letter 
   await post(relay, mailbox("a"), "three")
   const [news] = await events(relay, `${mailbox("a")}?after=${all.name}`, 1)
   assert.deepEqual(news.letters, ["three"])
+  assert.ok(news.name > all.name)
   assert.deepEqual((await events(relay, mailbox("a"), 1, { "last-event-id": all.name }))[0], news)
   const [again] = await events(relay, `${mailbox("a")}?after=00000000-0000`, 1)
   assert.deepEqual(again.letters, ["one", "two", "three"])

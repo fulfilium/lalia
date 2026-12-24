@@ -109,6 +109,32 @@ a person less than the list did. Entries 41 to 43 say where.*
 - **Would serve:** an answer that shows what it answers, and lets the rest of its message wait. And `still` asking whether
   the page can be scrolled.
 
+### 44. What the device keeps is taken for the person's own
+
+- **Cost:** two tries that a scene refused, 24 lines of `app.rs`, and 8 of `main.ts`.
+- **Wanted:** to keep what the other person wrote, with nothing moving under a reader.
+- **Looked:** `Input::at` of `prosopon`. `Added` reads as `ReadAt::Own`, "only this person's tabs keep things on their
+  device". That is true, and this program also keeps what letters brought. A page hears of its own keeps too. So a
+  late message that waited behind "1 update" came back from the device a moment later and was shown under the reader.
+  The first word of a source is shown at once as well. The other way round, a message that I wrote while the page was
+  behind did not show what waited.
+- **Did:** `Outside` in `app.rs` reads an `Added` as my own only when a fact in it is mine. `main.ts` sends an empty
+  `Added` first, and names each thing that I wrote with `writes.wrote`, which it knows by how its text begins.
+- **Would serve:** `Effect::Keep` that says whose the things are, `Person` or `Outside`, as `Stored` does. `Added`
+  then carries it, a keep of the person's is named to `writes` by the library, and what this page kept itself is not
+  told to it again.
+
+### 45. What is forgotten can still be there
+
+- **Cost:** one scene that failed, and a sentence on the page.
+- **Wanted:** "Leave" to have happened when the page says so.
+- **Looked:** `web/src/prosopon/device.ts`. `keep` commits in the task that asks for it, and `forget` does not. When
+  the tab was shut in the moment after "Leave" was pressed, the talk was still on the device in 19 of 20 tries. With
+  `tx.commit()` in `forget` it was there in none of 20.
+- **Did:** the page says "Removing this talk from this phone…" until it starts again, and does not say that it is
+  done.
+- **Would serve:** `tx.commit()` in `forget`.
+
 ### 2. A shelf is read by nobody in particular
 
 - **Cost:** as entry 1.
@@ -182,6 +208,10 @@ A piece that names nothing of this chat, and that the next application would wri
 
 ### 27. Nothing keeps a program's state on the device
 
+*Served by [prosopon#112](https://github.com/fulfilium/prosopon/pull/112): `Effect::Keep` adds, `prosopon::Device` in
+the flags is what was held, and `web/page/device.ts` is gone. What it takes for granted is entry 44, and leaving is
+entry 45.*
+
 - **Cost:** 68 lines, and a door through a post to `/device`.
 - **Wanted:** a talk that is there after a reload, with no server.
 - **Looked:** `docs/DESIGN.md`, `prosopon-store`, `web/src/prosopon`. The store's cache is of what a server said.
@@ -191,6 +221,9 @@ A piece that names nothing of this chat, and that the next application would wri
   and as part of the flags.
 
 ### 28. Two pages of one person
+
+*Served by [prosopon#112](https://github.com/fulfilium/prosopon/pull/112): `Sub::Device` tells every tab what was
+added, and `Effect::Forget` starts every tab again.*
 
 - **Cost:** a part of the same 68 lines, and one more way into the talk.
 - **Wanted:** a second tab to show what the first one wrote.
@@ -256,6 +289,9 @@ Something was built, looked at or run, and then built again.
   under one root, with nothing on disk.
 
 ### 11. A keyed part below a list makes each new row wait
+
+*Served by [prosopon#114](https://github.com/fulfilium/prosopon/pull/114): only the items of a list are rows. The box
+and the button stand in `components::row`, and the comment is gone.*
 
 - **Cost:** a new message that did not appear, and a run to find out why.
 - **Wanted:** a list that grows at its end, above a box to write in.

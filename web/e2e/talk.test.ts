@@ -59,6 +59,19 @@ const picture = async (name: string, who: Page): Promise<void> => {
   await who.screenshot(join(SHOTS, `${name}.png`))
 }
 
+// What this page keeps is told to it again. An empty write ends after those that were asked for before it, and what it told
+// is drawn in the next frames.
+const keptAll = (who: Page): Promise<unknown> =>
+  who.evaluate(`new Promise((done, failed) => {
+    const opening = indexedDB.open("kept talk")
+    opening.onerror = failed
+    opening.onsuccess = () => {
+      const tx = opening.result.transaction(["things"], "readwrite")
+      tx.objectStore("things").count()
+      tx.oncomplete = () => (opening.result.close(), setTimeout(done, 300))
+    }
+  })`)
+
 const AWAY = "No connection."
 const FIRST = "Say the first word."
 const NOBODY = "Write with one other person."
@@ -77,9 +90,9 @@ const opens = async (who: Page, code: string): Promise<void> => {
 // Each scene starts on two new phones.
 const anew = async (): Promise<void> => {
   for (const who of [ada, bo]) {
+    await who.navigate("about:blank")
+    await who.forget(new URL(address).origin)
     await who.navigate(address)
-    await who.evaluate("localStorage.clear()")
-    await who.reload()
     await says(who, NOBODY)
   }
 }
@@ -275,8 +288,13 @@ scene("a message from a phone whose clock is slow waits for a press, and writing
   await bo.waitFor(`!(${waits})`)
   await reads(bo, [first, "theirs: Sleep well", mine])
 
+  // Also when it is the first that comes after the page was opened again, and the device keeps it.
+  await bo.reload()
+  await reads(bo, [first, "theirs: Sleep well", mine])
   await write(ada, "Until tomorrow")
   await bo.waitFor(waits)
+  await keptAll(bo)
+  assert.ok(await bo.evaluate(waits))
   await write(bo, "Yes")
   await reads(bo, [first, "theirs: Sleep well", "theirs: Until tomorrow", mine, "mine: Yes (arrived)"])
   await bo.waitFor(`!(${waits})`)
@@ -336,8 +354,40 @@ scene("two pages of one person hold one talk", async () => {
   await bo.network(OFFLINE)
   await write(ada, "From one page")
   await reads(beside, ["mine: From one page"])
+  await picture("second-tab", beside)
   await act(ada, "Leave this talk")
   await act(ada, "Leave")
   await says(beside, NOBODY)
   await bo.network(null)
+})
+
+scene("a phone with no room says that it keeps nothing, and shows the message all the same", async () => {
+  // Set before the first write, because the browser remembers for a while how much room it counted.
+  const { origin } = new URL(address)
+  await ada.quota(origin, 2_000_000)
+  await meet()
+  // Something else fills the room, down to the last kilobyte.
+  await ada.evaluate(`new Promise((done, failed) => {
+    const opening = indexedDB.open("something else")
+    opening.onupgradeneeded = () => opening.result.createObjectStore("all", { autoIncrement: true })
+    opening.onerror = failed
+    opening.onsuccess = () => {
+      const fill = size => {
+        if (size < 1000) return done(null)
+        const tx = opening.result.transaction("all", "readwrite")
+        const bytes = new Uint8Array(size)
+        for (let from = 0; from < size; from += 65536) crypto.getRandomValues(bytes.subarray(from, from + 65536))
+        tx.objectStore("all").put(bytes)
+        tx.oncomplete = () => fill(size)
+        tx.onabort = () => fill(size / 2)
+      }
+      fill(500_000)
+    }
+  })`)
+  await write(ada, "Good night")
+  await says(ada, "This phone could not keep that. Free some space")
+  await reads(bo, ["theirs: Good night"])
+  await reads(ada, ["mine: Good night (arrived)"])
+  await picture("no-room", ada)
+  await ada.quota(origin, null)
 })

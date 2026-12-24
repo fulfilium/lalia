@@ -9,6 +9,7 @@ use prodrome_json::FromJson;
 use serde::Serialize;
 
 use crate::key::{Key, Shown};
+use crate::letter::Position;
 use crate::talk::Talk;
 
 /// What the invite gives to both people and to nobody else: 32 random bytes. The talk is named by it, and the page derives
@@ -49,11 +50,12 @@ impl fmt::Debug for Shared {
 }
 
 /// Where a person's letters go and where those for them come from, as a path of the page. The page derives the mailboxes
-/// and the keys from it, and it goes no further than the page.
+/// and the keys from it, and it goes no further than the page. It ends with the letter that is read on from.
 #[derive(Clone, Debug)]
 pub struct Line {
     writer: Writer,
     shared: Shared,
+    after: Option<Position>,
 }
 
 /// Whose letters a direction holds. The page knows them by these names.
@@ -65,7 +67,8 @@ enum Writer {
 
 impl fmt::Display for Line {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "/letters/{:?}/{}", self.writer, self.shared)
+        write!(f, "/letters/{:?}/{}/", self.writer, self.shared)?;
+        self.after.iter().try_for_each(|after| after.fmt(f))
     }
 }
 
@@ -98,6 +101,8 @@ pub struct Seat {
     pub key: Key,
     pub shared: Shared,
     pub whom: Whom,
+    /// The last letter that the device had read when this page opened.
+    pub after: Option<Position>,
 }
 
 impl Seat {
@@ -107,8 +112,11 @@ impl Seat {
             Whom::Awaited | Whom::Took(..) => Writer::Inviter,
             Whom::Inviter(_) | Whom::TakenBy(_) => Writer::Answerer,
         };
-        let shared = self.shared.clone();
-        Line { writer, shared }
+        Line {
+            writer,
+            shared: self.shared.clone(),
+            after: self.after.clone(),
+        }
     }
 
     /// The talk of this person with the owner of `them`, with nothing said. A person who took them says so in it, so
@@ -128,21 +136,23 @@ impl Seat {
     }
 }
 
-/// A seat as the device keeps it. It holds the secret, so it has no `Debug`.
-#[derive(Clone, PartialEq, Eq, Serialize, FromJson)]
+/// A seat as the device keeps it. It holds the secret, so it has no `Debug`. A later state of a seat is greater, and of
+/// two seats that two pages took at once each page finds the same one.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
 pub struct Kept {
+    whom: KeptWhom,
     secret: String,
     shared: String,
-    whom: KeptWhom,
 }
 
-#[derive(Clone, PartialEq, Eq, Serialize, FromJson)]
+/// In the order in which a seat has them.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
 #[serde(rename_all = "snake_case")]
 enum KeptWhom {
     Awaited,
+    Inviter(String),
     TookBySight { root: String, sight: String },
     TookByVoice(String),
-    Inviter(String),
     TakenBy(String),
 }
 
@@ -168,8 +178,9 @@ impl From<&Seat> for Kept {
 
 impl Kept {
     #[must_use]
-    pub fn read(self) -> Option<Seat> {
+    pub fn read(self, after: Option<Position>) -> Option<Seat> {
         Some(Seat {
+            after,
             key: Key::read(self.secret)?,
             shared: Shared::read(self.shared)?,
             whom: match self.whom {

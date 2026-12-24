@@ -1,6 +1,7 @@
 //! What one program tells the other: a report, a request and an answer in one form.
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use prodrome::event::Hash;
 use prodrome::sign::{PublicKey, Signature, Signed};
@@ -37,9 +38,15 @@ impl From<Letter> for Wire {
 }
 
 /// The name that the relay gave the last letter of a delivery. The program keeps it with what the letters brought, and a
-/// page that starts later reads on from there.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// page that starts later reads on from there. The name of a later letter is greater.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
 pub struct Position(String);
+
+impl fmt::Display for Position {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 /// The letters that came together.
 #[derive(Clone, Debug)]

@@ -57,8 +57,8 @@ Four of four parts: two people meet, write to each other over a relay, and each 
 - **Whoever holds your unlocked phone holds the talk.** The messages and your secrets are in the browser's storage, and
   this program does not lock them. "Leave this talk" removes them from your phone.
 - **The browser can throw the talk away.** Clearing the site's data removes it. Some browsers do that by themselves when
-  a page was not opened for some time. There is room for some thousands of messages. The other person's copy is not
-  touched, but a phone that lost its talk needs a new invite.
+  a page was not opened for some time, or when space runs low. This program asks the browser not to, and the browser
+  decides. The other person's copy is not touched, but a phone that lost its talk needs a new invite.
 - **What arrived stays with the other person.** They can keep it and show it to anyone. No program can take it back.
 - **A signature can be shown to others.** Someone who holds your message can prove to a third person that you wrote it.
 - **The time beside a message is what its writer's device said.** A person whose clock is wrong, or who wants to, can

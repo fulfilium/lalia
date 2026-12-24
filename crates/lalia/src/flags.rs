@@ -1,13 +1,11 @@
 //! What a page starts with, read once.
 
-use std::collections::BTreeSet;
-
 use chrono::FixedOffset;
-use prodrome::event::Hash;
 use prodrome_json::{At, FromJson, Refused};
 
+use crate::device::{Held, Store};
 use crate::key::Key;
-use crate::meeting::{Broken, Kept, Link, Seat, Shared};
+use crate::meeting::{Broken, Link, Seat, Shared};
 
 pub struct Flags {
     /// The address that a link of this program starts with.
@@ -33,13 +31,6 @@ pub struct Fresh {
     pub shared: Shared,
 }
 
-/// The part of a talk that a device holds, or that a program beside this one just added to it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Store {
-    pub prints: Vec<String>,
-    pub reached: BTreeSet<Hash>,
-}
-
 #[derive(FromJson)]
 struct Wire {
     address: String,
@@ -48,20 +39,13 @@ struct Wire {
     /// In minutes east of UTC.
     zone: i32,
     fresh: Fresh,
-    seat: Option<Kept>,
-    store: Store,
+    device: prosopon::Device,
 }
 
 #[derive(FromJson)]
 struct FreshWire {
     secret: String,
     shared: String,
-}
-
-#[derive(FromJson)]
-struct StoreWire {
-    prints: Vec<String>,
-    reached: Vec<String>,
 }
 
 /// A refusal names the field and never its text, which may be a secret.
@@ -79,26 +63,16 @@ impl FromJson for Fresh {
     }
 }
 
-impl FromJson for Store {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        let StoreWire { prints, reached } = StoreWire::read(at)?;
-        let reached = reached.into_iter().map(|name| Hash::new(name).ok());
-        Ok(Self {
-            prints,
-            reached: reached.collect::<Option<_>>().ok_or_else(|| bad("names"))?,
-        })
-    }
-}
-
 impl FromJson for Flags {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let wire = Wire::read(at)?;
         let zone = wire.zone.checked_mul(60).and_then(FixedOffset::east_opt);
-        let device = match wire.seat {
+        let held = Held::read(wire.device.things()).ok_or_else(|| bad("device"))?;
+        let device = match held.seat {
             None => Device::Empty(wire.fresh),
             Some(seat) => {
-                let seat = seat.read().ok_or_else(|| bad("seat"))?;
-                Device::Talk(Box::new(seat), wire.store)
+                let seat = seat.read(held.read).ok_or_else(|| bad("seat"))?;
+                Device::Talk(Box::new(seat), held.store)
             }
         };
         Ok(Self {
