@@ -3,8 +3,10 @@
 // keyboard at a phone's width, and pictured there and wide.
 
 import assert from "node:assert/strict"
-import { readFileSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { after } from "node:test"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { launch, type Page } from "../harness/cdp"
 import { PHONE, SHOTS, serveSite, served, suite } from "../harness/harness"
@@ -80,10 +82,13 @@ const FIRST = "Say the first word."
 const NOBODY = "Write with one other person."
 const OFFLINE = { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }
 
+const CAMERA = mkdtempSync(join(tmpdir(), "lalia-camera-"))
 // A person's camera reads the code on the other's screen, and opens the link that it is.
 const link = async (who: Page): Promise<string> => {
-  await who.waitFor(`document.querySelector(".code img")?.complete`)
-  return who.evaluate(`document.querySelector("[data-link]").dataset.link`)
+  await who.waitFor(`document.querySelector(".camera-code svg") !== null`)
+  const seen = join(CAMERA, "seen.png")
+  await who.screenshot(seen)
+  return execFileSync("zbarimg", ["--raw", "-q", "-Sdisable", "-Sqrcode.enable", seen], { encoding: "utf8" }).trim()
 }
 const opens = async (who: Page, code: string): Promise<void> => {
   await who.navigate("about:blank")

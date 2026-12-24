@@ -38,7 +38,7 @@
         };
 
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium ];
+          packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium zbar ];
           # The browser scene's harness, of the same revision as the page.
           PROSOPON = prosopon;
           PROSOPON_CHROMIUM = "chromium";

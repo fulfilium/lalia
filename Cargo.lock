@@ -369,7 +369,6 @@ dependencies = [
  "prodrome-json",
  "proptest",
  "prosopon",
- "qrcodegen",
  "serde",
  "serde_json",
  "viewtree",

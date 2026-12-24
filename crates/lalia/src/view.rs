@@ -4,12 +4,12 @@ use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, instant, label,
-    line, list, page as frame, pinned, row,
+    Answered, Back, Body, Code, Disclosure, Field, Go, Tone, button, code, disclosure, field,
+    instant, label, line, list, page as frame, pinned, row,
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
-use viewtree::node::{block, text};
+use viewtree::node::text;
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
@@ -34,7 +34,10 @@ const LINES: NonZeroU8 = NonZeroU8::MIN.saturating_add(3);
 type Page = Node<Msg>;
 
 pub fn page(model: &Model) -> Page {
-    let code = || view! { Div "code" [block(model.link().unwrap_or_default(), "")] };
+    let shown = || {
+        let link = model.link().and_then(|link| Code::of(&link).ok());
+        view! { Div [link.map(|link| code(&link, "A code for a camera"))] }
+    };
     match &model.stage {
         // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
         Stage::Left => plain("Talk", vec![label("Removing this talk from this phone…")]),
@@ -46,12 +49,12 @@ pub fn page(model: &Model) -> Page {
         ),
         Stage::Inviting { offers, typed, .. } => meeting(
             model,
-            inviting(model.fold, code(), !offers.is_empty(), typed),
+            inviting(model.fold, shown(), !offers.is_empty(), typed),
         ),
         Stage::Answered { .. } => answered(model.fold),
         Stage::Answering { seat, them, .. } => {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
-            meeting(model, answering(model.fold, code(), numbers))
+            meeting(model, answering(model.fold, shown(), numbers))
         }
         Stage::Asked { seat, them, .. } => {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());

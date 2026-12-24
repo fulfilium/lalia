@@ -7,7 +7,7 @@ import plain from "../prosopon/plain"
 import type { Sub } from "../wire/generated/prosopon"
 import writes from "../prosopon/writes"
 import type { At, Handle } from "../wire/generated/viewtree"
-import init, { code, LaliaPage } from "./lalia.js"
+import init, { LaliaPage } from "./lalia.js"
 import mail from "./mail"
 
 // How far from the end of the page, in points, the last message is still in sight.
@@ -26,12 +26,6 @@ const opened = (): string => {
   return link
 }
 
-const picture = (link: string): HTMLElement => {
-  const image = Object.assign(new Image(), { alt: "A code for a camera", src: `data:image/svg+xml,${encodeURIComponent(code(link))}` })
-  image.dataset["link"] = link
-  return image
-}
-
 const relay = document.querySelector<HTMLMetaElement>("meta[name=relay]")?.content
 if (relay === undefined) throw new Error("the page names no relay")
 // A page has one line until it starts again, so what is posted and what is heard are of one connection.
@@ -47,7 +41,6 @@ plain.mount<never, Sub<"End", never, mail.Line>>({
   page: "talk",
   flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: random(), shared: random() }, device: kept.held }),
   make: flags => new LaliaPage(flags),
-  door: { plain: () => document.createElement("div"), held: link => Promise.resolve(() => picture(link)), owns: () => false },
   ports: { post: (_, parcel) => {
     // `Parcel` of `crates/lalia/src/app.rs`.
     const { line, letter } = parcel as { readonly line: mail.Line; readonly letter: string }
