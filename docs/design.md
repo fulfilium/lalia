@@ -174,7 +174,7 @@ shown    = a value that only the code of the answer holds, and no letter
 sight    = hash of shown and the root of who took     only who read the code can make it, and for one root alone
 taken    = the greatest of what the inviter's root has signed:  nobody < another < me by voice < me by sight
 numbers  = 16 digits of the hash of the talk's nonce and both roots, in the order inviter, answerer
-device   = a set of texts, and the seat beside it
+device   = a set of facts: each state that the seat had, what I wrote, and what letters brought
 ```
 
 - **A seat is authority, and it is not in the talk.** It holds the only two facts that decide whose word is read: my
@@ -196,8 +196,10 @@ device   = a set of texts, and the seat beside it
   page asks whether the talk has opened on the other person's phone, which only that person's voice can say.
 - **Another phone** is a key that registers itself in the talk and belongs to neither of the two. The person who invited
   is told, because it can read the talk.
-- **What the device keeps is a join too.** A print is stored under its name and never changed. A name that the other
-  program reported is stored the same way, so "arrived" stays after a reload with no network.
+- **What the device keeps is a join too.** It is a set of facts that only grows until the person leaves
+  (`crates/lalia/src/device.rs`), and the library keeps it (`Effect::Keep`). A fact is a state of the seat, the prints
+  that I wrote, or what letters brought: prints, reported names, and the last of these letters. The greatest state of the
+  seat holds, and the greatest letter. So the relay gives a later letter a greater name.
 
 ### The reviewer's questions
 
@@ -224,10 +226,10 @@ can be added later without a change to what is stored.
 anything is stored. An object whose parents are missing is kept, because the exchange completes it. The other person can
 still fill the device with true objects. The limit on the size of a letter is part of the envelope.
 
-**Two tabs of one person.** Each tab is a program on the same device. A print that one stores is told to the other by the
-browser (`storage`), and it is joined as a letter's prints are. When both write at once, both messages are in the set
-and both tabs show both. When one tab changes the seat (it leaves, or it takes an answer), the other starts again
-from the device. The camera needs this: it opens the answer in a new tab, and the old one follows.
+**Two tabs of one person.** Each tab is a program on the same device. What one keeps is told to
+the other (`Sub::Device`), and it is joined as a letter's prints are. When both write at once, both messages are in the
+set and both tabs show both. When one tab takes an answer, the other hears of a greater seat and starts again from the
+device. When one leaves, the library starts every tab again. The camera needs this: it opens the answer in a new tab, and the old one follows.
 
 **Time.** One more message in a talk of 1,000, in Chromium, from the press to the next picture (the middle of five), and
 one letter typed in the box. "A slow phone" is the same machine with the browser's processor slowed four times.
@@ -244,7 +246,8 @@ and changes nothing else, so the talk is not read again as a whole. A message th
 in a letter can change what was read before. The property test `what_was_kept_is_the_talk` compares the two ways of
 reading. What is left is the browser's work on 1,000 rows and the full reading of a letter. Both are for the libraries to
 serve: a list that draws only what is near the window, and a reading that takes the new objects alone (entries 24 and
-31).
+31). Since the library keeps the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the
+same machine, and 1.7 s where it took 1.3 s on a slow phone. Writing takes as long as before.
 
 ### The types
 
@@ -275,9 +278,9 @@ by any third key.
 stored or sent. *Law:* both phones show the same numbers exactly when they hold the same two roots. *By construction:*
 the inviting page has no way to draw them. *What goes:* two buttons and a page.
 
-**The device's store.** *Meaning:* a set of texts that only grows, and one seat. *Already there:* it is the talk's own
-set. *Law:* storing in any order, twice, or from two tabs gives the same set. *By construction:* a print's name is its
-place. *What goes:* saving and loading a talk as one document, which two tabs would overwrite.
+**The device's store.** *Meaning:* a set of facts that only grows. *Already there:* it is the talk's own
+set. *Law:* storing in any order, twice, or from two tabs gives the same set. *By construction:* a fact's name is
+its place. *What goes:* saving and loading a talk as one document, which two tabs would overwrite.
 
 ### What the person sees of each act
 
@@ -289,7 +292,8 @@ place. *What goes:* saving and loading a talk as one document, which two tabs wo
 | Say that it opened on their phone | The talk stands there. | - | "No, the numbers are wrong" opens the way to stop. | The talk. | "Leave this talk". |
 | Open the talk after the camera | The talk stands there. | - | "This code is for the phone that sent the invite." | The talk. | "Leave this talk". |
 | Leave | The first page stands there. | - | Cannot be. | The first page. | Not offered: the words before the button say so. |
-| Any of them, when the device keeps nothing | The act is done for now. | - | "This phone could not keep that. Free some space, or it is gone when you close this page." | - | - |
+| Any of them, when the device has no room | The act is done for now. | - | "This phone could not keep that. Free some space, or it is gone when you close this page." | - | - |
+| Any of them, when the browser keeps nothing | The act is done for now. | - | "This browser does not let the page keep anything. This talk is gone when you close the page." | - | - |
 
 ### Two simplicities
 
