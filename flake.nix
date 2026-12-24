@@ -3,7 +3,7 @@
 
   inputs = {
     # One revision of Prosopon: the one that Cargo.toml names.
-    prosopon.url = "github:fulfilium/prosopon/20f8bb0254f3f0355afc8ede6e57b141de767cc8";
+    prosopon.url = "github:fulfilium/prosopon/22cb4d75a52a132ad36447bbb2790d6dd0528186";
     nixpkgs.follows = "prosopon/nixpkgs";
     flake-utils.follows = "prosopon/flake-utils";
   };
@@ -38,7 +38,7 @@
         };
 
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium ];
+          packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium zbar ];
           # The browser scene's harness, of the same revision as the page.
           PROSOPON = prosopon;
           PROSOPON_CHROMIUM = "chromium";

@@ -7,7 +7,7 @@ import plain from "../prosopon/plain"
 import type { Sub } from "../wire/generated/prosopon"
 import writes from "../prosopon/writes"
 import type { At, Handle } from "../wire/generated/viewtree"
-import init, { code, LaliaPage } from "./lalia.js"
+import init, { LaliaPage } from "./lalia.js"
 import mail from "./mail"
 
 // How far from the end of the page, in points, the last message is still in sight.
@@ -26,52 +26,36 @@ const opened = (): string => {
   return link
 }
 
-const picture = (link: string): HTMLElement => {
-  const image = Object.assign(new Image(), { alt: "A code for a camera", src: `data:image/svg+xml,${encodeURIComponent(code(link))}` })
-  image.dataset["link"] = link
-  return image
-}
-
 const relay = document.querySelector<HTMLMetaElement>("meta[name=relay]")?.content
 if (relay === undefined) throw new Error("the page names no relay")
-// One mail for each line of the program, so that what is posted and what is heard are of one connection.
-const lines = new Map<string, mail.T | undefined>()
-const line = (path: string): mail.T | undefined => {
-  if (!lines.has(path)) lines.set(path, mail.of(relay, path))
-  return lines.get(path)
-}
-
-// How `Fact::Wrote` of `crates/lalia/src/device.rs` begins, which holds what the person wrote.
-const WROTE = '{"wrote":'
+// A page has one line until it starts again, so what is posted and what is heard are of one connection.
+let line: mail.T | undefined
+const mailOf = (of: mail.Line): mail.T => (line ??= mail.of(relay, of))
 
 const random = (): string => [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, "0")).join("")
 
 const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: new URL("./lalia_bg.wasm", import.meta.url) })])
 // A link opened in this same page starts the program again.
 addEventListener("hashchange", () => location.reload())
-plain.mount<never, Sub<"End", never>>({
+plain.mount<never, Sub<"End", never, mail.Line>>({
   page: "talk",
   flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: random(), shared: random() }, device: kept.held }),
   make: flags => new LaliaPage(flags),
-  door: { plain: () => document.createElement("div"), held: link => Promise.resolve(() => picture(link)), owns: () => false },
-  ports: { post: (path, letter) => line(path)?.post(String(letter)) ?? Promise.resolve({ type: "Unreached" }) },
-  handlers: {
-    Leave: ({ href }) => location.assign(href),
-    Keep: (keep, at) => {
-      kept.performs.Keep(keep, at)
-      keep.things.filter(({ thing }) => atob(thing).startsWith(WROTE)).forEach(({ name }) => writes.wrote(name))
-    },
-  },
+  ports: { post: (_, parcel) => {
+    // `Parcel` of `crates/lalia/src/app.rs`.
+    const { line, letter } = parcel as { readonly line: mail.Line; readonly letter: string }
+    return mailOf(line).post(letter)
+  } },
+  handlers: { Leave: ({ href }) => location.assign(href) },
   device: kept,
   listen: (ask: Handle, source, send) => {
-    const arrived = (frame: string): void => send({ type: "Heard", ask, frame, at: null })
-    if (source.type === "Device") {
-      // The first word of a source is shown at once, and what comes later may wait.
-      send({ type: "Added", ask, things: [] })
-      return kept.listen(ask, send)
-    }
+    if (source.type === "Device") return kept.listen(ask, send)
     if (source.type === "Stream")
-      return line(source.path)?.listen({ opened: () => send({ type: "Opened", ask }), lost: () => send({ type: "Lost", ask }), arrived }) ?? (() => {})
+      return mailOf(source.from).listen({
+        opened: () => send({ type: "Opened", ask }),
+        lost: () => send({ type: "Lost", ask }),
+        arrived: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }),
+      })
     const seen = (at: At | null): void => send({ type: "Held", ask, reading: { type: "Val", v: effects.done(atTheEnd()) }, behind: null, at })
     const scrolled = (): void => seen(null)
     addEventListener("scroll", scrolled, { passive: true })

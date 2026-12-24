@@ -2,15 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use prodrome_json::{At, FromJson, Refused};
 use prosopon::{Keeping, Never, Reply, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
 use viewtree::state::ObjectKey;
-use viewtree::{
-    Answer, Beside, Frontier, Handle, Moment, Node, Program, ReadAt, Scroll, Source, Subs,
-};
+use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Scroll, Source, Subs};
 
 use crate::chat::{Chat, END, Reader, refusal};
 use crate::device::{Fact, Held};
@@ -120,8 +117,6 @@ pub enum Msg {
     Typed(String),
     Send(Moment),
     Heard(Delivery),
-    /// Show the messages that are not in view.
-    Show,
     /// Show what leaving means.
     WhatNow,
     /// The person knows that a letter could not be opened.
@@ -160,21 +155,32 @@ pub enum Local {
 
 viewtree::kinded!(Local: End);
 
-pub(crate) type Effect = prosopon::Effect<Ask, String, Never>;
+/// A letter for the page to seal and to post on its line.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Parcel {
+    pub line: Line,
+    pub letter: String,
+}
+
+pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
 type Slot = prosopon::Slot<Local, Ask, Stream>;
 type Input<B> = prosopon::Input<Never, Local, Ask, Stream, B>;
 
 pub(crate) fn post(line: &Line, letter: &Letter) -> Effect {
     Effect::Post {
         ask: Ask::Post,
-        path: line.to_string(),
-        body: letter.print(),
+        path: "letters".to_owned(),
+        body: Parcel {
+            line: line.clone(),
+            letter: letter.print(),
+        },
     }
 }
 
 pub(crate) fn keep(fact: Fact) -> Effect {
     Effect::Keep {
         ask: Ask::Keep,
+        whose: fact.whose(),
         things: vec![fact.into()],
     }
 }
@@ -422,7 +428,7 @@ impl Program for Lalia {
     type Effect = Effect;
     type Flags = Flags;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Local, Never>;
+    type Sub = prosopon::Sub<Local, Never, Line>;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let (stage, effects) = open(flags.device, flags.link);
@@ -501,13 +507,12 @@ impl Program for Lalia {
                 Vec::new()
             }),
             Msg::Send(pressed) => model.chat(|chat| chat.send(pressed)),
-            Msg::Show => model.chat(|chat| chat.show().into_iter().collect()),
             Msg::WhatNow => {
                 model.fold = Some(Fold::Leave);
                 vec![show_field(view::LEAVE.to_owned())]
             }
             Msg::Reader(reader) => model.chat(|chat| {
-                chat.reads(reader);
+                chat.reader = reader;
                 Vec::new()
             }),
             Msg::LeftOut => model.chat(|chat| {
@@ -551,7 +556,7 @@ impl Program for Lalia {
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
-        let letters = |line: &Line| prosopon::stream(Stream::Letters, line.to_string());
+        let letters = |line: &Line| prosopon::stream(Stream::Letters, line.clone());
         let sources = match &model.stage {
             // What is still being kept belongs to the talk that was left.
             Stage::Left => return Subs::default(),
@@ -626,8 +631,9 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
         Input::Heard {
             ask: Stream::Letters,
             frame,
+            id,
             ..
-        } => Delivery::read(&frame).map(Msg::Heard),
+        } => Delivery::read(&frame, id).map(Msg::Heard),
         Input::Added { things, .. } => Held::read(&things).map(Msg::Added),
         Input::Kept { keeping, .. } => match keeping {
             Keeping::Kept => None,
@@ -674,45 +680,20 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
         }
         | Input::Lost {
             ask: Stream::Device,
-        } => None,
+        }
+        | Input::Moved { .. } => None,
         Input::Context(never) => match never {},
     }
 }
 
-/// An input as the host prints it. The device keeps what the other person wrote too, and the library takes all that is kept
-/// for this person's own, which is shown at once (entry 44 of `docs/what-was-missing.md`).
-pub struct Outside(prosopon::Input<Never, Handle, Handle, Handle, Beside>);
-
-impl FromJson for Outside {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        at.read().map(Self)
-    }
-}
-
-impl Frontier for Outside {
-    fn at(&self) -> ReadAt {
-        match &self.0 {
-            prosopon::Input::Added { things, .. }
-                if !things
-                    .iter()
-                    .filter_map(Fact::read)
-                    .any(|fact| fact.is_mine()) =>
-            {
-                ReadAt::Unsaid
-            }
-            input => input.at(),
-        }
-    }
-}
-
 impl Hosted for Lalia {
-    type Told = prosopon::Effect<Handle, String, Never>;
+    type Told = prosopon::Effect<Handle, Parcel, Never>;
     fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
         prosopon::told(effect, ask)
     }
 
-    type Input = Outside;
-    fn input(Outside(input): Outside, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
+    type Input = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
+    fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
         input.resolve(ask).and_then(|input| heard(input.bare()))
     }
 

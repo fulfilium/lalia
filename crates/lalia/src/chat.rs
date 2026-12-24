@@ -1,17 +1,15 @@
 //! One person's side of an open talk: what they read, what they write, and what they have not seen.
 
-use std::collections::BTreeSet;
-
 use chrono::DateTime;
 use prosopon::ToastKind;
 use viewtree::{Moment, Scroll};
 
-use crate::app::{Effect, keep, post, show_field};
+use crate::app::{Effect, keep, post};
 use crate::device::{Fact, Store};
 use crate::letter::Delivery;
 use crate::meeting::Seat;
 use crate::said::{Unfit, Words};
-use crate::talk::{Place, Talk};
+use crate::talk::Talk;
 
 const NO_CLOCK: &str = "Not sent: the clock of this device is not set. Set it, then send again.";
 
@@ -37,8 +35,6 @@ pub enum Reader {
 #[derive(Clone)]
 pub struct Chat {
     pub talk: Talk,
-    /// What arrived after the last message while the reader was further up.
-    pub unseen: BTreeSet<Place>,
     pub draft: String,
     pub reader: Reader,
     /// How many letters could not be opened since the person last said that they know.
@@ -54,7 +50,6 @@ impl Chat {
     pub fn open(seat: Seat, talk: Talk) -> Self {
         Self {
             talk,
-            unseen: BTreeSet::new(),
             draft: String::new(),
             reader: Reader::AtTheEnd,
             unopened: 0,
@@ -84,7 +79,7 @@ impl Chat {
             return vec![refusal(NO_CLOCK)];
         };
         self.draft.clear();
-        self.reads(Reader::AtTheEnd);
+        self.reader = Reader::AtTheEnd;
         let told = self.talk.telling(&news).into_iter();
         let told = told.map(|letter| post(&self.seat.line(), &letter));
         [keep(Fact::wrote(&news))]
@@ -109,35 +104,14 @@ impl Chat {
         follow.into_iter().collect()
     }
 
-    /// Changes the talk by what arrived. A reader at the end stays there, and one further up is told of what came after
-    /// the last message.
+    /// Changes the talk by what arrived. A reader at the end stays there.
     fn reading<T>(&mut self, change: impl FnOnce(&mut Talk) -> T) -> (T, Option<Effect>) {
-        let before = self.talk.clone();
+        let before = self.talk.said().len();
         let told = change(&mut self.talk);
-        let said = self.talk.said();
         let follow = match self.reader {
-            Reader::AtTheEnd => (said.len() > before.said().len()).then_some(END),
-            Reader::FurtherUp => {
-                let last = before.said().keys().next_back();
-                let after = said.keys().rev().take_while(|place| Some(*place) > last);
-                self.unseen.extend(after.cloned());
-                None
-            }
+            Reader::AtTheEnd => (self.talk.said().len() > before).then_some(END),
+            Reader::FurtherUp => None,
         };
         (told, follow)
-    }
-
-    /// Goes to the first message that the reader was told of.
-    pub(crate) fn show(&mut self) -> Option<Effect> {
-        let first = std::mem::take(&mut self.unseen).pop_first()?;
-        Some(show_field(first.row()))
-    }
-
-    pub(crate) fn reads(&mut self, reader: Reader) {
-        self.reader = reader;
-        match reader {
-            Reader::AtTheEnd => self.unseen.clear(),
-            Reader::FurtherUp => {}
-        }
     }
 }

@@ -61,7 +61,7 @@ fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
         let Effect::Post { body, .. } = effect else {
             return None;
         };
-        Some(body)
+        Some(body.letter)
     });
     arrived(&bodies.collect::<Vec<_>>()).letters
 }
@@ -425,8 +425,10 @@ fn kept_facts_say_the_same_in_any_order() {
     };
     let taken = seat(Whom::TakenBy(bo().public().clone()));
     let read = |position: &str| {
-        let frame = format!(r#"{{"letters":[],"unopened":0,"position":"{position}"}}"#);
-        Delivery::read(&frame).expect("a delivery").position
+        let frame = r#"{"letters":[],"unopened":0}"#;
+        Delivery::read(frame, position.to_owned())
+            .expect("a delivery")
+            .position
     };
     let news = |digit: &str| News {
         prints: [(name_of(&genesis()), "a print".to_owned())].into(),

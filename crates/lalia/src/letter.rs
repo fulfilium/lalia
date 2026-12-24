@@ -1,7 +1,5 @@
 //! What one program tells the other: a report, a request and an answer in one form.
 
-use std::fmt;
-
 use prodrome::exchange::{self, SignedReport};
 use prodrome_json::FromJson;
 use serde::Serialize;
@@ -13,12 +11,6 @@ pub type Letter = exchange::Letter<SignedReport>;
 /// page that starts later reads on from there. The name of a later letter is greater.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
 pub struct Position(String);
-
-impl fmt::Display for Position {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
 
 /// The letters that came together.
 #[derive(Clone, Debug)]
@@ -33,13 +25,12 @@ pub struct Delivery {
 struct DeliveryWire {
     letters: Vec<String>,
     unopened: usize,
-    position: String,
 }
 
 impl Delivery {
-    /// The delivery that the page hands over.
+    /// The delivery that the page hands over, with the name of its last letter.
     #[must_use]
-    pub fn read(frame: &str) -> Option<Self> {
+    pub fn read(frame: &str, position: String) -> Option<Self> {
         let wire: DeliveryWire = prodrome_json::from_str(frame).ok()?;
         let texts = wire.letters.len();
         let letters: Vec<Letter> = wire
@@ -50,7 +41,7 @@ impl Delivery {
         Some(Self {
             unopened: wire.unopened + texts - letters.len(),
             letters,
-            position: Position(wire.position),
+            position: Position(position),
         })
     }
 }

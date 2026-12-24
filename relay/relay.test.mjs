@@ -34,7 +34,8 @@ const events = async (relay, from, count, headers = {}) => {
   stop.abort()
   const text = Buffer.concat(chunks).toString()
   return text.split("\n\n").slice(0, count).map(event => {
-    const [name, ...letters] = event.split("\n").filter(line => line.startsWith("data: ")).map(line => line.slice(6))
+    const of = field => event.split("\n").filter(line => line.startsWith(field)).map(line => line.slice(field.length))
+    const [[name], letters] = [of("id: "), of("data: ")]
     return { name, letters: letters.map(letter => Buffer.from(letter, "base64").toString()) }
   })
 }

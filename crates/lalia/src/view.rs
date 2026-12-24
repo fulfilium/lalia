@@ -1,17 +1,15 @@
 //! What a person sees.
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, Disclosure, Field, Go, Tone, button, disclosure, field, instant, label,
-    line, list, page as frame, pinned, row,
+    Answered, Back, Body, Code, Disclosure, Field, Go, Tone, button, code, disclosure, field,
+    instant, label, line, list, page as frame, pinned, row,
 };
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
 use viewtree::node::text;
-use viewtree::node::{block, lazy};
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
@@ -36,9 +34,12 @@ const LINES: NonZeroU8 = NonZeroU8::MIN.saturating_add(3);
 type Page = Node<Msg>;
 
 pub fn page(model: &Model) -> Page {
-    let code = || view! { Div "code" [block(model.link().unwrap_or_default(), "")] };
+    let shown = || {
+        let link = model.link().and_then(|link| Code::of(&link).ok());
+        view! { Div [link.map(|link| code(&link, "A code for a camera"))] }
+    };
     match &model.stage {
-        // It is not gone yet, and a page that is shut now can find it again.
+        // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
         Stage::Left => plain("Talk", vec![label("Removing this talk from this phone…")]),
         Stage::Nobody(_) => told(
             "Talk",
@@ -48,12 +49,12 @@ pub fn page(model: &Model) -> Page {
         ),
         Stage::Inviting { offers, typed, .. } => meeting(
             model,
-            inviting(model.fold, code(), !offers.is_empty(), typed),
+            inviting(model.fold, shown(), !offers.is_empty(), typed),
         ),
         Stage::Answered { .. } => answered(model.fold),
         Stage::Answering { seat, them, .. } => {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
-            meeting(model, answering(model.fold, code(), numbers))
+            meeting(model, answering(model.fold, shown(), numbers))
         }
         Stage::Asked { seat, them, .. } => {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
@@ -234,38 +235,28 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         leaves("Leave"),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = lazy(messages, chat.talk.said().clone());
+    let messages = list(
+        &All::new(),
+        chat.talk.said(),
+        Answered::In,
+        0,
+        "talk",
+        "Say the first word.",
+        &(),
+        |place, message, _, ()| said(place, message),
+        Place::row,
+        |_, never: Msg| never,
+    );
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
             [quiet("What now?", Msg::WhatNow)],
         )
     });
-    let unseen = match chat.unseen.len() {
-        0 => None,
-        1 => Some("1 new message is not in view.".to_owned()),
-        many => Some(format!("{many} new messages are not in view.")),
-    };
-    let unseen = unseen.map(|words| line(&words, [quiet("Show", Msg::Show)]));
     let unopened = (chat.unopened > 0).then(|| line(UNOPENED, [quiet("All right", Msg::LeftOut)]));
-    let foot = pinned(vec![another, unseen, unopened, away(model.network, AWAY)]);
+    let foot = pinned(vec![another, unopened, away(model.network, AWAY)]);
     let body = view! { Div [leave, messages, write(&chat.draft), foot] };
     frame("Talk", Back::Nowhere, body)
-}
-
-/// Drawn again only when a message or a mark is new, and not for each letter typed.
-fn messages(shown: &BTreeMap<Place, Message>) -> Page {
-    list(
-        &All::new(),
-        shown,
-        Answered::In,
-        0,
-        "talk",
-        "Say the first word.",
-        |place, message, _| said(place, message),
-        Place::row,
-        |_, never: Msg| never,
-    )
 }
 
 fn away(network: Network, words: &str) -> Option<Page> {

@@ -7,6 +7,7 @@ use prodrome::event::Hash;
 use prodrome_json::FromJson;
 use prosopon::Thing;
 use serde::Serialize;
+use viewtree::Whose;
 
 use crate::letter::Position;
 use crate::meeting::Kept;
@@ -47,12 +48,12 @@ impl Fact {
         prodrome_json::from_str(thing.text().ok()?).ok()
     }
 
-    /// Whether this person made it, on this page or another.
+    /// Who made it: this person, on this page or another, or the other one.
     #[must_use]
-    pub fn is_mine(&self) -> bool {
+    pub fn whose(&self) -> Whose {
         match self {
-            Self::Seat(_) | Self::Wrote(_) => true,
-            Self::Brought { .. } => false,
+            Self::Seat(_) | Self::Wrote(_) => Whose::Person,
+            Self::Brought { .. } => Whose::Outside,
         }
     }
 }
