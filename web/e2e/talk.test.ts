@@ -58,8 +58,14 @@ const reads = (who: Page, lines: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))
 const arrived = (who: Page): Promise<void> => says(who, "Everything you wrote has arrived.")
 const picture = async (name: string, who: Page): Promise<void> => {
+  const still = "document.getAnimations().every(it => it.playState === 'finished')"
   await who.scrollSettled()
+  await who.waitFor(still)
   await who.screenshot(join(SHOTS, `${name}.png`))
+  await who.colorScheme("dark")
+  await who.waitFor(still)
+  await who.screenshot(join(SHOTS, `${name}-dark.png`))
+  await who.colorScheme("light")
 }
 
 // What this page keeps is told to it again. An empty write ends after those that were asked for before it, and what it told
@@ -328,6 +334,7 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await picture("by-voice", bo)
   const numbers = await bo.evaluate<string>(`document.querySelector(".numbers").textContent`)
   await act(ada, "They are somewhere else")
+  await picture("inviting-far", ada)
   const wrong = numbers.slice(0, -1) + ((Number(numbers.at(-1)) + 1) % 10)
   await type(ada, "input", wrong)
   await says(ada, "These are not the numbers")
@@ -360,6 +367,12 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await picture("another-phone", ada)
   await act(ada, "What now?")
   await says(ada, "To write to them again, invite them again.")
+  await reads(ada, ["theirs: It is me"])
+  // An invite of somebody else does not take the place of the talk.
+  await opens(ada, invite.replace(/invite\.(.)/, (_, digit: string) => `invite.${digit === "0" ? 1 : 0}`))
+  await says(ada, "One talk at a time")
+  await picture("busy", ada)
+  await act(ada, "Back to the talk")
   await reads(ada, ["theirs: It is me"])
 })
 

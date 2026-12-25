@@ -19,7 +19,7 @@
           module = "lalia";
           src = lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ]; };
         };
-        page = framework.pageOf { name = "lalia"; src = ./web/page; inherit wasm; };
+        page = framework.pageOf { name = "lalia"; src = ./web/page; inherit wasm; assets = framework.looks.warm; };
       in
       {
         packages = { default = page; inherit wasm; };
