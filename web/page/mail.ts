@@ -21,6 +21,8 @@ export namespace mail {
   export const of = (relay: string, { writer, shared, after }: Line): T => {
     const out = envelope.of(shared, writer)
     const into = envelope.of(shared, OTHER[writer])
+    // The last letter that was handed over. A stream that is opened again reads on from it.
+    let read = after ?? ""
     // The open stream, told when a letter did or did not reach the relay.
     let posted: (answered: boolean) => void = () => {}
     return {
@@ -35,6 +37,7 @@ export namespace mail {
       listen: ear => {
         const events: { readonly sealed: readonly string[]; readonly position: string }[] = []
         let hearing = false
+        let stopped = false
         const hear = async (): Promise<void> => {
           if (hearing) return
           hearing = true
@@ -45,16 +48,18 @@ export namespace mail {
             const texts = await Promise.all(some.flatMap(({ sealed }) => sealed.map(letter => opening(letter).catch(() => undefined))))
             const letters = texts.filter(text => text !== undefined)
             // `Delivery` of `crates/lalia/src/letter.rs`.
-            ear.arrived(JSON.stringify({ type: "Reports", letters }), "")
-            ear.arrived(JSON.stringify({ type: "Whole", letters, unopened: texts.length - letters.length }), some.at(-1)?.position ?? "")
+            // What a closed stream brought is heard by nobody, so it is read again.
+            if (stopped) break
+            const position = some.at(-1)?.position ?? ""
+            ear.arrived(JSON.stringify({ letters, unopened: texts.length - letters.length }), position)
+            read = position || read
           }
           hearing = false
         }
         let close = (): void => {}
-        let stopped = false
         void into.then(({ mailbox }) => {
           if (stopped) return
-          const from = (last: string): stream.Socket => new EventSource(`${relay}${mailbox}?after=${encodeURIComponent(last || (after ?? ""))}`)
+          const from = (last: string): stream.Socket => new EventSource(`${relay}${mailbox}?after=${encodeURIComponent(last || read)}`)
           // The stream is `Lost` when it was given up, or when a letter did not reach the relay that it is from.
           let health: "Open" | "Lost" = "Open"
           const letters = stream.open(from, {

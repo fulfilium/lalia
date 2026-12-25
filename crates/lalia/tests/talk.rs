@@ -28,7 +28,7 @@ fn said_by(talk: &Talk, key: &Key) -> Vec<String> {
 /// A letter to `to` from the key of `by` that says that its writer holds `hold`.
 fn reports(by: &str, to: &Key, hold: BTreeSet<Hash>, prints: Vec<String>) -> Letter {
     let both = BTreeSet::new();
-    let report = Report { both, more: hold };
+    let report = Report::Begin { both, more: hold };
     let secret = Secret::new(&by.repeat(64)).expect("64 digits");
     exchange::Letter { report, prints }.sign(&secret, to.public())
 }
@@ -36,14 +36,14 @@ fn reports(by: &str, to: &Key, hold: BTreeSet<Hash>, prints: Vec<String>) -> Let
 /// The names in the report of `letter`, as the person of `reader` reads them.
 fn names(letter: Letter, reader: &Key) -> BTreeSet<Hash> {
     let (_, report) = letter.report.open(reader.public()).expect("a report");
-    &report.both | &report.more
+    let (Report::Begin { both, more } | Report::Answer { both, more }) = report;
+    &both | &more
 }
 
-/// Both programs open on a transport that delivers, and write until neither has news. The answer is how many letters
-/// that took.
-fn meet(talks: &mut [Talk; 2]) -> usize {
-    let mut opens = |who: usize| talks[who].tell().remove(0);
-    let mut under_way = VecDeque::from([(1, opens(0)), (0, opens(1))]);
+/// One program's connection opens on a transport that delivers, and the two write until neither has news. The answer is
+/// how many letters that took.
+fn meet(talks: &mut [Talk; 2], opens: usize) -> usize {
+    let mut under_way = VecDeque::from([(1 - opens, talks[opens].tell().remove(0))]);
     let mut letters = 0;
     while let Some((to, letter)) = under_way.pop_front() {
         letters += 1;
@@ -183,10 +183,10 @@ fn harm(which: usize, target: Hash) -> Vec<String> {
 
 proptest! {
     #[test]
-    fn both_read_the_same_talk_once_every_print_arrived(turns in prop::collection::vec(turn(), 0..40)) {
+    fn both_read_the_same_talk_after_either_connects_once(turns in prop::collection::vec(turn(), 0..40), opens in 0..2_usize) {
         let mut talks = two();
         let written = play(&mut talks, turns);
-        let letters = meet(&mut talks);
+        let letters = meet(&mut talks, opens);
         prop_assert!(letters <= 8, "{letters} letters");
         prop_assert_eq!(talks[0].said(), talks[1].said());
         prop_assert_eq!(talks[0].said().len(), written);
@@ -205,7 +205,7 @@ proptest! {
         for second in 0..said {
             talks[0].say(&words("mine"), at(i64::try_from(second).expect("small"))).expect("said");
         }
-        meet(&mut talks);
+        meet(&mut talks, 0);
         let before = said_by(&talks[0], &ada());
         let target = talks[0].said().keys().next().expect("a message").name;
         let prints = harms.iter().flat_map(|which| harm(*which, target)).collect();
@@ -215,7 +215,7 @@ proptest! {
         prop_assert_eq!(&said_by(&talks[0], &ada()), &before);
         prop_assert!(talks[0].going().is_empty());
         prop_assert_eq!(said_by(&talks[1], &ada()), before);
-        meet(&mut talks);
+        meet(&mut talks, 0);
         prop_assert_eq!(talks[0].said(), talks[1].said());
     }
 
@@ -292,13 +292,14 @@ proptest! {
     fn prints_that_are_no_objects_change_nothing_that_is_read(prints in prop::collection::vec(".*", 0..5)) {
         let mut talks = two();
         talks[0].say(&words("good night"), at(1)).expect("said");
-        meet(&mut talks);
+        meet(&mut talks, 0);
         let before = talks[0].said().clone();
         let mut letter = told(&talks[1]);
         letter.prints = prints;
         let answers = talks[0].hear(vec![letter]);
         prop_assert_eq!(talks[0].said(), &before);
-        prop_assert_eq!(answers, Vec::new());
+        // A letter that begins is answered, and there is nothing to send.
+        prop_assert_eq!(answers.iter().map(|answer| answer.prints.len()).sum::<usize>(), 0);
     }
 }
 
@@ -362,12 +363,37 @@ fn a_program_that_lost_everything_gets_the_talk_again() {
     let mut talks = two();
     talks[0].say(&words("one"), at(1)).expect("said");
     talks[1].say(&words("two"), at(2)).expect("said");
-    meet(&mut talks);
+    meet(&mut talks, 0);
     let whole = talks[0].said().clone();
     let [_, empty] = two();
     talks[1] = empty;
-    meet(&mut talks);
+    meet(&mut talks, 0);
     assert_eq!(*talks[1].said(), whole);
+}
+
+/// "Arrived" under a message speaks for all before it too, so a later one that arrived does not get it first.
+#[test]
+fn a_lost_message_keeps_the_later_ones_from_saying_that_they_arrived() {
+    let mut talks = two();
+    talks[0].say(&words("before"), at(0)).expect("said");
+    meet(&mut talks, 0);
+    let [mut ada, mut bo] = talks;
+    ada.say(&words("lost"), at(1)).expect("said");
+    let second = ada.say(&words("later"), at(2)).expect("said");
+    let answer = bo.hear(second);
+    let resent = ada.hear(answer);
+    let through = |talk: &Talk| {
+        let said = talk.said().keys();
+        said.map(|place| talk.arrived_through(place))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (ada.going().len(), through(&ada)),
+        (1, vec![true, false, false])
+    );
+    let answer = bo.hear(resent);
+    ada.hear(answer);
+    assert_eq!(through(&ada), [true, true, true]);
 }
 
 #[test]

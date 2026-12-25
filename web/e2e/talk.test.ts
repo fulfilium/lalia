@@ -38,7 +38,11 @@ after(() => bos.close())
 const bo = bos.page
 await bo.viewport(...PHONE)
 
-const act = (who: Page, words: string): Promise<void> => who.clickText("button", words)
+// A press within half a second after its button moved is no press, so wait as long as a person takes to aim.
+const act = async (who: Page, words: string): Promise<void> => {
+  await new Promise(done => setTimeout(done, 600))
+  await who.clickText("button", words)
+}
 const says = (who: Page, words: string): Promise<void> => who.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`)
 const quiet = (who: Page, words: string): Promise<void> => who.waitFor(`!document.body.innerText.includes(${JSON.stringify(words)})`)
 const type = async (who: Page, selector: string, words: string): Promise<void> => {
@@ -56,7 +60,12 @@ const talk = `[...document.querySelectorAll(".said .message")].map(it =>
   (it.classList.contains("mine") ? "mine: " : "theirs: ") + it.querySelector(".bubble").textContent)`
 const reads = (who: Page, lines: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))
-const arrived = (who: Page): Promise<void> => says(who, "Everything you wrote has arrived.")
+// What stands under each of this person's own messages: "Arrived", under the last one that got there, or nothing.
+const under = `[...document.querySelectorAll(".said .message.mine")].map(it => it.querySelector(".under").textContent)`
+const stands = (who: Page, words: readonly string[]): Promise<void> =>
+  who.waitFor(`JSON.stringify(${under}) === ${JSON.stringify(JSON.stringify(words))}`).catch(async () => assert.deepEqual(await who.evaluate(under), words))
+// All that this person wrote has arrived, which the talk says once, under the last message.
+const arrived = (who: Page): Promise<void> => who.waitFor(`${under}.at(-1) === "Arrived" && ${under}.slice(0, -1).every(it => it === "")`)
 const picture = async (name: string, who: Page): Promise<void> => {
   const still = "document.getAnimations().every(it => it.playState === 'finished')"
   await who.scrollSettled()
@@ -111,9 +120,12 @@ const anew = async (): Promise<void> => {
     await says(who, NOBODY)
   }
 }
-// Two people in one room.
+// Two people in one room, on two new phones.
 const meet = async (): Promise<void> => {
   await anew()
+  await meetNow()
+}
+const meetNow = async (): Promise<void> => {
   await act(ada, "Invite someone")
   await opens(bo, await link(ada))
   await says(bo, "One more step")
@@ -159,9 +171,9 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await write(bo, "I wrote this offline")
   await says(bo, AWAY)
   await reads(ada, ["mine: Good night", "theirs: Sleep well", "mine: Are you awake"])
-  await says(ada, "1 message has not arrived yet.")
+  await stands(ada, ["Arrived", ""])
   await reads(bo, ["theirs: Good night", "mine: Sleep well", "mine: I wrote this offline"])
-  await says(bo, "1 message has not arrived yet.")
+  await stands(bo, ["Arrived", ""])
   await picture("on-its-way", ada)
   await picture("no-network", bo)
 
@@ -173,13 +185,10 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   const adas = ["mine: Good night", "theirs: Sleep well", "mine: Are you awake", "theirs: I wrote this offline"]
   const both = ["theirs: Good night", "mine: Sleep well", "theirs: Are you awake", "mine: I wrote this offline"]
   await reads(ada, adas)
-  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived: that
-  // is said at once, and the message waits, so nothing moves under him.
-  await bo.waitFor(line("1 new"))
-  await reads(bo, both.filter(said => said !== "theirs: Are you awake"))
-  await arrived(bo)
-  await act(bo, "Show")
+  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived, so
+  // it answers him, and all of it is shown.
   await reads(bo, both)
+  await arrived(bo)
   await picture("both-back", bo)
   assert.equal(await ada.evaluate("document.title"), "Talk")
   // No address that a server saw holds a part of either link.
@@ -197,6 +206,34 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await ada.viewport(1280, 800)
   await picture("wide", ada)
   await ada.viewport(...PHONE)
+
+  // The link of an answer is for the phone that sent the invite, and no other.
+  await anew()
+  await opens(bo, answer)
+  await says(bo, "This code is for the phone that sent the invite")
+  await picture("not-mine", bo)
+})
+
+// The streams that a page has asked the relay for.
+const streams = (wire: () => readonly { readonly url: string }[]): number => wire().filter(({ url }) => url.includes("?after=")).length
+
+scene("the relay loses one answer, and the talk heals with no second connection", async () => {
+  await anew()
+  const wires = [await ada.wire(), await bo.wire()]
+  await meetNow()
+  const open = wires.map(streams)
+  // Bo's answer to what Ada writes is taken from him and reaches nobody.
+  await bo.holdRequests([RELAY])
+  await write(ada, "Are you there")
+  await reads(bo, ["theirs: Are you there"])
+  await bo.untilHeld(1)
+  await bo.resumeRequests()
+  await stands(ada, [""])
+  await picture("answer-lost", ada)
+  await write(bo, "Yes")
+  await arrived(ada)
+  await reads(ada, ["mine: Are you there", "theirs: Yes"])
+  assert.deepEqual(wires.map(streams), open)
 })
 
 scene("what is written while the other phone is shut stands there when it opens", async () => {
@@ -379,10 +416,42 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await reads(ada, ["theirs: It is me"])
   // An invite of somebody else does not take the place of the talk.
   await opens(ada, invite.replace(/invite\.(.)/, (_, digit: string) => `invite.${digit === "0" ? 1 : 0}`))
-  await says(ada, "One talk at a time")
+  await says(ada, "There is room for one talk here")
   await picture("busy", ada)
   await act(ada, "Back to the talk")
   await reads(ada, ["theirs: It is me"])
+})
+
+scene("a talk that the phone will not let go of stays, and the page says so", async () => {
+  await meet()
+  const wire = await bo.wire()
+  await write(ada, "Good night")
+  await reads(ada, ["mine: Good night"])
+  await write(bo, "Sleep well")
+  await reads(ada, ["mine: Good night", "theirs: Sleep well"])
+  // A letter that cannot be opened, which the person has said that they know of.
+  const mailbox = wire().find(({ url, status }) => status === 204 && url.length === 33)?.url
+  assert.ok(mailbox !== undefined)
+  await fetch(new URL(mailbox, RELAY), { method: "POST", body: "nobody sealed this" })
+  await says(ada, "Something arrived that could not be opened")
+  await act(ada, "All right")
+  await ada.evaluate(`IDBObjectStore.prototype.clear = () => { throw new DOMException("no", "UnknownError") }`)
+  await act(ada, "Leave this talk")
+  await act(ada, "Leave")
+  await says(ada, "Not removed: this phone did not let go of it.")
+  await reads(ada, ["mine: Good night", "theirs: Sleep well"])
+  await picture("leave-refused", ada)
+  // The stream that opens again reads on, and what the person has put away stays away.
+  await write(bo, "Still here")
+  await reads(ada, ["mine: Good night", "theirs: Sleep well", "theirs: Still here"])
+  await quiet(ada, "could not be opened")
+
+  // It is all still there, and a page that starts again can forget it.
+  await ada.reload()
+  await reads(ada, ["mine: Good night", "theirs: Sleep well", "theirs: Still here"])
+  await act(ada, "Leave this talk")
+  await act(ada, "Leave")
+  await says(ada, NOBODY)
 })
 
 scene("two pages of one person hold one talk", async () => {

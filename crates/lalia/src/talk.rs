@@ -65,8 +65,8 @@ pub struct Talk {
     them: PublicKey,
     shelf: Rc<Shelf<Event>>,
     said: Rc<BTreeMap<Place, Words>>,
-    /// My messages that the other person's program has not said that it has.
-    going: Rc<BTreeSet<Hash>>,
+    /// My messages that the other person's program has not said that it has, in the talk's order.
+    going: Rc<BTreeSet<Place>>,
     taken: Taken,
 }
 
@@ -174,8 +174,15 @@ impl Talk {
 
     /// My messages that have not arrived.
     #[must_use]
-    pub fn going(&self) -> &BTreeSet<Hash> {
+    pub fn going(&self) -> &BTreeSet<Place> {
         &self.going
+    }
+
+    /// Whether my message at `place` has arrived, and all that I wrote before it. Only that can be said under one message
+    /// for all before it.
+    #[must_use]
+    pub fn arrived_through(&self, place: &Place) -> bool {
+        self.going.first().is_none_or(|missing| place < missing)
     }
 
     #[must_use]
@@ -224,7 +231,7 @@ impl Talk {
             name: written[0],
             root: self.me.public().clone(),
         };
-        Rc::make_mut(&mut self.going).insert(place.name);
+        Rc::make_mut(&mut self.going).insert(place.clone());
         Rc::make_mut(&mut self.said).insert(place, words.clone());
         Ok(letters.into_values().collect())
     }
@@ -262,10 +269,10 @@ impl Talk {
             let Some(message) = message(write.name, write.event, me) else {
                 continue;
             };
-            said.extend([message]);
             if !write.with.contains(&arrived) {
-                going.insert(write.name);
+                going.insert(message.0.clone());
             }
+            said.extend([message]);
         }
         let sight_of_me = self.me.shown(&self.genesis).read_by(them);
         let mut taken = Taken::Nobody;

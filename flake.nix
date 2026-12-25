@@ -3,7 +3,7 @@
 
   inputs = {
     # One revision of Prosopon: the one that Cargo.toml names.
-    prosopon.url = "github:fulfilium/prosopon/54cea8397b80895e64e0df1e883e5164ee26c629";
+    prosopon.url = "github:fulfilium/prosopon/4f087849cf49eebcb5989a62e4166e0875d342f4";
     nixpkgs.follows = "prosopon/nixpkgs";
     flake-utils.follows = "prosopon/flake-utils";
   };
@@ -31,11 +31,14 @@
           program = toString (pkgs.writeShellScript "lalia" ''
             trap 'kill $(jobs -p)' EXIT
             ${pkgs.nodejs_24}/bin/node ${./relay/relay.mjs} > /dev/null &
-            ${pkgs.nodejs_24}/bin/node ${page}/serve.mjs ${page} "''${1:-8788}" &
+            ${(framework.appOf page).program} "$@" &
             wait -n
           '');
           meta.description = "Serve the talk and its relay on this machine";
         };
+
+        # `nix run .#check` runs what CI runs, part by part, or the parts that are named.
+        apps.check = framework.check;
 
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [ cargo rustc rustfmt clippy esbuild typescript nodejs_24 chromium zbar ];

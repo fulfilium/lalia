@@ -1,5 +1,5 @@
-//! What this device keeps: a set of things that only grows until the person leaves. Neither their order nor a repeat says
-//! anything, so what two pages of one person kept is joined. Most things are the talk's own, which its shelf reads and
+//! What this device keeps: a set of things that grows until the person leaves, but that a new state of the seat takes the
+//! place of the old one. Neither their order nor a repeat says anything, so what two pages of one person kept is joined. Most things are the talk's own, which its shelf reads and
 //! writes. The rest are a [`Fact`] each.
 
 use prodrome_json::FromJson;
@@ -12,7 +12,7 @@ use crate::meeting::Kept;
 #[derive(Serialize, FromJson)]
 #[serde(rename_all = "snake_case")]
 pub enum Fact {
-    /// Each state that the seat had. The greatest holds.
+    /// A state of the seat. Of those that the device holds, the greatest is the seat.
     Seat(Kept),
     /// The last of some letters, whose objects were kept with it. The greatest holds.
     Read(Position),

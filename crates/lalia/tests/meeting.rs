@@ -9,7 +9,7 @@ use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
 use lalia::said::Words;
 use lalia::talk::{Taken, Talk, name_of};
 use proptest::prelude::*;
-use prosopon::{Effect, Thing};
+use prosopon::{Effect, Root, Thing};
 use viewtree::Runtime;
 use viewtree::program::Hearing;
 
@@ -44,6 +44,48 @@ fn seated(whom: Whom) -> Device {
     Device::Talk(Box::new(seat), Vec::new())
 }
 
+fn things<'a>(roots: impl IntoIterator<Item = &'a Root>) -> Vec<Thing> {
+    roots.into_iter().map(|root| root.thing.clone()).collect()
+}
+
+/// What a device that does `effects` holds then.
+fn holds(device: &mut Vec<Thing>, effects: &[<Lalia as viewtree::Program>::Effect]) {
+    for effect in effects {
+        if let Effect::Keep { roots, instead, .. } = effect {
+            device.retain(|thing| !instead.contains(&thing.name()));
+            for thing in things(roots) {
+                if !device.contains(&thing) {
+                    device.push(thing);
+                }
+            }
+        }
+    }
+}
+
+/// A new state of a seat replaces the old one, also when the device has not yet said that it has the old one.
+#[test]
+fn the_device_holds_one_state_of_a_seat() {
+    for heard in [true, false] {
+        let mut device = Vec::new();
+        let mut ada = phone(empty(ada()), None);
+        holds(&mut device, &ada.own(Msg::Invite).effects);
+        if heard {
+            ada.own(Msg::Added(Held::read(&device)));
+        }
+        let mut bo = phone(empty(bo()), Some(&shows(&ada)));
+        ada.own(Msg::Numbers(numbers_of(&people::bo())));
+        let offer = Msg::Heard(delivered(&[tells(&mut bo)]));
+        let read = viewtree::Covered::default();
+        let taken = ada.hear(offer, Hearing::Reading, &read).0.effects;
+        holds(&mut device, &taken);
+        assert!(is_talking(&ada));
+        let seats = device
+            .iter()
+            .filter(|thing| Held::read(std::slice::from_ref(thing)).seat.is_some());
+        assert_eq!(seats.count(), 1);
+    }
+}
+
 /// The part after `#` of the link that a phone shows.
 fn shows(phone: &Phone) -> String {
     let link = phone.model().link().expect("a code");
@@ -63,15 +105,13 @@ fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
         };
         Some(body.letter)
     });
-    let [_, whole] = arrived(&bodies.collect::<Vec<_>>());
-    whole.letters()
+    arrived(&bodies.collect::<Vec<_>>()).letters
 }
 
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
     let covered = viewtree::Covered::default();
-    let heard = delivered(&[letter]).map(Msg::Heard);
-    let hear = |msg| phone.hear(msg, Hearing::Reading, &covered).0.effects;
-    let effects = heard.into_iter().flat_map(hear).collect();
+    let heard = Msg::Heard(delivered(&[letter]));
+    let effects = phone.hear(heard, Hearing::Reading, &covered).0.effects;
     phone.apply();
     letters(effects)
 }
@@ -180,17 +220,15 @@ fn an_invite_that_was_used_is_used_after_a_reload_too() {
     let mut effects = first.effects;
     let offer = tells(&mut third);
     let told = hears(&mut ada, offer).pop().expect("a letter");
-    for delivery in delivered(&[told]) {
-        let read = viewtree::Covered::default();
-        let heard = third.hear(Msg::Heard(delivery), Hearing::Reading, &read);
-        effects.extend(heard.0.effects);
-    }
+    let read = viewtree::Covered::default();
+    let heard = third.hear(Msg::Heard(delivered(&[told])), Hearing::Reading, &read);
+    effects.extend(heard.0.effects);
     assert!(matches!(third.model().stage, Stage::Late { .. }));
     let kept = effects.into_iter().filter_map(|effect| match effect {
-        Effect::Keep { things, .. } => Some(things),
+        Effect::Keep { roots, .. } => Some(roots),
         _ => None,
     });
-    let held = Held::read(&kept.flatten().collect::<Vec<_>>());
+    let held = Held::read(&things(&kept.flatten().collect::<Vec<_>>()));
     let seat = held.seat.and_then(|seat| seat.read(held.read));
     let seat = seat.expect("a seat");
     let again = phone(Device::Talk(Box::new(seat), held.talk), None);
@@ -325,11 +363,7 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
         .iter()
         .copied()
         .chain((0..9).map(|step| (step % 3, 3, false)));
-    for (step, (from, to, lost)) in all_told.enumerate() {
-        if step == steps.len() {
-            // A letter that did not reach the relay ends the connection, and the next one tells again.
-            guests[0].hear(inviter.tell());
-        }
+    for (from, to, lost) in all_told {
         let letters = guests[from].tell();
         let answers = match guests.get_mut(to) {
             Some(guest) => guest.hear(letters),
@@ -382,7 +416,7 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let (page, first) = Runtime::<Lalia>::start(flags);
     assert!(is_talking(&page));
     let sits = |effect: &_| match effect {
-        Effect::Keep { things, .. } => Held::read(things).seat.is_some(),
+        Effect::Keep { roots, .. } => Held::read(&things(roots)).seat.is_some(),
         _ => false,
     };
     assert!(first.effects.iter().any(sits));
@@ -454,11 +488,9 @@ fn kept_facts_say_the_same_in_any_order() {
     };
     let taken = seat(Whom::TakenBy(bo().public().clone()));
     let read = |position: &str| {
-        let frame = r#"{"type":"Whole","letters":[],"unopened":0}"#;
-        let Some(Delivery::Whole { read, .. }) = Delivery::read(frame, position.to_owned()) else {
-            panic!("it is a whole delivery")
-        };
-        read
+        let frame = r#"{"letters":[],"unopened":0}"#;
+        let delivery = Delivery::read(frame, position.to_owned());
+        delivery.expect("a delivery").read
     };
     let facts: [Thing; 5] = [
         Fact::Seat(Kept::from(&taken)).into(),

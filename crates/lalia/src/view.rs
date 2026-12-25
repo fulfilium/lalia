@@ -4,13 +4,13 @@ use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Tone, Write, button,
-    code, column, disclosure, field, label, line, page as frame, pinned, talk,
+    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Reached, Tone, Write,
+    button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
-use prodrome::sign::PublicKey;
 use prosopon::Keeping;
 use viewtree::Attr::Data;
 use viewtree::kit::para;
+use viewtree::node::Handler;
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
@@ -27,9 +27,15 @@ const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
+/// Said under the last message that the other person's program holds with all before it.
+const ARRIVED: &str = "Arrived";
+
 const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
 
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
+
+pub(crate) const NOT_REMOVED: &str =
+    "Not removed: this phone did not let go of it. It is all still here.";
 
 const NO_ROOM: &str =
     "This phone could not keep that. Free some space, or it is gone when you close this page.";
@@ -51,7 +57,7 @@ pub fn page(model: &Model) -> Page {
     };
     match &model.stage {
         // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
-        Stage::Left => frame(
+        Stage::Left(_) => frame(
             "Talk",
             Back::Nowhere,
             label("Removing this talk from this phone…"),
@@ -128,19 +134,18 @@ fn answered(open: Option<Fold>) -> Page {
         )
         .with("back", button("Back to the invite", Go::Act(Msg::Decline)));
     let body = column([
-        (
-            "then",
-            label(
-                "Did you just point your camera at their phone? Then it is them, and the talk can open.",
-            ),
-        ),
+        ("then", label("Then it is them, and the talk can open.")),
         (
             "no",
             folded(open, Fold::Elsewhere, "No, the link came in a message", no),
         ),
     ]);
     let body = Body::Acting(body, "Yes, open the talk".into(), Ok(Go::Act(Msg::Take)));
-    frame("Is it them?", Back::Nowhere, body)
+    frame(
+        "Did you just point your camera at their phone?",
+        Back::Nowhere,
+        body,
+    )
 }
 
 /// The page of a person who opened an invite, until the one who sent it has taken them.
@@ -164,10 +169,7 @@ fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
 /// who changed the invite on its way, so the page asks for what only the other person's own voice can tell.
 fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
     let body = column([
-        (
-            "how",
-            label("Has the talk opened on their phone? Read them these numbers, and ask."),
-        ),
+        ("how", label("Read them these numbers, and ask.")),
         ("numbers", para("numbers", numbers.to_string().as_str())),
         (
             "call",
@@ -186,7 +188,7 @@ fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
     ]);
     let act = Ok(Go::Act(Msg::TheirsOpened));
     let body = Body::Acting(body, "Yes, it has opened".into(), act);
-    frame("Is it open?", Back::Nowhere, body)
+    frame("Has the talk opened on their phone?", Back::Nowhere, body)
 }
 
 fn stop(open: Option<Fold>, words: &str, then: &str) -> Page {
@@ -234,13 +236,13 @@ fn astray(why: Astray) -> Page {
             "Go on",
         ),
         Astray::Busy => (
-            "One talk at a time",
+            "There is room for one talk here",
             "To answer the new invite, leave this talk first. Then open the invite again.",
             "Back to the talk",
         ),
         Astray::NotMine => (
-            "Not for this phone",
-            "This code is for the phone that sent the invite. Open it there, in the browser that shows the invite. Or call each other, and use the numbers.",
+            "This code is for the phone that sent the invite",
+            "Open it there, in the browser that shows the invite. Or call each other, and use the numbers.",
             "Go on",
         ),
     };
@@ -259,7 +261,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         Answered::In,
         0,
         "Say the first word.",
-        chat.talk.me(),
+        &chat.talk,
         message,
         Place::row,
         // For a message that was refused. Nobody refuses one here.
@@ -284,7 +286,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         loss(keeping),
         away(model.network, words),
     ]);
-    let body = view! { Div "talking" [leave, messages, arrived(&chat.talk)] };
+    let body = view! { Div [leave, messages] };
     let body = Body::Writing(body, write(chat));
     view! { Div [frame("Talk", Back::Nowhere, body), foot] }
 }
@@ -325,34 +327,27 @@ fn write(chat: &Chat) -> Write<Msg> {
         &*chat.draft,
     );
     let send = match chat.words() {
-        Ok(_) => Ok(Go::Press(When::Release, Msg::Send)),
+        Ok(_) => Ok(Go::Press(
+            When::Release,
+            Handler::new((), |(), at| Msg::Send(at)),
+        )),
         Err(Unfit::Blank) => Err("Write a message first".to_owned()),
         Err(Unfit::TooLong) => Err(TOO_LONG.to_owned()),
     };
     Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
 }
 
-fn message(place: &Place, words: &Words, me: &PublicKey) -> Message {
-    let by = if place.root == *me {
-        By::Me
-    } else {
+fn message(place: &Place, words: &Words, talk: &Talk) -> Message {
+    let by = if place.root != *talk.me() {
         By::Other("Them".to_owned())
+    } else if talk.arrived_through(place) {
+        By::Me(Reached::Further(ARRIVED.to_owned()))
+    } else {
+        By::Me(Reached::Saved)
     };
     Message {
         by,
         at: Moment(place.at.and_utc().timestamp_millis()),
         words: words.as_str().to_owned(),
     }
-}
-
-/// What the library's messages have no place for yet: whether mine have arrived.
-fn arrived(talk: &Talk) -> Page {
-    let mine = talk.said().keys().any(|place| place.root == *talk.me());
-    let words = match talk.going().len() {
-        0 if mine => "Everything you wrote has arrived.".to_owned(),
-        0 => String::new(),
-        1 => "1 message has not arrived yet.".to_owned(),
-        going => format!("{going} messages have not arrived yet."),
-    };
-    para("arrived", words.as_str())
 }
