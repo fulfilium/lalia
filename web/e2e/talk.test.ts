@@ -237,11 +237,6 @@ scene("the relay loses one answer, and the talk heals with no second connection"
   assert.deepEqual(wires.map(streams), open)
 })
 
-// Every post of this page waits, until `answerPosts` answers it as a relay that will not take it.
-const posts = `{ const real = fetch; const held = window.heldPosts = []; window.fetch = (url, init) => init?.method === "POST"
-  ? new Promise(answer => held.push(() => answer(new Response("", { status: 413 })))) : real(url, init)
-  window.answerPosts = () => { window.fetch = real; held.splice(0).forEach(it => it()) } }`
-
 scene("\"Send\" takes the next message while the last one is on its way, and each arrives once", async () => {
   await meet()
   await bo.navigate("about:blank")
@@ -267,16 +262,14 @@ const refusals = (who: Page, marks: readonly boolean[]): Promise<void> => shows(
 scene("a message that the relay will not take says so under it, and \"Try again\" sends it", async () => {
   await meet()
   await bo.navigate("about:blank")
-  await ada.evaluate(posts)
+  await ada.refuseRequests([RELAY], "the relay will not take it")
   await write(ada, "Are you there")
   await write(ada, "Good night")
   await reads(ada, ["mine: Are you there", "mine: Good night"])
-  await refusals(ada, [false, false])
-  await ada.waitFor("window.heldPosts.length === 2")
-  await ada.evaluate("window.answerPosts()")
   await refusals(ada, [true, true])
   await quiet(ada, AWAY)
   await picture("refused", ada)
+  await ada.resumeRequests()
   await act(ada, "Try again")
   await refusals(ada, [false, false])
   await bo.navigate(address)
