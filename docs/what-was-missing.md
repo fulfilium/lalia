@@ -821,6 +821,26 @@ reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
 - **Did:** the scene puts its own `fetch` over the page's, which answers 413.
 - **Would serve:** the header on the refusal.
 
+### 61. The keyboard's ring on a fold is drawn over its words
+
+- **Cost:** "Leave this talk" with the keyboard looks struck at both ends. Seen with prosopon#184.
+- **Wanted:** a ring round the fold that touches neither its words nor its mark.
+- **Looked:** `.fold:focus-visible` in `components.css`: `outline-offset: -3px`, for a fold whose ring the sides of its
+  holder would cut. A fold has no room at its sides, so on a page the ring runs through the "L" and the tip of the mark.
+- **Did:** nothing.
+- **Would serve:** the inset ring only where a holder cuts it (a sheet, a list on a raised ground), or a fold with room
+  at its sides that the layout takes back, as a quiet button has with `--pull`.
+
+### 62. The ring of "Try again" covers the reason above it
+
+- **Cost:** a person who reaches "Try again" with the keyboard reads "Not sent." through a line. It was so before
+  prosopon#184 too.
+- **Wanted:** the reason and the button, each clear of the other.
+- **Looked:** `.button` under a refused message in `components::talk`. The button is as high as a thumb needs, and its
+  box begins over the words of the reason.
+- **Did:** nothing.
+- **Would serve:** room between `refused` and the button of at least what the button reaches above its words.
+
 ## How long the way was
 
 I kept no clock for each step, so this is counted from the entries and the commits. From Prosopon's `README.md` to a
