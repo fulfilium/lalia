@@ -26,15 +26,16 @@ arrived x     = the other program has reported x and my signature on it
 
 ## The hypothesis: is the other person's program a keeper of a `Shelf`?
 
-In meaning, yes. In the types of Prosopon `e96b104`, no. We ran a `Shelf` over this chat's own events to check. Since
-Prosopon `22cb4d7` a shelf speaks the Prodrome's exchange, so the last four rows of the table hold no more. The first
-three do.
+Yes. In the types of Prosopon `e96b104` it was not yet, and what follows says what stood in the way. We ran a `Shelf`
+over this chat's own events to check. Since Prosopon `54cea83` there is a shelf whose writers sign
+(`prosopon_store::signed::Shelf`), no row of the table holds any more, and this chat stands on it: see "The talk stands on
+the library's shelf".
 
 What holds: ada seals a message, bo's shelf joins the object, ada's shelf joins an answer with bo's heads and no object,
 and the message settles. "Arrived" is "settled, under the other side's heads". The function that decides it
 (`prosopon_store::covers`) is the one that the exchange needs.
 
-What stops it, in the order of weight:
+What stopped it, in the order of weight:
 
 | Place | What it does | Why a talk cannot use it |
 |---|---|---|
@@ -46,8 +47,8 @@ What stops it, in the order of weight:
 | `Shelf::own` | Holds the writes sealed since the shelf was made | After a reload the message is held, and it is no longer an own write: it has no mark, and it is not sent again. |
 | `Shelf::join` | Believes the name beside a text until it reads the text | One bad name refuses the whole message with the good objects in it. A false text under a true name is accepted, and then the true text for that name is not taken when it arrives. A keeper is trusted; a stranger is not. |
 
-So the chat does not use a `Shelf`, and it does not bend to look like one. What would make the two one thing is in
-[`what-was-missing.md`](what-was-missing.md).
+So the first chat had no `Shelf`, and did not bend to look like one. What would make the two one thing went into
+[`what-was-missing.md`](what-was-missing.md), and the library then built it.
 
 ## The types
 
@@ -55,9 +56,10 @@ So the chat does not use a `Shelf`, and it does not bend to look like one. What 
 - `Says::Said { text }`: the one event.
 - `Letter`: the library's `exchange::Letter<SignedReport>`, a message between programs. It is parsed once, at the edge.
   A text that is no letter is no value of the type, and nothing past the edge sees it.
-- `Talk`: my secret key, the other's root key, the prints, and the reading of them. `say`, `tell` and `hear` are its
-  three operations. The library computes the name of a print from its text.
-- `By::Me(Reached) | By::Them`: whose message it is. Only a message of mine has a mark.
+- `Talk`: my key, the other's root key, the library's shelf, and the reading of it. `say`, `tell` and `hear` are its
+  three operations, and `join` and `unkept` are for the device.
+- The reading is a map from `Place` to `Words`, and beside it the names of my messages that have not arrived. Whose a
+  message is stands in its place, so nothing says it twice.
 
 **The one general piece** is the exchange: `tell` and `hear` over a set of objects. It names no message, so it belongs
 in a library. It was written here first, and since the Prodrome `861b2f4` the library has it.
@@ -75,7 +77,7 @@ delivered messages, and a conflict rule.
 two sets, so nothing about it is stored. *Law:* hearing a letter twice is hearing it once, and the order of letters does
 not matter for what is held. *By construction:* it has one parser and no other way in. *What goes:* acknowledgements.
 
-**The two reports.** The library's `Peer` keeps both now. *Meaning:* the last one is what the other program says it holds
+**The two reports.** The library's shelf keeps both now. *Meaning:* the last one is what the other program says it holds
 now, and `reached` is everything that it has ever said it holds. *Already there:* one could be thought to be the other, and the
 frontier of a `Shelf` makes that mistake. A mark must never go away, so it needs the union. What to send must follow a
 store that was lost, so it needs the last report. *Law:* `reached` is a monotone join, and the last report is one value.
@@ -87,14 +89,11 @@ unsorted talk cannot be written. *What goes:* a sort at each place that shows me
 
 ## What the person sees
 
-The pictures are drawings with the library's own components at 390 points of width, made before the page. The codes and
-numbers in them are samples. The two
-pages of answering by voice are pictures of the built page. The states of the talk itself are in the scene's pictures.
+The pictures are of the built page at 390 points of width, made by the scenes in `web/e2e/`.
 
 **One page has one main act.** What a person seldom wants stands in a fold: a line that opens. Under it stands the
 truth about what the press does, and then the button, which is red when it takes the talk or the invite from the
-phone. The acts in the lines at the foot are quiet. "Back to the invite" is as strong as the "yes" beside it, because
-it is the safe one for a person who came to it. "Leave" is two presses with the truth between them, and no page needs
+phone. Every other act is quiet. "Leave" is two presses with the truth between them, and no page needs
 a way back.
 
 | | |
@@ -112,7 +111,7 @@ a way back.
 | **The invite was already used.** | <img src="drawings/invite-used.png" width="260"> |
 | **An invite, when there is a talk already.** | <img src="drawings/busy.png" width="260"> |
 | **Something could not be opened**. | <img src="drawings/not-opened.png" width="260"> |
-| **The relay has not been reached**. Its words are shorter now: see part 3. | <img src="drawings/relay-away.png" width="260"> |
+| **The relay is not reached**. | <img src="drawings/relay-away.png" width="260"> |
 
 What changed between the first drawing and these: the Send button was unavailable while the box was empty, and it said
 why. It then changed its size and its line at the first letter, so the box moved under the finger. Now the button is
@@ -123,13 +122,14 @@ list's items are, and now they are plain text.
 
 | State | What the person sees |
 |---|---|
-| Before | The box and "Send". |
+| Before | The box, and "Send" in grey until there is something to send. |
 | Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk is at its end. |
-| Tapped with an empty box | The caret goes in the box. Nothing else changes. |
 | On its way | The same as "just tapped". Nothing spins, because nothing is wanted of the person. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
+| Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The line goes when a later message was kept, because all that waits is kept with it. |
+| Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
 | Refused | Nobody else can refuse it. When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
-| Done | "arrived" stands after the time. The message does not move. |
+| Done | One line under the talk: "Everything you wrote has arrived." Until then it says how many messages have not. No message moves. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
 
 ### The states of receiving one
@@ -139,20 +139,21 @@ list's items are, and now they are plain text.
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
 | It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
-| It comes with the word that a message of theirs arrived | It stands in its place at once, and what is below it moves down by one. |
+| It comes with the word that a message of theirs arrived | The word is said at once. The message waits behind the same line. |
 | It belongs above what they see | Nothing moves. The same line. |
 
 The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the
 exchange goes on while a person reads, and only the picture waits. Coming to the message answers the line, and so does
 "Show".
 
-Writing also shows what waits. While the page is behind, the page's older talk and the talk now each write the message
-on top of what they hold, so they make two objects, and the one on the page would never say "arrived". So the library
-names what was written, and the page tells a state that holds it. The library then shows the talk as it is.
+Only the messages wait. The lines at the foot, and the one that says what has arrived, are always of now.
+
+Writing also shows what waits, so nobody answers without having seen what the other wrote. The library names what was
+written, and the page tells a state that holds it. The library then shows the talk as it is.
 
 ### Two simplicities
 
-*Behavior.* The person learns one mark and one line. There is one way to send. An error speaks only when the person
+*Behavior.* The person learns two lines. There is one way to send. An error speaks only when the person
 can do something. *Code.* The talk is read again as a whole after each change, which is
 simple and costs time in a long talk. Part 2 keeps a talk over a reload, so it measures this and does better: see
 "Time" there. *Where both differ:* a message that waits costs the person one line and one press, and the code nothing
@@ -174,7 +175,7 @@ shown    = a value that only the code of the answer holds, and no letter
 sight    = hash of shown and the root of who took     only who read the code can make it, and for one root alone
 taken    = the greatest of what the inviter's root has signed:  nobody < another < me by voice < me by sight
 numbers  = 16 digits of the hash of the talk's nonce and both roots, in the order inviter, answerer
-device   = a set of facts: each state that the seat had, what I wrote, and what letters brought
+device   = a set of things: each state that the seat had, how far the mailbox was read, and what the shelf keeps
 ```
 
 - **A seat is authority, and it is not in the talk.** It holds the only two facts that decide whose word is read: my
@@ -196,10 +197,9 @@ device   = a set of facts: each state that the seat had, what I wrote, and what 
   page asks whether the talk has opened on the other person's phone, which only that person's voice can say.
 - **Another phone** is a key that registers itself in the talk and belongs to neither of the two. The person who invited
   is told, because it can read the talk.
-- **What the device keeps is a join too.** It is a set of facts that only grows until the person leaves
-  (`crates/lalia/src/device.rs`), and the library keeps it (`Effect::Keep`). A fact is a state of the seat, the prints
-  that I wrote, or what letters brought: prints, reported names, and the last of these letters. The greatest state of the
-  seat holds, and the greatest letter. So the relay gives a later letter a greater name.
+- **What the device keeps is a join too.** It is a set of things that only grows until the person leaves, and the library
+  keeps it (`Effect::Keep`). The shelf names its own things. The chat adds two kinds (`crates/lalia/src/device.rs`): a
+  state of the seat, and the last letter that was read. The greatest state of the seat holds, and the greatest letter. So the relay gives a later letter a greater name.
 
 ### The reviewer's questions
 
@@ -282,9 +282,9 @@ by any third key.
 stored or sent. *Law:* both phones show the same numbers exactly when they hold the same two roots. *By construction:*
 the inviting page has no way to draw them. *What goes:* two buttons and a page.
 
-**The device's store.** *Meaning:* a set of facts that only grows. *Already there:* it is the talk's own
-set. *Law:* storing in any order, twice, or from two tabs gives the same set. *By construction:* a fact's name is
-its place. *What goes:* saving and loading a talk as one document, which two tabs would overwrite.
+**The device's store.** *Meaning:* a set of things that only grows. *Already there:* it is the talk's own
+set. *Law:* storing in any order, twice, or from two tabs gives the same set. *By construction:* a thing's name is
+its hash. *What goes:* saving and loading a talk as one document, which two tabs would overwrite.
 
 ### What the person sees of each act
 
@@ -311,8 +311,8 @@ page around the two phones no longer mints keys. One function opens every page.
 - The invite does not carry the three first prints. The nonce makes the genesis, and the inviter's own letter brings the
   rest, so the picture is half as large. The secret that seals the letters joins it in part 3, with the envelope that
   uses it.
-- A message rests on what its writer held (`deps`). In part 1 each message stood alone, so a report named every message.
-  Now it names one or two, and a message that is missing before another one is seen to be missing.
+- A message rested on what its writer held (`deps`), so that a report named one or two messages. Since the library's
+  shelf writes it, each message stands alone again, and a snapshot of the shelf keeps the report short.
 - A new phone is a new talk, and not a second root.
 - When a report names something that is not held here, what to send is not decided by all that was ever reported. It is
   decided by what the other person's signed events rest on. The test of the law above found the reason: a stranger with
@@ -473,7 +473,7 @@ the opening of a phone that was away one reading in place of many.
 
 ### The exchange is the library's
 
-Since the Prodrome `861b2f4` the exchange of this chat is `prodrome::exchange`. A `Talk` holds one `Peer`, for the other
+Since the Prodrome `861b2f4` the exchange of this chat is `prodrome::exchange`. The shelf holds one `Peer`, for the other
 person. What went: the rule for what the other lacks, the two reports, the signed form of a report, its JSON form, and
 the check that a text is in its one form.
 
@@ -484,8 +484,8 @@ the check that a text is in its one form.
 - After a message is written, it sends that message alone with the report. The library allows that, because the report
   stays true. `tell` would send again all that the other has not reported yet, with each message to a phone that is off.
 - After letters were heard, it sends what is owed, but not a letter that is equal to the last one it sent. This ends an
-  exchange in which each side refuses an object of the other, as two versions of this program could
-  (`an_exchange_ends_where_each_side_refuses_an_object`).
+  exchange in which each side refuses an object of the other, as two versions of this program could. The shelf keeps
+  this rule, and its test is there (`two_programs_that_share_nothing_send_one_letter_for_each_tick`).
 - There is no clock. A letter that did not reach the relay ends the stream, and the stream that opens next tells again. So
   one case is slower than before: the relay was full and dropped my letter, and I stayed connected. What the other then
   asks for goes out when I next connect or have something new to tell, and not at once (entry 47).
@@ -497,10 +497,27 @@ for somebody else says nothing to me, and the prints beside it still join.
 **Who invites has no reader yet.** Their first letter carries a report for their own key, and the other program takes its
 prints alone (entry 46). A key serves one talk, so a report needs no name of the talk.
 
-**Five questions for the last letter that was sent.** *Meaning:* a fact about the transport, and not about the talk.
+**Five questions for the last letter that was sent.** The shelf remembers it now. *Meaning:* a fact about the transport, and not about the talk.
 *Already there:* the library leaves it to the program. *Law:* the exchange ends, whatever each side refuses. *By
-construction:* every letter to the other person passes through `Talk::send`, which keeps it. *What goes:* the rule "answer
+construction:* every letter to the other person is written by the shelf, which keeps it. *What goes:* the rule "answer
 when something was new".
+
+### The talk stands on the library's shelf
+
+Since Prosopon `54cea83` a `Talk` holds a `prosopon_store::signed::Shelf`. The shelf seals a message, reads what one key
+proves, says who has it, writes the letters, and names what the device lacks.
+
+- **A talk that an older build kept is not migrated,** because nobody hosts this program and nobody has such a talk.
+- **What to keep is a difference.** After each step the page asks the device for what it has not said that it has: the seat
+  and the things of the shelf (`Model::unkept`). No step names what it changed, so none can forget it, and what the device
+  refused once is asked for again with the next message.
+- **"Could not keep that" is a reading** of the same difference and of the device's last answer (`Model::keeping`), so it
+  stands exactly as long as it is true, and the line for no connection cannot say the opposite.
+- **A delivery is heard twice,** first its reports and then all of it. A report answers the person and is shown at once.
+  What the letters bring is news and waits when it would move a message in view. The place in the mailbox is kept with the
+  second alone.
+- **Time.** In a talk of 1,000 messages my own message takes 9 ms and a letter that brings one takes 45 ms (native, release
+  build, one run). The letter took 5 ms before (entry 51). The table in part 2 is of the program before this change.
 
 ### What stays open
 
