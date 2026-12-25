@@ -823,15 +823,22 @@ reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
 
 ### 61. The keyboard's ring on a fold is drawn over its words
 
-- **Cost:** "Leave this talk" with the keyboard looks struck at both ends. Seen with prosopon#184.
-- **Wanted:** a ring round the fold that touches neither its words nor its mark.
-- **Looked:** `.fold:focus-visible` in `components.css`: `outline-offset: -3px`, for a fold whose ring the sides of its
-  holder would cut. A fold has no room at its sides, so on a page the ring runs through the "L" and the tip of the mark.
+*[prosopon#186](https://github.com/fulfilium/prosopon/pull/186) took the ring off the words and the mark. It is not all
+served: on the talk's page the top side of the ring is hidden.*
+
+- **Cost:** "Leave this talk" with the keyboard has a ring with no top.
+- **Wanted:** a ring round the fold, with all its sides, that touches neither its words nor its mark.
+- **Looked:** `components.css`. `.fold:focus-visible` now draws the ring just outside the button. `.writing > .shell-bar`
+  is sticky, has a ground of its own and `z-index: 1`, and ends where the fold begins, so it covers what is above the
+  fold.
 - **Did:** nothing.
-- **Would serve:** the inset ring only where a holder cuts it (a sheet, a list on a raised ground), or a fold with room
-  at its sides that the layout takes back, as a quiet button has with `--pull`.
+- **Would serve:** room between the head of a writing page and its body that is at least as high as the ring, so that no
+  control under the head needs a rule of its own.
 
 ### 62. The ring of "Try again" covers the reason above it
+
+*Served by [prosopon#186](https://github.com/fulfilium/prosopon/pull/186): the button stands lower, and "Not sent." is
+clear of its ring.*
 
 - **Cost:** a person who reaches "Try again" with the keyboard reads "Not sent." through a line. It was so before
   prosopon#184 too.
