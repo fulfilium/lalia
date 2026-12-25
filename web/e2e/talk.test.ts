@@ -206,6 +206,12 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await ada.viewport(1280, 800)
   await picture("wide", ada)
   await ada.viewport(...PHONE)
+
+  // The link of an answer is for the phone that sent the invite, and no other.
+  await anew()
+  await opens(bo, answer)
+  await says(bo, "This code is for the phone that sent the invite")
+  await picture("not-mine", bo)
 })
 
 // The streams that a page has asked the relay for.
@@ -410,7 +416,7 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await reads(ada, ["theirs: It is me"])
   // An invite of somebody else does not take the place of the talk.
   await opens(ada, invite.replace(/invite\.(.)/, (_, digit: string) => `invite.${digit === "0" ? 1 : 0}`))
-  await says(ada, "One talk at a time")
+  await says(ada, "There is room for one talk here")
   await picture("busy", ada)
   await act(ada, "Back to the talk")
   await reads(ada, ["theirs: It is me"])

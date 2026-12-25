@@ -134,19 +134,18 @@ fn answered(open: Option<Fold>) -> Page {
         )
         .with("back", button("Back to the invite", Go::Act(Msg::Decline)));
     let body = column([
-        (
-            "then",
-            label(
-                "Did you just point your camera at their phone? Then it is them, and the talk can open.",
-            ),
-        ),
+        ("then", label("Then it is them, and the talk can open.")),
         (
             "no",
             folded(open, Fold::Elsewhere, "No, the link came in a message", no),
         ),
     ]);
     let body = Body::Acting(body, "Yes, open the talk".into(), Ok(Go::Act(Msg::Take)));
-    frame("Is it them?", Back::Nowhere, body)
+    frame(
+        "Did you just point your camera at their phone?",
+        Back::Nowhere,
+        body,
+    )
 }
 
 /// The page of a person who opened an invite, until the one who sent it has taken them.
@@ -170,10 +169,7 @@ fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
 /// who changed the invite on its way, so the page asks for what only the other person's own voice can tell.
 fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
     let body = column([
-        (
-            "how",
-            label("Has the talk opened on their phone? Read them these numbers, and ask."),
-        ),
+        ("how", label("Read them these numbers, and ask.")),
         ("numbers", para("numbers", numbers.to_string().as_str())),
         (
             "call",
@@ -192,7 +188,7 @@ fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
     ]);
     let act = Ok(Go::Act(Msg::TheirsOpened));
     let body = Body::Acting(body, "Yes, it has opened".into(), act);
-    frame("Is it open?", Back::Nowhere, body)
+    frame("Has the talk opened on their phone?", Back::Nowhere, body)
 }
 
 fn stop(open: Option<Fold>, words: &str, then: &str) -> Page {
@@ -240,13 +236,13 @@ fn astray(why: Astray) -> Page {
             "Go on",
         ),
         Astray::Busy => (
-            "One talk at a time",
+            "There is room for one talk here",
             "To answer the new invite, leave this talk first. Then open the invite again.",
             "Back to the talk",
         ),
         Astray::NotMine => (
-            "Not for this phone",
-            "This code is for the phone that sent the invite. Open it there, in the browser that shows the invite. Or call each other, and use the numbers.",
+            "This code is for the phone that sent the invite",
+            "Open it there, in the browser that shows the invite. Or call each other, and use the numbers.",
             "Go on",
         ),
     };
