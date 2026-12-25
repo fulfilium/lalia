@@ -3,7 +3,7 @@
 
   inputs = {
     # One revision of Prosopon: the one that Cargo.toml names.
-    prosopon.url = "github:fulfilium/prosopon/842812ec119bddb7f1ba5ae8f05dd7295aee5691";
+    prosopon.url = "github:fulfilium/prosopon/c8c5faa776d6bf5602d32d4fbc1533b5a8a90b18";
     nixpkgs.follows = "prosopon/nixpkgs";
     flake-utils.follows = "prosopon/flake-utils";
   };

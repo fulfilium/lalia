@@ -8,9 +8,8 @@ use components::{
     button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
 use prosopon::Keeping;
-use viewtree::Attr::Data;
+use viewtree::Attr::{self, Data};
 use viewtree::gap::Mark;
-use viewtree::kit::para;
 use viewtree::node::Handler;
 use viewtree::optic::Optic;
 use viewtree::{Moment, Node, When, view};
@@ -156,7 +155,7 @@ fn answered(open: Option<Fold>) -> Page {
 fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
     let elsewhere = Layout::empty()
         .with("how", label("Call them, and read these numbers to them. When they have typed them, the talk opens on their phone first."))
-        .with("numbers", para("numbers", numbers.to_string().as_str()))
+        .with("numbers", read_aloud(numbers))
         .with("wrong", label("If their phone says that the numbers are wrong, stop. Someone is in between."));
     plain(
         "One more step",
@@ -174,7 +173,7 @@ fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
 fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
     let body = column([
         ("how", label("Read them these numbers, and ask.")),
-        ("numbers", para("numbers", numbers.to_string().as_str())),
+        ("numbers", read_aloud(numbers)),
         (
             "call",
             label(
@@ -193,6 +192,11 @@ fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
     let act = Ok(Go::Act(Msg::TheirsOpened));
     let body = Body::Acting(body, "Yes, it has opened".into(), act);
     frame("Has the talk opened on their phone?", Back::Nowhere, body)
+}
+
+/// The numbers that one person reads to the other.
+fn read_aloud(numbers: Numbers) -> Page {
+    view! { Div {Attr::Class => "numbers"} [numbers.to_string()] }
 }
 
 fn stop(open: Option<Fold>, words: &str, then: &str) -> Page {
