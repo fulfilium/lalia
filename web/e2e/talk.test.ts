@@ -424,18 +424,31 @@ scene("two people who are not in one room read numbers, and a second phone is no
 
 scene("a talk that the phone will not let go of stays, and the page says so", async () => {
   await meet()
+  const wire = await bo.wire()
   await write(ada, "Good night")
   await reads(ada, ["mine: Good night"])
+  await write(bo, "Sleep well")
+  await reads(ada, ["mine: Good night", "theirs: Sleep well"])
+  // A letter that cannot be opened, which the person has said that they know of.
+  const mailbox = wire().find(({ url, status }) => status === 204 && url.length === 33)?.url
+  assert.ok(mailbox !== undefined)
+  await fetch(new URL(mailbox, RELAY), { method: "POST", body: "nobody sealed this" })
+  await says(ada, "Something arrived that could not be opened")
+  await act(ada, "All right")
   await ada.evaluate(`IDBObjectStore.prototype.clear = () => { throw new DOMException("no", "UnknownError") }`)
   await act(ada, "Leave this talk")
   await act(ada, "Leave")
   await says(ada, "Not removed: this phone did not let go of it.")
-  await reads(ada, ["mine: Good night"])
+  await reads(ada, ["mine: Good night", "theirs: Sleep well"])
   await picture("leave-refused", ada)
+  // The stream that opens again reads on, and what the person has put away stays away.
+  await write(bo, "Still here")
+  await reads(ada, ["mine: Good night", "theirs: Sleep well", "theirs: Still here"])
+  await quiet(ada, "could not be opened")
 
   // It is all still there. A page that starts again can forget it, and until it has started it says what it does.
   await ada.reload()
-  await reads(ada, ["mine: Good night"])
+  await reads(ada, ["mine: Good night", "theirs: Sleep well", "theirs: Still here"])
   const release = await ada.holdRequests([address])
   await act(ada, "Leave this talk")
   await act(ada, "Leave")
