@@ -125,12 +125,13 @@ nothing moves at the first letter.
 |---|---|
 | Before | The box, and "Send" in grey until there is something to send. |
 | Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk shows its end. |
-| On its way | The message stands as it did. While the relay has not answered, "Send" spins and takes no press (entry 58). |
+| On its way | The message stands as it did, with nothing under it. "Send" takes the next one as soon as the device has kept this one. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The line goes when a later message was kept, because all that waits is kept with it. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
-| Refused | Nobody else can refuse it. When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
-| Done | "Arrived" under the last message that got there with all that was written before it. Nothing under a later one says that it, or one before it, has not yet. |
+| Refused by the relay | Under the message: "Not sent.", and "Try again", which sends the oldest of what has not arrived, as far as one letter goes. The mark of what goes again is gone at the press, and comes back if the relay refuses again. |
+| Refused by this phone | When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
+| Done | "Arrived" under the last message that got there with all that was written before it. No later one says "Arrived" while an earlier one has not. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
 
 ### The states of receiving one
@@ -244,7 +245,7 @@ Half a second is felt, so three things changed here. The module is built for spe
 it was 739 KB, before the server's compression). The list of messages was one `lazy` part of the page, so a letter
 typed does not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow`
 then proved the new objects alone, for my message and for a letter, so that shortcut went. It is back since the talk stands
-on the library's shelf (entry 51). Since the library keeps
+on the library's shelf (entry 51). The shelf now keeps its proofs, and the shortcut saves less than a millisecond. Since the library keeps
 the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the same machine, and 1.7 s
 where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut writing one more message
 took 165 ms on a slow phone, where it took 135 ms, and otherwise about 35 ms, as before. Since a press carries its
@@ -490,6 +491,8 @@ the check that a text is in its one form.
   before goes again as soon as either program begins. Answers to answers end by the rule of the library, also where each
   side refuses an object of the other.
 - There is no clock. A lost letter waits for the next one that begins.
+- A post's ask names those of my messages that have not arrived and are in its letter. A message that the relay refused,
+  and never took, says "Not sent." until a post of it is taken, until a greeting sends it again, or until it arrives.
 
 **Who else writes.** A report is signed for one reader. One that is for me and not from the person I took is answered from
 that report alone, and nothing of it is kept. That is how another phone learns that the invite was used. A report
@@ -511,8 +514,9 @@ proves, says who has it, writes the letters, and names what the device lacks.
   goes when nothing is unkept, and the line for no connection cannot say the opposite.
 - **A delivery is heard once.** A letter that says that a message arrived answers the person, and all of it is shown at
   once. Any other is news and waits when it would move a message in view. The place in the mailbox is kept with it.
-- **Time.** In a talk of 1,000 messages my own message takes 9 ms and a letter that brings one takes 45 ms (native, release
-  build, one run). The letter took 5 ms before (entry 51). The table in part 2 is of the program before this change.
+- **Time.** In a talk of 1,000 messages my own message takes 7 ms and a letter that brings one takes 7 ms (native, release
+  build, middle of nine). The shelf keeps its proofs and grows them over what is new (entry 51). The table in part 2 is of an
+  older program.
 
 ### What stays open
 
