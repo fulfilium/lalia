@@ -112,6 +112,7 @@ a way back.
 | **An invite, when there is a talk already.** | <img src="drawings/busy.png" width="260"> |
 | **Something could not be opened**. | <img src="drawings/not-opened.png" width="260"> |
 | **The relay is not reached**. | <img src="drawings/relay-away.png" width="260"> |
+| **An answer opened on another phone.** | <img src="drawings/not-mine.png" width="260"> |
 
 What changed between the first drawing and these: the Send button was unavailable while the box was empty, and it said
 why. It then changed its size and its line at the first letter, so the box moved under the finger. For a time the button was
@@ -123,13 +124,13 @@ nothing moves at the first letter.
 | State | What the person sees |
 |---|---|
 | Before | The box, and "Send" in grey until there is something to send. |
-| Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk is at its end. |
+| Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk shows its end. |
 | On its way | The same as "just tapped". Nothing spins, because nothing is wanted of the person. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The line goes when a later message was kept, because all that waits is kept with it. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
 | Refused | Nobody else can refuse it. When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
-| Done | One line under the talk: "Everything you wrote has arrived." Until then it says how many messages have not. No message moves. |
+| Done | "Arrived" under the last message that got there. A later one with nothing under it has not yet. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
 
 ### The states of receiving one
@@ -139,17 +140,17 @@ nothing moves at the first letter.
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
 | It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
-| It comes with the word that a message of theirs arrived | The word is said at once. The message waits behind the same line. |
+| It comes with the word that a message of theirs arrived | Both are shown at once. A reader's place is held. |
 | It belongs above what they see | Nothing moves. The same line. |
 
 The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the
 exchange goes on while a person reads, and only the picture waits. Coming to the message answers the line, and so does
 "Show".
 
-Only the messages wait. The lines at the foot, and the one that says what has arrived, are always of now.
+Only the messages wait. The lines at the foot are always of now.
 
-Writing also shows what waits, so nobody answers without having seen what the other wrote. The library names what was
-written, and the page tells a state that holds it. The library then shows the talk as it is.
+Writing also shows what waits, so nobody answers without having seen what the other wrote, and the talk then shows its
+end. The library does both.
 
 ### Two simplicities
 
@@ -197,8 +198,8 @@ device   = a set of things: each state that the seat had, how far the mailbox wa
   page asks whether the talk has opened on the other person's phone, which only that person's voice can say.
 - **Another phone** is a key that registers itself in the talk and belongs to neither of the two. The person who invited
   is told, because it can read the talk.
-- **What the device keeps is a join too.** It is a set of things that only grows until the person leaves, and the library
-  keeps it (`Effect::Keep`). The shelf names its own things. The chat adds two kinds (`crates/lalia/src/device.rs`): a
+- **What the device keeps is a join too.** It is a set of things that grows until the person leaves, but that a new state
+  of the seat takes the place of the old one, and the library keeps it (`Effect::Keep`). The shelf names its own things. The chat adds two kinds (`crates/lalia/src/device.rs`): a
   state of the seat, and the last letter that was read. The greatest state of the seat holds, and the greatest letter. So the relay gives a later letter a greater name.
 
 ### The reviewer's questions
@@ -283,7 +284,7 @@ by any third key.
 stored or sent. *Law:* both phones show the same numbers exactly when they hold the same two roots. *By construction:*
 the inviting page has no way to draw them. *What goes:* two buttons and a page.
 
-**The device's store.** *Meaning:* a set of things that only grows. *Already there:* it is the talk's own
+**The device's store.** *Meaning:* a set of things that grows, where the seat is the greatest of its states. *Already there:* it is the talk's own
 set. *Law:* storing in any order, twice, or from two tabs gives the same set. *By construction:* a thing's name is
 its hash. *What goes:* saving and loading a talk as one document, which two tabs would overwrite.
 
@@ -296,7 +297,7 @@ its hash. *What goes:* saving and loading a talk as one document, which two tabs
 | Type the numbers | The digits. | "Nothing has arrived from their phone yet. Leave this open." | "These are not the numbers of the phone that answered. …" | The talk opens. | "Leave this talk". |
 | Say that it opened on their phone | The talk stands there. | - | "No, the numbers are wrong" opens the way to stop. | The talk. | "Leave this talk". |
 | Open the talk after the camera | The talk stands there. | - | "This code is for the phone that sent the invite." | The talk. | "Leave this talk". |
-| Leave | The first page stands there. | - | Cannot be. | The first page. | Not offered: the words before the button say so. |
+| Leave | "Removing this talk from this phone…" | The page starts again. | "Not removed: this phone did not let go of it. It is all still here.", on the page that was left. | The first page. | Not offered: the words before the button say so. |
 | Any of them, when the device has no room | The act is done for now. | - | "This phone could not keep that. Free some space, or it is gone when you close this page." | - | - |
 | Any of them, when the browser keeps nothing | The act is done for now. | - | "This browser does not let the page keep anything. This talk is gone when you close the page." | - | - |
 
@@ -429,7 +430,7 @@ ends it. *What goes:* nothing.
 
 | State | What the person sees |
 |---|---|
-| Sending, with a relay | As in part 1. A letter leaves and nothing says so. "arrived" comes when the other phone has told that it holds the message. |
+| Sending, with a relay | As in part 1. A letter leaves and nothing says so. "Arrived" comes when the other phone has told that it holds the message. |
 | The relay is not reached | One line at the foot: "No connection. What you write is kept here and goes when it is back.", with "Try now". |
 | The relay is not reached during the first meeting | "No connection. The talk opens when it is back.", with "Try now". |
 | "Try now", just tapped | The line says "Trying…" at once. |
@@ -480,16 +481,15 @@ the check that a text is in its one form.
 
 **When a program sends.** The library says what a letter holds, and `docs/design-exchange.md` there says when it goes:
 
-- When the stream of letters opens, the page sends `Talk::tell`, owed or not. It does so too when the person presses "Try
-  now".
-- After a message is written, it sends that message alone with the report. The library allows that, because the report
-  stays true. `tell` would send again all that the other has not reported yet, with each message to a phone that is off.
-- After letters were heard, it sends what is owed, but not a letter that is equal to the last one it sent. This ends an
-  exchange in which each side refuses an object of the other, as two versions of this program could. The shelf keeps
-  this rule, and its test is there (`two_programs_that_share_nothing_send_one_letter_for_each_tick`).
-- There is no clock. A letter that did not reach the relay ends the stream, and the stream that opens next tells again. So
-  one case is slower than before: the relay was full and dropped my letter, and I stayed connected. What the other then
-  asks for goes out when I next connect or have something new to tell, and not at once (entry 47).
+- A letter **begins** or **answers**. When the stream of letters opens, the page sends `Talk::tell`, owed or not, which
+  begins. It does so too when the person presses "Try now".
+- After a message is written, it sends that message alone with the report, and that letter begins too. The library allows
+  it, because the report stays true. `tell` would send again all that the other has not reported yet, with each message to
+  a phone that is off.
+- After letters were heard, it sends what the library answers. A letter that begins is always answered, so what was lost
+  before goes again as soon as either program begins. Answers to answers end by the rule of the library, also where each
+  side refuses an object of the other.
+- There is no clock. A lost letter waits for the next one that begins.
 
 **Who else writes.** A report is signed for one reader. One that is for me and not from the person I took is answered from
 that report alone, and nothing of it is kept. That is how another phone learns that the invite was used. A report
@@ -497,11 +497,6 @@ for somebody else says nothing to me, and the prints beside it still join.
 
 **Who invites has no reader yet.** Their first letter carries a report for their own key, and the other program takes its
 prints alone (entry 46). A key serves one talk, so a report needs no name of the talk.
-
-**Five questions for the last letter that was sent.** The shelf remembers it now. *Meaning:* a fact about the transport, and not about the talk.
-*Already there:* the library leaves it to the program. *Law:* the exchange ends, whatever each side refuses. *By
-construction:* every letter to the other person is written by the shelf, which keeps it. *What goes:* the rule "answer
-when something was new".
 
 ### The talk stands on the library's shelf
 
@@ -514,9 +509,8 @@ proves, says who has it, writes the letters, and names what the device lacks.
   refused once is asked for again with the next message.
 - **"Could not keep that" is a reading** of the same difference and of the device's last answer (`Model::keeping`), so it
   goes when nothing is unkept, and the line for no connection cannot say the opposite.
-- **A delivery is heard twice,** first its reports and then all of it. A report answers the person and is shown at once.
-  What the letters bring is news and waits when it would move a message in view. The place in the mailbox is kept with the
-  second alone.
+- **A delivery is heard once.** A letter that says that a message arrived answers the person, and all of it is shown at
+  once. Any other is news and waits when it would move a message in view. The place in the mailbox is kept with it.
 - **Time.** In a talk of 1,000 messages my own message takes 9 ms and a letter that brings one takes 45 ms (native, release
   build, one run). The letter took 5 ms before (entry 51). The table in part 2 is of the program before this change.
 

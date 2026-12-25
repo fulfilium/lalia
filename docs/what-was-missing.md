@@ -99,12 +99,10 @@ showed the message. The page's own line, its set and its message are gone.*
 
 ### 42. What waits holds the whole page back, also the lines that are not in the list
 
-*Served by [prosopon#140](https://github.com/fulfilium/prosopon/pull/140), but for two lines: only the rows of a list wait, so what stands at the foot is
-always of now, and a scene plays it. A message that is written while the page is behind is one object in both models since
-[prosopon#134](https://github.com/fulfilium/prosopon/pull/134), so its mark is right without help. The two lines of `web/page/main.ts`
-that tell a state holding the write stay. Without them the scene of the late message fails: a person answers, and the
-other's message goes on waiting behind "1 new", so they answer without having seen it. What would take the lines away is
-the second half of what I asked for, an effect with which the program says that its page is to be shown now.*
+*Served by [prosopon#140](https://github.com/fulfilium/prosopon/pull/140) and
+[prosopon#146](https://github.com/fulfilium/prosopon/pull/146), whose talk shows what waits when the person writes, so
+the two lines of `web/page/main.ts` are gone. Only the rows of a list wait, so what stands at the foot is always of now,
+and a scene plays it.*
 
 - **Cost:** a message that never said "arrived", found by a test, and eight lines to name what was written.
 - **Wanted:** while a late message waits: "No connection." at the foot, "Another phone has opened this invite.", and my own
@@ -120,8 +118,11 @@ the second half of what I asked for, an effect with which the program says that 
 ### 43. News can move the rows in view all the same
 
 *Served by [prosopon#137](https://github.com/fulfilium/prosopon/pull/137): a row that comes before the first one in view waits where the browser would not
-hold the page. The other half is here: the page hands a delivery over twice, first what the letters report and then all of
-it, so "arrived" is said at once and the message that came with it waits. What that costs is entry 54.*
+hold the page. The other half was here: the page handed a delivery over twice, first what the letters report and then all of
+it, so "arrived" was said at once and the message that came with it waited. Since
+[prosopon#157](https://github.com/fulfilium/prosopon/pull/157) and
+[#146](https://github.com/fulfilium/prosopon/pull/146) the page hands a delivery over once, the talk holds the reader's
+place, and what is left of this is entry 54.*
 
 - **Cost:** one expectation of the scene, and a page that moves while it is read.
 - **Wanted:** nothing moves while it is read.
@@ -155,7 +156,9 @@ things are, and the library names what I wrote. `Outside`, the handler and the e
 
 *Served by [prosopon#124](https://github.com/fulfilium/prosopon/pull/124): `forget` commits in the task that asks. The
 sentence stays for another reason: the page needs a moment to start again, 0.25 s on a slow phone from this machine
-and more over a network, and the press needs an answer until then.*
+and more over a network, and the press needs an answer until then. Since
+[prosopon#145](https://github.com/fulfilium/prosopon/pull/145) a refused forgetting answers, and the page says that
+nothing was removed. What that answer says on a page that can keep nothing is entry 56.*
 
 - **Cost:** one scene that failed, and a sentence on the page.
 - **Wanted:** "Leave" to have happened when the page says so.
@@ -177,6 +180,10 @@ and more over a network, and the press needs an answer until then.*
 - **Would serve:** a letter with no report, for a reader who is not known yet.
 
 ### 47. The rule against endless answers also keeps back an answer that was lost
+
+*Served by [prosopon#157](https://github.com/fulfilium/prosopon/pull/157) and the Prodrome `ccf2a55`: a letter begins or
+answers, and one that begins always gets what is owed. A lost answer comes again when either program next connects or
+writes. The two tests open one connection, and a scene loses one answer and opens no second stream.*
 
 - **Cost:** one property test that failed, and one case that heals later than before.
 - **Wanted:** the other person to connect again, say that they still lack my messages, and get them.
@@ -452,6 +459,10 @@ level gains nothing here.*
 
 ### 13. "At the bottom" means within one screen of it
 
+*Served by [prosopon#146](https://github.com/fulfilium/prosopon/pull/146): a page with a talk opens at its end and holds
+that end for a reader who has it in view. A message that the person sends shows the end from anywhere. The chat's scroll
+listener, its `Reader` and its scrolls to the end are gone.*
+
 - **Cost:** a source of the page's own, because the one that is there would move a reader.
 - **Wanted:** to follow the talk only for a reader who sees its last message.
 - **Looked:** `scroll.of(box).now()`. It says `bottom` for a reader who is less than a screen above the end, and such a
@@ -666,6 +677,10 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 
 ### 50. A message has no place for "arrived"
 
+*Served by [prosopon#146](https://github.com/fulfilium/prosopon/pull/146): `By::Me(Reached::Further("Arrived"))` stands
+under the last message that got there. The chat's line and its CSS are gone. The talk no longer counts the messages that
+have not arrived: one without a word under it, after the one that says "Arrived", has not.*
+
 - **Cost:** a line of its own under the talk, which speaks of all my messages and not of each.
 - **Wanted:** "arrived" on the message that has arrived.
 - **Looked:** `components::talk` ([prosopon#139](https://github.com/fulfilium/prosopon/pull/139)). A `Message` has who, when and the words. A `Mark` can say "Not
@@ -696,6 +711,9 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 
 ### 53. A page outside the library does not ask early for its typefaces
 
+*Served by [prosopon#147](https://github.com/fulfilium/prosopon/pull/147): `pageOf` writes the `preload` links from
+`tokens.css`, and the three lines are gone.*
+
 - **Cost:** three lines in `index.html` that name the files of a look.
 - **Wanted:** the first words of the page in the typefaces of the warm look.
 - **Looked:** `web/run.sh`, which writes the `preload` links for the library's own pages, and `outsidePageOf` in the
@@ -704,6 +722,11 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 - **Would serve:** the same step in `outsidePageOf`.
 
 ### 54. One letter cannot be heard as two messages
+
+*Served in part by [prosopon#157](https://github.com/fulfilium/prosopon/pull/157): a delivery is heard, parsed and
+answered once, and the second hand-over in `mail.ts` is gone. What is still missing is what it was for: a letter that
+says that a message arrived now shows what it brings at once, also a late message that belongs further up. The library
+holds the reader's place then, but in a talk shorter than the window that message moves what stands below it.*
 
 - **Cost:** a delivery that is parsed twice, and sometimes one more small letter: the shelf answers the reports, and then
   what came with them. A phone that is neither person's is answered twice.
@@ -715,12 +738,33 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 
 ### 55. A title that is a sentence has no room beside its act
 
+*Served by [prosopon#159](https://github.com/fulfilium/prosopon/pull/159): the act goes under a title that would take
+more than two lines beside it. The four titles are the questions again. The longest takes three lines at 390 points.*
+
 - **Cost:** four titles that had to be shortened after the first pictures. "Did you just point your camera at their phone?"
   stood in six lines beside its button.
 - **Wanted:** a page that asks one question, with the answer as its act.
 - **Looked:** `components::page` with `Body::Acting`. At phone width the act always stands beside the title.
 - **Did:** a short title, and the question as the first line under it.
 - **Would serve:** an act that goes under the title when the title would wrap more than once.
+
+### 56. A page that can keep nothing says that it cannot forget
+
+- **Cost:** one line of `web/page/main.ts`, and a case that was seen by reading `device.ts`.
+- **Wanted:** "Leave" to work in a window that lets the page keep nothing.
+- **Looked:** `barred` in `web/src/prosopon/device.ts`. Its `forget` answers why the page is barred, so a program that
+  shows a refusal says that nothing was removed, where nothing was kept.
+- **Did:** `main.ts` starts the page again in place of asking, when `held.type` is `Barred`.
+- **Would serve:** `forget` of a barred device that starts the page again and answers `Kept`.
+
+### 57. A short talk stands at the top of the page
+
+- **Cost:** the look of a new talk. "Say the first word." and the first messages stand at the top, and the box they
+  are about is at the foot.
+- **Wanted:** the messages over the box, however few they are.
+- **Looked:** `components::talk`, `Body::Writing` and `components.css`.
+- **Did:** dropped the CSS of the chat that did it, with the rest of the chat's talk, and left the library's layout.
+- **Would serve:** a talk in `Body::Writing` that stands at the foot of its room while it is shorter than it.
 
 ## How long the way was
 
