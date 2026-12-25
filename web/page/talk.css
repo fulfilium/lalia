@@ -1,23 +1,7 @@
-/* A lost connection is no alarm: everything still works. */
-:root { --offline: var(--fill); --on-offline: var(--ink); }
+/* What a person reads aloud, or reads off this page. */
+.numbers { margin: 0; font-size: 1.75rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
 
-body { margin: 0; }
-.shell { margin: 0 auto; max-width: 40rem; padding: var(--s-apart); }
-
-/* A message stands on the side of the person who wrote it. */
-.talk { display: flex; flex-direction: column; gap: var(--s-with); margin: var(--s-apart) 0 0; padding: 0; list-style: none; }
-.talk > li { max-width: 85%; box-sizing: border-box; padding: var(--s-with) var(--s-apart); border-radius: var(--r-control); }
-.talk > .theirs { align-self: start; background: var(--fill); }
-.talk > .mine { align-self: end; background: var(--chosen); }
-.talk p { margin: 0; }
-.talk .words { white-space: pre-wrap; overflow-wrap: anywhere; }
-.talk .facts { font: var(--t-note); color: var(--note); }
-
-/* The parts of a page that is no list, one under another. */
-.parts, .fold-body { display: grid; gap: var(--s-apart); }
-.parts p, .fold-body p { margin: 0; }
-.numbers { font-size: 1.75rem; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
-
-.write { padding: var(--s-with) var(--s-apart) var(--s-apart); background: var(--ground); border-top: 1px solid var(--rule); }
-.write > .layout-row { flex-wrap: nowrap; justify-content: center; }
-.write .field { max-width: 34rem; }
+/* The messages stand over the box, however few they are, and under them whether mine have arrived. */
+.talking { display: flex; flex-direction: column; }
+.talking > .talk, .talking > .pile-without { flex: 1; justify-content: flex-end; }
+.arrived { margin: 0; min-height: 1lh; font: var(--t-note); color: var(--note); text-align: end; }

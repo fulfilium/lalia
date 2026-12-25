@@ -2,11 +2,11 @@
 
 use lalia::app::{Ask, Lalia, Msg, Network, Stage};
 use lalia::chat::{Chat, Reader};
-use lalia::device::Store;
+use lalia::device::Held;
 use lalia::flags::{Device, Flags};
 use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
-use prosopon::Effect;
+use prosopon::{Effect, Keeping};
 use viewtree::program::Hearing;
 use viewtree::state::ObjectKey;
 use viewtree::{Covered, Moment, News, Program, Runtime, Scroll};
@@ -26,7 +26,7 @@ fn pages() -> (Runtime<Lalia>, Talk) {
     let (mut page, _) = Runtime::start(Flags {
         address: String::new(),
         link: None,
-        device: Device::Talk(Box::new(seat), Store::default()),
+        device: Device::Talk(Box::new(seat), Vec::new()),
     });
     see_all(&mut page);
     (page, talk)
@@ -41,20 +41,22 @@ fn chat(page: &Runtime<Lalia>) -> &Chat {
 
 /// Every element painted is in view.
 fn see_all(page: &mut Runtime<Lalia>) {
-    page.look(&(1..1000).collect::<Vec<_>>());
+    page.look(None, &(1..1000).collect::<Vec<_>>());
 }
 
 type Effects = Vec<<Lalia as Program>::Effect>;
 
 /// A letter arrives, as the host hands it over.
 fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
-    page.hear(
-        Msg::Heard(delivered(&[told(from)])),
-        Hearing::Reading,
-        &Covered::default(),
-    )
-    .0
-    .effects
+    let hear = |delivery| {
+        let read = Covered::default();
+        let heard = page.hear(Msg::Heard(delivery), Hearing::Reading, &read);
+        heard.0.effects
+    };
+    delivered(&[told(from)])
+        .into_iter()
+        .flat_map(hear)
+        .collect()
 }
 
 /// Ada writes `text`, and presses "Send" at `second`.
@@ -118,15 +120,15 @@ fn shown(page: &Runtime<Lalia>) -> Vec<String> {
         panic!("no talk");
     };
     let said = chat.talk.said().values();
-    said.map(|m| m.words.as_str().to_owned()).collect()
+    said.map(|words| words.as_str().to_owned()).collect()
 }
 
 /// A letter that brought something is kept on the device, and then answered.
 fn kept_and_answered(effects: &Effects) -> bool {
-    matches!(
-        effects[..],
-        [Effect::Keep { .. }, Effect::Post { ask: Ask::Post, .. }, ..]
-    )
+    let mut then = effects
+        .iter()
+        .skip_while(|it| !matches!(it, Effect::Keep { .. }));
+    then.any(|it| matches!(it, Effect::Post { ask: Ask::Post, .. }))
 }
 
 #[test]
@@ -147,8 +149,7 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
     assert_eq!(shown(&page), ["first", "late", "last", "next"]);
 }
 
-/// While the page is behind, both models write the message, and each on what it holds, so the two are not one object. The
-/// library names what was written, and `web/page/main.ts` then shows the talk as it is.
+/// The library names what was written, and `web/page/main.ts` then shows the talk as it is.
 #[test]
 fn writing_shows_what_waits() {
     let (mut page, mut bo) = crossed();
@@ -182,6 +183,22 @@ fn a_mark_does_not_wait() {
     );
 }
 
+/// Bo hears the message of second 9, and his letter that says so brings the one of second 5.
+#[test]
+fn a_mark_does_not_wait_for_the_late_message_that_comes_in_the_same_letter() {
+    let (mut page, mut bo) = crossed();
+    bo.hear(vec![told(&chat(&page).talk)]);
+    arrives(&mut page, &bo);
+    assert_eq!(Lalia::unanswered(page.seen()).len(), 0);
+    assert_eq!(
+        (shown(&page), page.news()),
+        (
+            vec!["first".to_owned(), "last".to_owned()],
+            News::New { rows: 1 }
+        )
+    );
+}
+
 #[test]
 fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     let (mut page, _) = pages();
@@ -191,8 +208,8 @@ fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     let sent = writes(&mut page, " hello\n", 1);
     assert!(sent.len() > 1 && sent.last() == Some(&focus));
     assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (1, ""));
-    assert_eq!(writes(&mut page, " \n", 2), [focus]);
-    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (1, ""));
+    assert_eq!(writes(&mut page, " \n", 2), []);
+    assert_eq!(shown(&page).len(), 1);
 }
 
 #[test]
@@ -224,14 +241,36 @@ fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
     assert_eq!(page.model().network, Network::Away);
 }
 
+/// The device has no room for one message, and keeps it with the next one.
+#[test]
+fn the_notice_goes_when_nothing_is_unkept() {
+    let (mut page, _) = pages();
+    let mut keeps = |text, second| {
+        let [Effect::Keep { things, .. }, ..] = &writes(&mut page, text, second)[..] else {
+            panic!("it is kept first");
+        };
+        things.clone()
+    };
+    let first = keeps("one", 1);
+    let both = keeps("two", 2);
+    assert!(first.iter().all(|thing| both.contains(thing)));
+    page.own(Msg::Kept(Keeping::NoRoom));
+    assert_eq!(page.model().keeping, Keeping::NoRoom);
+    page.own(Msg::Added(Held::read(&both)));
+    assert_eq!(page.model().keeping, Keeping::Kept);
+    // The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
+    assert_eq!(page.own(Msg::Kept(Keeping::NoRoom)).effects, []);
+}
+
 /// What is no letter changes nothing that is read, and the person is told once.
 #[test]
 fn what_is_no_letter_is_left_out() {
     let (mut page, mut bo) = pages();
     bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
-    let delivery = arrived(&["{}".to_owned(), "no letter".to_owned()]);
-    page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
+    for delivery in arrived(&["{}".to_owned(), "no letter".to_owned()]) {
+        page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
+    }
     assert_eq!((shown(&page).len(), chat(&page).unopened), (1, 2));
     page.own(Msg::LeftOut);
     assert_eq!(chat(&page).unopened, 0);
@@ -243,9 +282,5 @@ fn a_message_that_is_too_long_stays_in_the_box() {
     let long = "a".repeat(10_001);
     page.own(Msg::Typed(long.clone()));
     let effects = page.own(Msg::Send(Moment(0))).effects;
-    assert!(matches!(
-        effects[..],
-        [Effect::Toast { .. }, Effect::Focus { .. }]
-    ));
-    assert_eq!(chat(&page).draft, long);
+    assert_eq!((effects, &chat(&page).draft), (Vec::new(), &long));
 }

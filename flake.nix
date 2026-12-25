@@ -3,7 +3,7 @@
 
   inputs = {
     # One revision of Prosopon: the one that Cargo.toml names.
-    prosopon.url = "github:fulfilium/prosopon/22cb4d75a52a132ad36447bbb2790d6dd0528186";
+    prosopon.url = "github:fulfilium/prosopon/54cea8397b80895e64e0df1e883e5164ee26c629";
     nixpkgs.follows = "prosopon/nixpkgs";
     flake-utils.follows = "prosopon/flake-utils";
   };
@@ -19,7 +19,7 @@
           module = "lalia";
           src = lib.fileset.toSource { root = ./.; fileset = lib.fileset.unions [ ./Cargo.toml ./Cargo.lock ./crates ]; };
         };
-        page = framework.pageOf { name = "lalia"; src = ./web/page; inherit wasm; };
+        page = framework.pageOf { name = "lalia"; src = ./web/page; inherit wasm; assets = framework.looks.warm; };
       in
       {
         packages = { default = page; inherit wasm; };

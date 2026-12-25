@@ -43,23 +43,27 @@ pub fn words(text: &str) -> Words {
     Words::try_from(text.to_owned()).expect("words")
 }
 
-/// What arrives when `texts` were sealed: the page hands them over and the program reads them.
-pub fn arrived(texts: &[String]) -> Delivery {
+/// What arrives when `texts` were sealed: the page hands over their reports, and then all of them.
+pub fn arrived(texts: &[String]) -> [Delivery; 2] {
     let letters = serde_json::to_string(texts).expect("texts print");
-    let frame = format!(r#"{{"letters":{letters},"unopened":0}}"#);
-    Delivery::read(&frame, "the last".to_owned()).expect("a delivery")
+    [
+        format!(r#"{{"type":"Reports","letters":{letters}}}"#),
+        format!(r#"{{"type":"Whole","letters":{letters},"unopened":0}}"#),
+    ]
+    .map(|frame| Delivery::read(&frame, "the last".to_owned()).expect("a delivery"))
 }
 
-pub fn delivered(letters: &[Letter]) -> Delivery {
+pub fn delivered(letters: &[Letter]) -> [Delivery; 2] {
     arrived(&letters.iter().map(Letter::print).collect::<Vec<_>>())
 }
 
 /// A letter as it arrives.
 pub fn carried(letter: Letter) -> Letter {
-    delivered(&[letter]).letters.remove(0)
+    let [_, whole] = delivered(&[letter]);
+    whole.letters().remove(0)
 }
 
 /// What `talk` would tell now, with nothing sent.
 pub fn told(talk: &Talk) -> Letter {
-    talk.clone().tell().expect("a letter")
+    talk.clone().tell().remove(0)
 }

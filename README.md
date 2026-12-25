@@ -38,8 +38,8 @@ Four of four parts: two people meet, write to each other over a relay, and each 
 - **The relay cannot read or change a message.** It sees sealed texts of a few sizes. It does see when they pass, how large
   they are within those sizes, which two mailboxes belong to one address on the network, and that address. It can also keep
   a message back, or lose it.
-- **Nobody can lose a message for you without a sign.** Your message says "arrived" when the other person's program has
-  signed that it holds it. Until then your program sends it again whenever the two meet.
+- **Nobody can lose a message for you without a sign.** The page says that what you wrote has arrived when the other
+  person's program has signed that it holds it. Until then your program sends it again whenever the two meet.
 - **Nobody can stand between you two without a sign.** When you are in one room, each camera reads the other phone, and
   that is enough. When you are not, the invite could be changed on its way. So the person who invited types the numbers
   that the other reads aloud, and the other says whether the talk opened. Each talk stays shut until its own person has
@@ -48,8 +48,8 @@ Four of four parts: two people meet, write to each other over a relay, and each 
   asks the person who answered whether the talk opened on the other phone. Someone who says yes without having looked or
   called can end up in a talk with a stranger.
 - **Whoever sees the invite can read the talk,** as long as it lasts. They cannot write in your name or in the other
-  person's, and they cannot make a message say "arrived". They can fill the talk with rubbish, so that it gets slow or
-  stops. Your program tells you when another phone has opened the invite and has reached yours.
+  person's, and they cannot make the page say that a message arrived. They can fill the talk with rubbish, so that it
+  gets slow or stops. Your program tells you when another phone has opened the invite and has reached yours.
 - **There is no forward secrecy.** One secret, the one in the invite, seals every message. Whoever gets hold of it and has
   recorded the sealed messages can read all of them, the old ones too.
 - **Whoever serves the page can change the program.** The page that you open is the program, so you trust the place that it

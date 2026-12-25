@@ -1,26 +1,16 @@
 //! One person's side of an open talk: what they read, what they write, and what they have not seen.
 
 use chrono::DateTime;
-use prosopon::ToastKind;
+use prosopon::{Thing, ToastKind};
 use viewtree::{Moment, Scroll};
 
-use crate::app::{Effect, keep, post};
-use crate::device::{Fact, Store};
+use crate::app::{Effect, post};
 use crate::letter::Delivery;
 use crate::meeting::Seat;
 use crate::said::{Unfit, Words};
 use crate::talk::Talk;
 
 const NO_CLOCK: &str = "Not sent: the clock of this device is not set. Set it, then send again.";
-
-const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
-
-pub(crate) fn refusal(words: &str) -> Effect {
-    Effect::Toast {
-        words: words.to_owned(),
-        kind: ToastKind::Error,
-    }
-}
 
 /// The box that a message is written in.
 pub(crate) const DRAFT: &str = "draft";
@@ -57,16 +47,17 @@ impl Chat {
         }
     }
 
+    /// The message in the box, or why there is none to send.
+    pub fn words(&self) -> Result<Words, Unfit> {
+        Words::try_from(self.draft.clone())
+    }
+
     /// The words leave the box once they are said, and the caret stays in it.
     pub(crate) fn send(&mut self, pressed: Moment) -> Vec<Effect> {
-        let effects = match Words::try_from(self.draft.clone()) {
-            Ok(words) => self.say(&words, pressed),
-            Err(Unfit::Blank) => {
-                self.draft.clear();
-                Vec::new()
-            }
-            Err(Unfit::TooLong) => vec![refusal(TOO_LONG)],
+        let Ok(words) = self.words() else {
+            return Vec::new();
         };
+        let effects = self.say(&words, pressed);
         let focus = Effect::Focus {
             field: DRAFT.to_owned(),
         };
@@ -75,32 +66,31 @@ impl Chat {
 
     fn say(&mut self, words: &Words, pressed: Moment) -> Vec<Effect> {
         let now = DateTime::from_timestamp_millis(pressed.0);
-        let Some(news) = now.and_then(|now| self.talk.say(words, now).ok()) else {
-            return vec![refusal(NO_CLOCK)];
+        let Some(told) = now.and_then(|now| self.talk.say(words, now).ok()) else {
+            return vec![Effect::Toast {
+                words: NO_CLOCK.to_owned(),
+                kind: ToastKind::Error,
+            }];
         };
         self.draft.clear();
         self.reader = Reader::AtTheEnd;
-        let told = self.talk.telling(&news).into_iter();
-        let told = told.map(|letter| post(&self.seat.line(), &letter));
-        [keep(Fact::wrote(&news))]
-            .into_iter()
-            .chain(told)
-            .chain([END])
-            .collect()
+        let told = told.iter().map(|letter| post(&self.seat.line(), letter));
+        told.chain([END]).collect()
     }
 
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
-        let ((news, answers), follow) = self.reading(|talk| talk.hear(delivery.letters));
-        self.unopened += delivery.unopened;
-        let kept = keep(Fact::brought(&news, delivery.position));
+        if let Delivery::Whole { unopened, .. } = &delivery {
+            self.unopened += unopened;
+        }
+        let (answers, follow) = self.reading(|talk| talk.hear(delivery.letters()));
         let answers = answers.iter();
         let answers = answers.map(|letter| post(&self.seat.line(), letter));
-        [kept].into_iter().chain(answers).chain(follow).collect()
+        answers.chain(follow).collect()
     }
 
     /// Another page of this person added to the device.
-    pub(crate) fn join(&mut self, store: Store) -> Vec<Effect> {
-        let ((), follow) = self.reading(|talk| talk.join(store.prints, &store.reached));
+    pub(crate) fn join(&mut self, things: &[Thing]) -> Vec<Effect> {
+        let ((), follow) = self.reading(|talk| talk.join(things));
         follow.into_iter().collect()
     }
 

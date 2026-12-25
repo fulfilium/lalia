@@ -123,10 +123,10 @@ impl Seat {
     /// this word is as certain as the seat.
     #[must_use]
     pub fn talk(&self, them: &PublicKey) -> Talk {
-        let talk = Talk::enter(self.shared.genesis(), self.key.clone(), them.clone());
+        let (genesis, me, them) = (self.shared.genesis(), self.key.clone(), them.clone());
         match self.whom {
-            Whom::Took(_, how) => talk.taking(how),
-            Whom::Awaited | Whom::Inviter(_) | Whom::TakenBy(_) => talk,
+            Whom::Took(_, how) => Talk::taking(genesis, me, them, how),
+            Whom::Awaited | Whom::Inviter(_) | Whom::TakenBy(_) => Talk::enter(genesis, me, them),
         }
     }
 

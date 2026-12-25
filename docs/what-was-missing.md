@@ -30,6 +30,9 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 
 ### 1. A write of a shelf cannot be signed
 
+*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): `signed::Shelf::seal` writes the event and the signature on it. The chat stands
+on that shelf, and its own way to write a message is gone.*
+
 - **Cost:** the first question of the work. A trial over a real `Shelf`, which was thrown away, and a design without
   it. Entries 2 to 6 are of the same trial.
 - **Wanted:** to seal a message with the person's key.
@@ -39,6 +42,9 @@ Each of these changed what was built, or let a fault in that a test or a reader 
   function from a name to a signature) in place of the actor's name.
 
 ### 3. A shelf has one keeper
+
+*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): `Write::with` names each holder that has a message, the device and the other
+person. The two reports that `Talk` kept are gone.*
 
 - **Cost:** as entry 1. The two reports that `Talk` keeps are this frontier.
 - **Wanted:** "kept on this device" and "held by the other person" as two answers about one message.
@@ -93,9 +99,12 @@ showed the message. The page's own line, its set and its message are gone.*
 
 ### 42. What waits holds the whole page back, also the lines that are not in the list
 
-*Served in part. The library names what I wrote since [prosopon#124](https://github.com/fulfilium/prosopon/pull/124),
-and says "1 new" since [prosopon#128](https://github.com/fulfilium/prosopon/pull/128). `web/page/main.ts` still tells
-a state that holds the write, in two lines, and without them a scene fails. The lines at the foot still wait.*
+*Served by [prosopon#140](https://github.com/fulfilium/prosopon/pull/140), but for two lines: only the rows of a list wait, so what stands at the foot is
+always of now, and a scene plays it. A message that is written while the page is behind is one object in both models since
+[prosopon#134](https://github.com/fulfilium/prosopon/pull/134), so its mark is right without help. The two lines of `web/page/main.ts`
+that tell a state holding the write stay. Without them the scene of the late message fails: a person answers, and the
+other's message goes on waiting behind "1 new", so they answer without having seen it. What would take the lines away is
+the second half of what I asked for, an effect with which the program says that its page is to be shown now.*
 
 - **Cost:** a message that never said "arrived", found by a test, and eight lines to name what was written.
 - **Wanted:** while a late message waits: "No connection." at the foot, "Another phone has opened this invite.", and my own
@@ -110,8 +119,9 @@ a state that holds the write, in two lines, and without them a scene fails. The 
 
 ### 43. News can move the rows in view all the same
 
-*Not served. The rule is the same. What comes with an answer is told since
-[prosopon#128](https://github.com/fulfilium/prosopon/pull/128) when it is not in view.*
+*Served by [prosopon#137](https://github.com/fulfilium/prosopon/pull/137): a row that comes before the first one in view waits where the browser would not
+hold the page. The other half is here: the page hands a delivery over twice, first what the letters report and then all of
+it, so "arrived" is said at once and the message that came with it waits. What that costs is entry 54.*
 
 - **Cost:** one expectation of the scene, and a page that moves while it is read.
 - **Wanted:** nothing moves while it is read.
@@ -175,10 +185,14 @@ and more over a network, and the press needs an answer until then.*
   my answer is too, and it waits.
 - **Did:** followed the rule. My next connection sends it, and so does anything new that I have to tell. The test has
   that connection now.
+- **Since then:** the signing shelf has `due`, which gives what was held back at a tick of a clock. The chat has no clock.
 - **Would serve:** a letter that says whether it answers or begins. One that begins would always get what is owed, and
   an exchange that does not end is made of answers alone.
 
 ### 2. A shelf is read by nobody in particular
+
+*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): `Shelf::by` reads what one root key proves. The two proofs that `Talk` kept are
+gone.*
 
 - **Cost:** as entry 1.
 - **Wanted:** one reading for each root key.
@@ -189,7 +203,8 @@ and more over a network, and the press needs an answer until then.*
 ### 6. A shelf believes the name that arrives beside a text
 
 *Served by [prosopon#119](https://github.com/fulfilium/prosopon/pull/119) for the names: a text is named by its bytes.
-One text that cannot be read still refuses the message with its good texts.*
+Since [prosopon#134](https://github.com/fulfilium/prosopon/pull/134) the signing
+shelf drops a text that is no object alone, and the chat joins a stranger's texts with it.*
 
 - **Cost:** as entry 1, and the one that is a fault for any keeper that is not trusted.
 - **Wanted:** to give a stranger's objects to `join`.
@@ -201,7 +216,9 @@ One text that cannot be read still refuses the message with its good texts.*
 ### 4. A shelf does not say what it holds
 
 *Served by [prosopon#119](https://github.com/fulfilium/prosopon/pull/119): a page and its server exchange the
-Prodrome's letters, and a letter has the report of what its writer holds.*
+Prodrome's letters, and a letter has the report of what its writer holds. Since
+[prosopon#134](https://github.com/fulfilium/prosopon/pull/134) the signing shelf writes and answers them, and the chat's own `letter`,
+`send` and `owed` are gone.*
 
 - **Cost:** as entry 1.
 - **Wanted:** the other side to compute what I lack.
@@ -212,7 +229,9 @@ Prodrome's letters, and a letter has the report of what its writer holds.*
 ### 5. After a reload, a shelf forgets which writes are its own
 
 *Served by [prosopon#119](https://github.com/fulfilium/prosopon/pull/119): `Recorded::event` reads the person's own
-writes back from the store.*
+writes back from the store. In the signing shelf of
+[prosopon#134](https://github.com/fulfilium/prosopon/pull/134) own writes are those that my key proves, and `unkept` is what the
+device still lacks. The chat's list of news is gone.*
 
 - **Cost:** as entry 1.
 - **Wanted:** an unsent message to be sent after the page was closed and opened.
@@ -293,7 +312,8 @@ added, and `Effect::Forget` starts every tab again.*
 new objects alone. In a talk of 1,000 messages a letter that brings one takes 5 ms, where it took 10.5 ms (native,
 middle of nine), and the shortcut for my own message is gone. Without the shortcut my own message takes 4 ms, where it
 took 2 ms. One thing is still missing: `grow` over a table of `Checks`. Two roots check each signature twice, so what
-the device kept is proven as a whole with `Proof::through`. The part of the browser is entry 31.*
+the device kept is proven as a whole with `Proof::through`. The part of the browser is entry 31. On the signing shelf the
+gain is lost again: see entry 51.*
 
 - **Cost:** a measurement, and a shortcut for my own message that has to be right by argument.
 - **Wanted:** to add two objects to a `Dag` that I hold, and to read what they add.
@@ -318,6 +338,9 @@ and the use of the door are gone. The scenes read the code from the picture, as 
 - **Would serve:** a component `Code` that takes a text and draws the picture.
 
 ### 9. A list knows no "mine and theirs"
+
+*Served by [prosopon#139](https://github.com/fulfilium/prosopon/pull/139): `components::talk` draws the messages of two people, and `Body::Writing` the
+box. The row, the box and their CSS are gone. What is left of it is entry 50, and the end of the talk is entry 13.*
 
 - **Cost:** a row and its look by hand.
 - **Wanted:** two people's messages in one list, told apart.
@@ -346,6 +369,9 @@ copy it.*
 Something was built, looked at or run, and then built again.
 
 ### 21. How to declare my own event in Rust
+
+*Served by [prodrome#292](https://github.com/fulfilium/prodrome/pull/292): the guide has the program "An event of your
+own, signed". It is newer than the Prodrome that this program pins, and nothing here had to change for it.*
 
 - **Cost:** a search that went from the guide to the tests and then to the sources.
 - **Wanted:** one event with one text, in a store that is held in memory, signed by a key and read under a root.
@@ -637,6 +663,64 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 - **Did:** kept `instant`, because a right time is worth more. In a copy of the built page I kept one
   `Intl.DateTimeFormat` with the year and one without: 1.67 s, where the page as it is took 1.82 s in the same runs.
 - **Would serve:** those two formatters in `instant.ts`.
+
+### 50. A message has no place for "arrived"
+
+- **Cost:** a line of its own under the talk, which speaks of all my messages and not of each.
+- **Wanted:** "arrived" on the message that has arrived.
+- **Looked:** `components::talk` ([prosopon#139](https://github.com/fulfilium/prosopon/pull/139)). A `Message` has who, when and the words. A `Mark` can say "Not
+  saved yet. Still trying." or a refusal, and neither is true here.
+- **Did:** a `Div` around the talk that holds the line, with four lines of CSS. The library's words for an empty talk lose
+  their place in the middle by it. The line is `arrived` in `view.rs`: "Everything you wrote has arrived.", or how many have not. It says less than the old
+  row, which said it for each message.
+- **Would serve:** a place in `Message` for what became of it, and a talk that keeps its newest message in sight for a
+  reader who sees it (entry 13).
+
+### 51. The signing shelf reads the whole talk again for each letter
+
+- **Cost:** time. In a talk of 1,000 messages a letter that brings one takes 45 ms (native, release build, one run),
+  where entry 24 had brought it to 5 ms. I have not measured it in a browser or on a phone.
+- **Wanted:** what entry 24 gave: only what is new is proven.
+- **Looked:** `signed::Shelf::by`. It makes a proof of what is held and one for each holder, at each call.
+- **Did:** the chat reads again only when the shelf has something new, and it adds my own message to the reading by hand,
+  which takes 9 ms in the same run in place of 49 ms.
+- **Would serve:** a shelf that holds its proofs and lets `Proof::grow` add to them.
+
+### 52. A talk asks what "Try again" does where nobody refuses
+
+- **Cost:** a message that is never sent, and a comment that says so.
+- **Wanted:** `talk` for messages that nobody judges.
+- **Looked:** the last argument of `components::talk`. It makes the program's message from the key of a refused one.
+- **Did:** gave it `Msg::TryNow`.
+- **Would serve:** an optic whose marks can hold no refusal, and a `talk` over it without that argument.
+
+### 53. A page outside the library does not ask early for its typefaces
+
+- **Cost:** three lines in `index.html` that name the files of a look.
+- **Wanted:** the first words of the page in the typefaces of the warm look.
+- **Looked:** `web/run.sh`, which writes the `preload` links for the library's own pages, and `outsidePageOf` in the
+  flake, which does not. The faces are `font-display: optional`, so a face that comes late is not used on that visit.
+- **Did:** wrote the links by hand. Another look has other names.
+- **Would serve:** the same step in `outsidePageOf`.
+
+### 54. One letter cannot be heard as two messages
+
+- **Cost:** a delivery that is parsed twice, and sometimes one more small letter: the shelf answers the reports, and then
+  what came with them. A phone that is neither person's is answered twice.
+- **Wanted:** the marks of a letter shown at once, and its messages waiting.
+- **Looked:** `Hosted::input`, which gives one message for one input, and `Shelf::exchange`, the one way to hear a report,
+  which also answers it.
+- **Did:** `web/page/mail.ts` hands each delivery over twice.
+- **Would serve:** an answer that shows what it answers and lets the rest of its message wait, as entry 43 asked.
+
+### 55. A title that is a sentence has no room beside its act
+
+- **Cost:** four titles that had to be shortened after the first pictures. "Did you just point your camera at their phone?"
+  stood in six lines beside its button.
+- **Wanted:** a page that asks one question, with the answer as its act.
+- **Looked:** `components::page` with `Body::Acting`. At phone width the act always stands beside the title.
+- **Did:** a short title, and the question as the first line under it.
+- **Would serve:** an act that goes under the title when the title would wrap more than once.
 
 ## How long the way was
 

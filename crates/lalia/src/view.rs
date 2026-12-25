@@ -4,26 +4,37 @@ use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, Code, Disclosure, Field, Go, Tone, button, code, disclosure, field,
-    instant, label, line, list, page as frame, pinned, row,
+    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Tone, Write, button,
+    code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
-use viewtree::Attr::{Class, Data};
+use prodrome::sign::PublicKey;
+use prosopon::Keeping;
+use viewtree::Attr::Data;
 use viewtree::kit::para;
-use viewtree::node::text;
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
 use crate::chat::{Chat, DRAFT};
 use crate::meeting::Numbers;
-use crate::talk::{By, Message, Place, Reached};
+use crate::said::{Unfit, Words};
+use crate::talk::{Place, Talk};
 
 const AWAY: &str = "No connection. What you write is kept here and goes when it is back.";
+const AWAY_UNKEPT: &str =
+    "No connection. What you wrote goes when it is back. Keep this page open until then.";
 const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
+const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
+
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
+
+const NO_ROOM: &str =
+    "This phone could not keep that. Free some space, or it is gone when you close this page.";
+const BARRED: &str =
+    "This browser does not let the page keep anything. This talk is gone when you close the page.";
 
 /// The fold that says what leaving means.
 pub(crate) const LEAVE: &str = "leave";
@@ -36,11 +47,15 @@ type Page = Node<Msg>;
 pub fn page(model: &Model) -> Page {
     let shown = || {
         let link = model.link().and_then(|link| Code::of(&link).ok());
-        view! { Div [link.map(|link| code(&link, "A code for a camera"))] }
+        link.map(|link| code(&link, "A code for a camera"))
     };
     match &model.stage {
         // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
-        Stage::Left => plain("Talk", vec![label("Removing this talk from this phone…")]),
+        Stage::Left => frame(
+            "Talk",
+            Back::Nowhere,
+            label("Removing this talk from this phone…"),
+        ),
         Stage::Nobody(_) => told(
             "Talk",
             "Write with one other person. What you write stays on your phone and theirs.",
@@ -60,7 +75,7 @@ pub fn page(model: &Model) -> Page {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
             meeting(model, asked(model.fold, numbers))
         }
-        Stage::Late(_) => told(
+        Stage::Late { .. } => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
             "Go on",
@@ -72,7 +87,7 @@ pub fn page(model: &Model) -> Page {
 }
 
 /// The page of a person who waits for an answer. `offered` says whether a phone has answered.
-fn inviting(open: Option<Fold>, code: Page, offered: bool, typed: &str) -> Page {
+fn inviting(open: Option<Fold>, code: Option<Page>, offered: bool, typed: &str) -> Page {
     let (said, waits) = match Numbers::read(typed) {
         None => (Said::Quiet, None),
         Some(_) if offered => (Said::Refused(WRONG.to_owned()), None),
@@ -87,92 +102,98 @@ fn inviting(open: Option<Fold>, code: Page, offered: bool, typed: &str) -> Page 
         Heard::Typed(Typed(typed)) => Msg::Numbers(typed),
         Heard::Enter | Heard::Escape => Msg::Numbers(kept.clone()),
     };
-    let elsewhere = vec![
-        label(
-            "Send them this link. Then call them. Their phone shows numbers: type them here as they read them to you.",
-        ),
-        button("Copy the link", Go::Act(Msg::Copy)),
-        field(&numbers, heard),
-        view! { Div "waits" [waits] },
-    ];
+    let elsewhere = Layout::empty()
+        .with("how", label("Send them this link. Then call them. Their phone shows numbers: type them here as they read them to you."))
+        .with("copy", button("Copy the link", Go::Act(Msg::Copy)))
+        .with("numbers", field(&numbers, heard))
+        .with("waits", waits);
     plain(
         "Invite someone",
-        vec![
-            label(
-                "Ask them to point their phone’s camera at this. Then point yours at the code on their phone.",
-            ),
-            code,
-            folded(open, Fold::Elsewhere, "They are somewhere else", elsewhere),
-            stop(open, "Stop inviting", "The code and the link stop working."),
-        ],
+        Layout::empty()
+            .with("how", label("Ask them to point their phone’s camera at this. Then point yours at the code on their phone."))
+            .with("code", code)
+            .with("elsewhere", folded(open, Fold::Elsewhere, "They are somewhere else", elsewhere))
+            .with("stop", stop(open, "Stop inviting", "The code and the link stop working.")),
     )
 }
 
 /// The page that the link of an answer opens on the phone that sent the invite.
 fn answered(open: Option<Fold>) -> Page {
-    let no = vec![
-        label("Then anyone could have sent it. Call them, and type the numbers on their phone."),
-        // As strong as the page's "yes": for someone who came here, it is the safe one.
-        button("Back to the invite", Go::Act(Msg::Decline)),
-    ];
-    let body = view! { Div "parts" [
-        label("Then it is them, and the talk can open."),
-        folded(open, Fold::Elsewhere, "No, the link came in a message", no),
-    ] };
-    let body = Body::Acting(body, "Yes, open the talk".into(), Go::Act(Msg::Take));
-    frame(
-        "Did you just point your camera at their phone?",
-        Back::Nowhere,
-        body,
-    )
+    let no = Layout::empty()
+        .with(
+            "why",
+            label(
+                "Then anyone could have sent it. Call them, and type the numbers on their phone.",
+            ),
+        )
+        .with("back", button("Back to the invite", Go::Act(Msg::Decline)));
+    let body = column([
+        (
+            "then",
+            label(
+                "Did you just point your camera at their phone? Then it is them, and the talk can open.",
+            ),
+        ),
+        (
+            "no",
+            folded(open, Fold::Elsewhere, "No, the link came in a message", no),
+        ),
+    ]);
+    let body = Body::Acting(body, "Yes, open the talk".into(), Ok(Go::Act(Msg::Take)));
+    frame("Is it them?", Back::Nowhere, body)
 }
 
 /// The page of a person who opened an invite, until the one who sent it has taken them.
-fn answering(open: Option<Fold>, code: Page, numbers: Numbers) -> Page {
-    let elsewhere = vec![
-        label(
-            "Call them, and read these numbers to them. When they have typed them, the talk opens on their phone first.",
-        ),
-        para("numbers", numbers.to_string().as_str()),
-        label("If their phone says that the numbers are wrong, stop. Someone is in between."),
-    ];
+fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
+    let elsewhere = Layout::empty()
+        .with("how", label("Call them, and read these numbers to them. When they have typed them, the talk opens on their phone first."))
+        .with("numbers", para("numbers", numbers.to_string().as_str()))
+        .with("wrong", label("If their phone says that the numbers are wrong, stop. Someone is in between."));
     plain(
         "One more step",
-        vec![
-            label(
-                "Now show this to the person who invited you. Their camera reads it, and the talk opens.",
-            ),
-            code,
-            label(
-                "Someone could have seen their code over a shoulder. This is how they know that it was you who answered.",
-            ),
-            folded(open, Fold::Elsewhere, "They are somewhere else", elsewhere),
-            stop(open, "Stop", "This phone forgets the invite."),
-        ],
+        Layout::empty()
+            .with("how", label("Now show this to the person who invited you. Their camera reads it, and the talk opens."))
+            .with("code", code)
+            .with("why", label("Someone could have seen their code over a shoulder. This is how they know that it was you who answered."))
+            .with("elsewhere", folded(open, Fold::Elsewhere, "They are somewhere else", elsewhere))
+            .with("stop", stop(open, "Stop", "This phone forgets the invite.")),
     )
 }
 
 /// The page of a person who answered, when numbers were typed on the phone of whoever sent the invite. That can be someone
 /// who changed the invite on its way, so the page asks for what only the other person's own voice can tell.
 fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
-    let body = view! { Div "parts" [
-        label("Read them these numbers on the phone, and ask."),
-        para("numbers", numbers.to_string().as_str()),
-        label("If you have not talked to them yet, call them now. Someone may have changed the invite on its way to you."),
-        stop(open, "No, the numbers are wrong", "Then someone is in between. Stop here, and ask them for a new invite."),
-    ] };
-    let act = Go::Act(Msg::TheirsOpened);
+    let body = column([
+        (
+            "how",
+            label("Has the talk opened on their phone? Read them these numbers, and ask."),
+        ),
+        ("numbers", para("numbers", numbers.to_string().as_str())),
+        (
+            "call",
+            label(
+                "If you have not talked to them yet, call them now. Someone may have changed the invite on its way to you.",
+            ),
+        ),
+        (
+            "stop",
+            stop(
+                open,
+                "No, the numbers are wrong",
+                "Then someone is in between. Stop here, and ask them for a new invite.",
+            ),
+        ),
+    ]);
+    let act = Ok(Go::Act(Msg::TheirsOpened));
     let body = Body::Acting(body, "Yes, it has opened".into(), act);
-    frame("Has the talk opened on their phone?", Back::Nowhere, body)
+    frame("Is it open?", Back::Nowhere, body)
 }
 
 fn stop(open: Option<Fold>, words: &str, then: &str) -> Page {
-    folded(open, Fold::Leave, words, vec![label(then), leaves("Stop")])
-}
-
-/// An act that waits beside the main one of its page.
-fn quiet(words: &str, msg: Msg) -> Page {
-    Tone::Quiet.button(words, Go::Act(msg))
+    let then = Layout::empty()
+        .with("then", label(then))
+        .with("stop", leaves("Stop"));
+    folded(open, Fold::Leave, words, then)
 }
 
 /// The act that takes the talk, or the invite to it, from this phone.
@@ -185,23 +206,23 @@ fn told(title: &str, words: &str, act: &str, msg: Msg) -> Page {
     frame(
         title,
         Back::Nowhere,
-        Body::Acting(label(words), act.into(), Go::Act(msg)),
+        Body::Acting(label(words), act.into(), Ok(Go::Act(msg))),
     )
 }
 
-fn plain(title: &str, parts: Vec<Page>) -> Page {
-    frame(title, Back::Nowhere, view! { Div "parts" [parts] })
+fn plain(title: &str, parts: Layout<Msg>) -> Page {
+    frame(title, Back::Nowhere, column(parts))
 }
 
 /// What a person seldom wants, behind a press of its own.
-fn folded(open: Option<Fold>, fold: Fold, words: &str, body: Vec<Page>) -> Page {
+fn folded(open: Option<Fold>, fold: Fold, words: &str, body: Layout<Msg>) -> Page {
     let id = match fold {
         Fold::Elsewhere => "elsewhere",
         Fold::Leave => LEAVE,
     };
     Disclosure::new(words, disclosure::Fold::of_open(open == Some(fold)), id)
         .with_button([(Data("field"), id.to_owned())])
-        .drawn("", Msg::Fold(fold), || body)
+        .drawn("", Msg::Fold(fold), || vec![column(body)])
 }
 
 /// Where a link led that could not be followed.
@@ -213,13 +234,13 @@ fn astray(why: Astray) -> Page {
             "Go on",
         ),
         Astray::Busy => (
-            "There is room for one talk here",
+            "One talk at a time",
             "To answer the new invite, leave this talk first. Then open the invite again.",
             "Back to the talk",
         ),
         Astray::NotMine => (
-            "This code is for the phone that sent the invite",
-            "Open it there, in the browser that shows the invite. Or call each other, and use the numbers.",
+            "Not for this phone",
+            "This code is for the phone that sent the invite. Open it there, in the browser that shows the invite. Or call each other, and use the numbers.",
             "Go on",
         ),
     };
@@ -227,70 +248,111 @@ fn astray(why: Astray) -> Page {
 }
 
 fn talking(model: &Model, chat: &Chat) -> Page {
-    let leave = vec![
-        label(
-            "Every message is removed from this phone, and you cannot come back to this talk. To write to them again, invite them again.",
-        ),
-        label("The other person keeps everything that has arrived."),
-        leaves("Leave"),
-    ];
+    let leave = Layout::empty()
+        .with("here", label("Every message is removed from this phone, and you cannot come back to this talk. To write to them again, invite them again."))
+        .with("there", label("The other person keeps everything that has arrived."))
+        .with("leave", leaves("Leave"));
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = list(
+    let messages = talk(
         &All::new(),
         chat.talk.said(),
         Answered::In,
         0,
-        "talk",
         "Say the first word.",
-        &(),
-        |place, message, _, ()| said(place, message),
+        chat.talk.me(),
+        message,
         Place::row,
-        |_, never: Msg| never,
+        // For a message that was refused. Nobody refuses one here.
+        |_, ()| Msg::TryNow,
     );
     let another = chat.talk.has_another().then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
-            [quiet("What now?", Msg::WhatNow)],
+            [button("What now?", Go::Act(Msg::WhatNow))],
         )
     });
-    let unopened = (chat.unopened > 0).then(|| line(UNOPENED, [quiet("All right", Msg::LeftOut)]));
-    let foot = pinned(vec![another, unopened, away(model.network, AWAY)]);
-    let body = view! { Div [leave, messages, write(&chat.draft), foot] };
-    frame("Talk", Back::Nowhere, body)
+    let unopened =
+        (chat.unopened > 0).then(|| line(UNOPENED, [button("All right", Go::Act(Msg::LeftOut))]));
+    let keeping = model.keeping;
+    let words = match keeping {
+        Keeping::Kept => AWAY,
+        Keeping::NoRoom | Keeping::Barred => AWAY_UNKEPT,
+    };
+    let foot = pinned(vec![
+        another,
+        unopened,
+        loss(keeping),
+        away(model.network, words),
+    ]);
+    let body = view! { Div "talking" [leave, messages, arrived(&chat.talk)] };
+    let body = Body::Writing(body, write(chat));
+    view! { Div [frame("Talk", Back::Nowhere, body), foot] }
+}
+
+/// What a person loses who closes the page now, when the device answered a keep with `keeping`.
+pub(crate) fn unkept(keeping: Keeping) -> Option<&'static str> {
+    match keeping {
+        Keeping::Kept => None,
+        Keeping::NoRoom => Some(NO_ROOM),
+        Keeping::Barred => Some(BARRED),
+    }
+}
+
+fn loss(keeping: Keeping) -> Option<Page> {
+    unkept(keeping).map(|words| line(words, []))
 }
 
 fn away(network: Network, words: &str) -> Option<Page> {
     match network {
         Network::Here => None,
         Network::Trying => Some(line("Trying…", [])),
-        Network::Away => Some(line(words, [quiet("Try now", Msg::TryNow)])),
+        Network::Away => Some(line(words, [button("Try now", Go::Act(Msg::TryNow))])),
     }
 }
 
 /// A page of the first meeting, which needs the network.
 fn meeting(model: &Model, page: Page) -> Page {
-    view! { Div [page, pinned(away(model.network, AWAY_FIRST))] }
+    let lines = vec![loss(model.keeping), away(model.network, AWAY_FIRST)];
+    view! { Div [page, pinned(lines)] }
 }
 
 /// The box to write in and the one way to send.
-fn write(draft: &str) -> Node<Msg> {
-    let words = Field::new(DRAFT, "Message", Unkeyed::Lines { most: LINES }, draft);
-    let parts = row([
-        ("words", field(&words, |Typed(words)| Msg::Typed(words))),
-        ("send", button("Send", Go::Press(When::Release, Msg::Send))),
-    ]);
-    view! { Div "write" {Data("foot") => "bar"} [parts] }
+fn write(chat: &Chat) -> Write<Msg> {
+    let field = Field::new(
+        DRAFT,
+        "Message",
+        Unkeyed::Lines { most: LINES },
+        &*chat.draft,
+    );
+    let send = match chat.words() {
+        Ok(_) => Ok(Go::Press(When::Release, Msg::Send)),
+        Err(Unfit::Blank) => Err("Write a message first".to_owned()),
+        Err(Unfit::TooLong) => Err(TOO_LONG.to_owned()),
+    };
+    Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
 }
 
-fn said(place: &Place, message: &Message) -> Node<Msg> {
-    let (class, writer, mark) = match message.by {
-        By::Them => ("theirs", "", ""),
-        By::Me(Reached::Here) => ("mine", "You · ", ""),
-        By::Me(Reached::Them) => ("mine", "You · ", " · arrived"),
+fn message(place: &Place, words: &Words, me: &PublicKey) -> Message {
+    let by = if place.root == *me {
+        By::Me
+    } else {
+        By::Other("Them".to_owned())
     };
-    let at = instant(Moment(place.at.and_utc().timestamp_millis()));
-    view! { Li {Class => class, Data("field") => place.row()} [
-        para("words", message.words.as_str()),
-        view! { P "facts" [text(writer), at, text(mark)] },
-    ] }
+    Message {
+        by,
+        at: Moment(place.at.and_utc().timestamp_millis()),
+        words: words.as_str().to_owned(),
+    }
+}
+
+/// What the library's messages have no place for yet: whether mine have arrived.
+fn arrived(talk: &Talk) -> Page {
+    let mine = talk.said().keys().any(|place| place.root == *talk.me());
+    let words = match talk.going().len() {
+        0 if mine => "Everything you wrote has arrived.".to_owned(),
+        0 => String::new(),
+        1 => "1 message has not arrived yet.".to_owned(),
+        going => format!("{going} messages have not arrived yet."),
+    };
+    para("arrived", words.as_str())
 }

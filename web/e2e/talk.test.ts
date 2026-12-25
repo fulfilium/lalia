@@ -51,14 +51,21 @@ const write = async (who: Page, words: string): Promise<void> => {
   await type(who, box, words)
   await who.click(send)
 }
-// The messages as a person reads them: who wrote each, the words, and whether it says that it arrived.
-const talk = `[...document.querySelectorAll(".talk > li")].map((li) =>
-  li.className + ": " + li.querySelector(".words").textContent + (li.querySelector(".facts").textContent.endsWith("arrived") ? " (arrived)" : ""))`
+// The messages as a person reads them: who wrote each, and the words.
+const talk = `[...document.querySelectorAll(".said .message")].map(it =>
+  (it.classList.contains("mine") ? "mine: " : "theirs: ") + it.querySelector(".bubble").textContent)`
 const reads = (who: Page, lines: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))
+const arrived = (who: Page): Promise<void> => says(who, "Everything you wrote has arrived.")
 const picture = async (name: string, who: Page): Promise<void> => {
+  const still = "document.getAnimations().every(it => it.playState === 'finished')"
   await who.scrollSettled()
+  await who.waitFor(still)
   await who.screenshot(join(SHOTS, `${name}.png`))
+  await who.colorScheme("dark")
+  await who.waitFor(still)
+  await who.screenshot(join(SHOTS, `${name}-dark.png`))
+  await who.colorScheme("light")
 }
 
 // What this page keeps is told to it again. An empty write ends after those that were asked for before it, and what it told
@@ -135,25 +142,26 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await says(bo, FIRST)
   await picture("nothing-said", ada)
 
-  await ada.click(send)
-  await ada.waitFor(`document.activeElement === document.querySelector("${box}")`)
-  await reads(ada, [])
-
   await write(ada, "Good night")
   await reads(bo, ["theirs: Good night"])
-  await reads(ada, ["mine: Good night (arrived)"])
+  await reads(ada, ["mine: Good night"])
+  await arrived(ada)
   assert.deepEqual(await ada.evaluate(`[document.activeElement.value, document.activeElement.tagName]`), ["", "TEXTAREA"])
   await write(bo, "Sleep well")
-  await reads(ada, ["mine: Good night (arrived)", "theirs: Sleep well"])
-  await reads(bo, ["theirs: Good night", "mine: Sleep well (arrived)"])
+  await reads(ada, ["mine: Good night", "theirs: Sleep well"])
+  await arrived(ada)
+  await reads(bo, ["theirs: Good night", "mine: Sleep well"])
+  await arrived(bo)
   await picture("arrived", ada)
 
   await bo.network(OFFLINE)
   await write(ada, "Are you awake")
   await write(bo, "I wrote this offline")
   await says(bo, AWAY)
-  await reads(ada, ["mine: Good night (arrived)", "theirs: Sleep well", "mine: Are you awake"])
-  await reads(bo, ["theirs: Good night", "mine: Sleep well (arrived)", "mine: I wrote this offline"])
+  await reads(ada, ["mine: Good night", "theirs: Sleep well", "mine: Are you awake"])
+  await says(ada, "1 message has not arrived yet.")
+  await reads(bo, ["theirs: Good night", "mine: Sleep well", "mine: I wrote this offline"])
+  await says(bo, "1 message has not arrived yet.")
   await picture("on-its-way", ada)
   await picture("no-network", bo)
 
@@ -162,11 +170,15 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await start()
   await bo.network(null)
   await quiet(bo, AWAY)
-  const adas = ["mine: Good night (arrived)", "theirs: Sleep well", "mine: Are you awake (arrived)", "theirs: I wrote this offline"]
-  const both = ["theirs: Good night", "mine: Sleep well (arrived)", "theirs: Are you awake", "mine: I wrote this offline (arrived)"]
+  const adas = ["mine: Good night", "theirs: Sleep well", "mine: Are you awake", "theirs: I wrote this offline"]
+  const both = ["theirs: Good night", "mine: Sleep well", "theirs: Are you awake", "mine: I wrote this offline"]
   await reads(ada, adas)
-  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived, and
-  // what answers him does not wait, so his own message moves down by one.
+  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived: that
+  // is said at once, and the message waits, so nothing moves under him.
+  await bo.waitFor(line("1 new"))
+  await reads(bo, both.filter(said => said !== "theirs: Are you awake"))
+  await arrived(bo)
+  await act(bo, "Show")
   await reads(bo, both)
   await picture("both-back", bo)
   assert.equal(await ada.evaluate("document.title"), "Talk")
@@ -180,6 +192,7 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   for (const [who, lines] of [[ada, adas], [bo, both]] as const) {
     await who.reload()
     await reads(who, lines)
+    await arrived(who)
   }
   await ada.viewport(1280, 800)
   await picture("wide", ada)
@@ -193,7 +206,8 @@ scene("what is written while the other phone is shut stands there when it opens"
   for (const words of lines) await write(ada, words)
   await bo.navigate(address)
   await reads(bo, lines.map(words => `theirs: ${words}`))
-  await reads(ada, lines.map(words => `mine: ${words} (arrived)`))
+  await reads(ada, lines.map(words => `mine: ${words}`))
+  await arrived(ada)
 })
 
 scene("the relay is not reached, a press looks for it, and what cannot be opened is left out", async () => {
@@ -201,7 +215,8 @@ scene("the relay is not reached, a press looks for it, and what cannot be opened
   const wire = await bo.wire()
   await write(bo, "Good night")
   await reads(ada, ["theirs: Good night"])
-  await reads(bo, ["mine: Good night (arrived)"])
+  await reads(bo, ["mine: Good night"])
+  await arrived(bo)
   await relay.stop()
   await says(ada, AWAY)
   await picture("relay-away", ada)
@@ -232,7 +247,6 @@ scene("the relay is not reached, a press looks for it, and what cannot be opened
   await quiet(ada, "could not be opened")
 
   await ada.type(box, "a".repeat(10_001))
-  await ada.click(send)
   await says(ada, "This is too long for one message.")
   assert.equal(await ada.evaluate(`document.querySelector("${box}").value.length`), 10_001)
   await picture("too-long", ada)
@@ -258,7 +272,7 @@ scene("a first meeting waits for the network, and says so", async () => {
 
 scene("a message that arrives moves nothing for a reader further up, and one press goes to it", async () => {
   await meet()
-  const lines = Array.from({ length: 14 }, (_, n) => `Line ${n + 1}`)
+  const lines = Array.from({ length: 24 }, (_, n) => `Line ${n + 1}`)
   for (const words of lines) await write(bo, words)
   await reads(ada, lines.map(words => `theirs: ${words}`))
   const below = "(document.documentElement.scrollHeight - innerHeight - scrollY)"
@@ -286,12 +300,21 @@ scene("a message from a phone whose clock is slow waits for a press, and writing
   await write(ada, "Are you there")
   await reads(bo, ["theirs: Are you there"])
   await write(bo, "Good night")
-  const [first, mine] = ["theirs: Are you there", "mine: Good night (arrived)"]
+  const [first, mine] = ["theirs: Are you there", "mine: Good night"]
   await reads(bo, [first, mine])
   await write(ada, "Sleep well")
   await bo.waitFor(waits)
   await reads(bo, [first, mine])
   await picture("late-waits", bo)
+  // Only the messages wait. What stands under them is of now: that the connection is gone, and what I write.
+  await bo.network(OFFLINE)
+  await says(bo, AWAY)
+  assert.ok(await bo.evaluate(waits))
+  await picture("late-waits-away", bo)
+  await bo.network(null)
+  await quiet(bo, AWAY)
+  assert.ok(await bo.evaluate(waits))
+  await reads(bo, [first, mine])
   await act(bo, "Show")
   await bo.waitFor(`!(${waits})`)
   await reads(bo, [first, "theirs: Sleep well", mine])
@@ -304,7 +327,8 @@ scene("a message from a phone whose clock is slow waits for a press, and writing
   await keptAll(bo)
   assert.ok(await bo.evaluate(waits))
   await write(bo, "Yes")
-  await reads(bo, [first, "theirs: Sleep well", "theirs: Until tomorrow", mine, "mine: Yes (arrived)"])
+  await reads(bo, [first, "theirs: Sleep well", "theirs: Until tomorrow", mine, "mine: Yes"])
+  await arrived(bo)
   await bo.waitFor(`!(${waits})`)
   await picture("late-shown", bo)
 })
@@ -319,6 +343,7 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await picture("by-voice", bo)
   const numbers = await bo.evaluate<string>(`document.querySelector(".numbers").textContent`)
   await act(ada, "They are somewhere else")
+  await picture("inviting-far", ada)
   const wrong = numbers.slice(0, -1) + ((Number(numbers.at(-1)) + 1) % 10)
   await type(ada, "input", wrong)
   await says(ada, "These are not the numbers")
@@ -352,6 +377,12 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await act(ada, "What now?")
   await says(ada, "To write to them again, invite them again.")
   await reads(ada, ["theirs: It is me"])
+  // An invite of somebody else does not take the place of the talk.
+  await opens(ada, invite.replace(/invite\.(.)/, (_, digit: string) => `invite.${digit === "0" ? 1 : 0}`))
+  await says(ada, "One talk at a time")
+  await picture("busy", ada)
+  await act(ada, "Back to the talk")
+  await reads(ada, ["theirs: It is me"])
 })
 
 scene("two pages of one person hold one talk", async () => {
@@ -381,7 +412,7 @@ scene("a phone with no room says that it keeps nothing, and shows the message al
     opening.onerror = failed
     opening.onsuccess = () => {
       const fill = size => {
-        if (size < 1000) return done(null)
+        if (size < 1000) return (opening.result.close(), done(null))
         const tx = opening.result.transaction("all", "readwrite")
         const bytes = new Uint8Array(size)
         for (let from = 0; from < size; from += 65536) crypto.getRandomValues(bytes.subarray(from, from + 65536))
@@ -393,9 +424,28 @@ scene("a phone with no room says that it keeps nothing, and shows the message al
     }
   })`)
   await write(ada, "Good night")
-  await says(ada, "This phone could not keep that. Free some space")
+  // The words also stand where a screen reader hears them, and stay there.
+  const unkept = `document.querySelector(".pinned").textContent.includes("This phone could not keep that. Free some space")`
+  await ada.waitFor(unkept)
   await reads(bo, ["theirs: Good night"])
-  await reads(ada, ["mine: Good night (arrived)"])
+  await reads(ada, ["mine: Good night"])
+  await arrived(ada)
   await picture("no-room", ada)
+
+  // Once there is room, the next message is kept with everything before it, and nothing says otherwise any more.
+  await ada.evaluate(`new Promise((done, failed) => {
+    const forgetting = indexedDB.deleteDatabase("something else")
+    forgetting.onsuccess = done
+    forgetting.onblocked = forgetting.onerror = failed
+  })`)
   await ada.quota(origin, null)
+  await ada.network(OFFLINE)
+  await write(ada, "Sleep well")
+  await says(ada, "What you write is kept here")
+  await ada.waitFor(`!${unkept}`)
+  await picture("room-again", ada)
+  await ada.network(null)
+  await ada.navigate(address)
+  await reads(ada, ["mine: Good night", "mine: Sleep well"])
+  await arrived(ada)
 })

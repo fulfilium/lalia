@@ -1,8 +1,9 @@
 //! What a page starts with, read once.
 
 use prodrome_json::{At, FromJson, Refused};
+use prosopon::Thing;
 
-use crate::device::{Held, Store};
+use crate::device::Held;
 use crate::key::Key;
 use crate::meeting::{Broken, Link, Seat, Shared};
 
@@ -18,7 +19,8 @@ pub struct Flags {
 pub enum Device {
     /// No talk, and what a first one is made of.
     Empty(Fresh),
-    Talk(Box<Seat>, Store),
+    /// The seat, and the things of its talk.
+    Talk(Box<Seat>, Vec<Thing>),
 }
 
 /// Drawn once by the page from the browser's own randomness, for one talk.
@@ -61,12 +63,12 @@ impl FromJson for Fresh {
 impl FromJson for Flags {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let wire = Wire::read(at)?;
-        let held = Held::read(wire.device.things()).ok_or_else(|| bad("device"))?;
+        let held = Held::read(wire.device.things());
         let device = match held.seat {
             None => Device::Empty(wire.fresh),
             Some(seat) => {
                 let seat = seat.read(held.read).ok_or_else(|| bad("seat"))?;
-                Device::Talk(Box::new(seat), held.store)
+                Device::Talk(Box::new(seat), held.talk)
             }
         };
         Ok(Self {
