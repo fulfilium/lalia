@@ -72,7 +72,7 @@ Four of four parts: two people meet, write to each other over a relay, and each 
 | `relay/relay.mjs` | The relay, in one file. |
 | `web/page` | What the page needs of the browser, what the device keeps, and the envelope. |
 | `web/test`, `web/e2e` | The laws of the envelope, and the scenes that play the whole way in two browsers. |
-| `scripts/check.sh` | Runs what CI runs. |
+| `nix run .#check` | Runs what CI runs, part by part: `.github/workflows/ci.yml` lists the parts. |
 | [`docs/design.md`](docs/design.md) | What a talk means, and what a person sees. |
 | [`docs/what-was-missing.md`](docs/what-was-missing.md) | What the two libraries did not serve. |
 
