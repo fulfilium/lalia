@@ -64,7 +64,7 @@ fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
         Some(body.letter)
     });
     let [_, whole] = arrived(&bodies.collect::<Vec<_>>());
-    whole.letters
+    whole.letters()
 }
 
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
@@ -157,11 +157,44 @@ fn a_second_phone_finds_the_invite_used_and_the_first_two_are_told() {
     let mut third = phone(empty(key("c")), Some(&invite));
     let offer = tells(&mut third);
     exchange(&mut ada, &mut third, offer);
-    assert!(matches!(third.model().stage, Stage::Late(_)));
+    assert!(matches!(third.model().stage, Stage::Late { .. }));
     let Stage::Talking(chat) = &ada.model().stage else {
         panic!("ada is in the talk")
     };
     assert!(chat.talk.has_another());
+}
+
+/// What brought the word that another was taken is not read again, so the device has to have the word.
+#[test]
+fn an_invite_that_was_used_is_used_after_a_reload_too() {
+    let mut ada = phone(seated(Whom::Took(bo().public().clone(), How::Voice)), None);
+    let invite = Link::Invite {
+        shared: shared(),
+        inviter: people::ada().public().clone(),
+    };
+    let (mut third, first) = Runtime::<Lalia>::start(Flags {
+        address: String::new(),
+        link: Some(Ok(invite)),
+        device: empty(key("c")),
+    });
+    let mut effects = first.effects;
+    let offer = tells(&mut third);
+    let told = hears(&mut ada, offer).pop().expect("a letter");
+    for delivery in delivered(&[told]) {
+        let read = viewtree::Covered::default();
+        let heard = third.hear(Msg::Heard(delivery), Hearing::Reading, &read);
+        effects.extend(heard.0.effects);
+    }
+    assert!(matches!(third.model().stage, Stage::Late { .. }));
+    let kept = effects.into_iter().filter_map(|effect| match effect {
+        Effect::Keep { things, .. } => Some(things),
+        _ => None,
+    });
+    let held = Held::read(&kept.flatten().collect::<Vec<_>>());
+    let seat = held.seat.and_then(|seat| seat.read(held.read));
+    let seat = seat.expect("a seat");
+    let again = phone(Device::Talk(Box::new(seat), held.talk), None);
+    assert!(matches!(again.model().stage, Stage::Late { .. }));
 }
 
 /// Someone in between sends bo their own invite in place of ada's, and takes him at once.
@@ -235,8 +268,8 @@ fn a_stranger_who_comes_before_him_does_not_shut_out_the_one_who_was_taken() {
     exchange(&mut ada, &mut stranger, offer);
     let back = tells(&mut bo);
     exchange(&mut ada, &mut bo, back);
-    assert!(!matches!(bo.model().stage, Stage::Late(_)));
-    assert!(matches!(stranger.model().stage, Stage::Late(_)));
+    assert!(!matches!(bo.model().stage, Stage::Late { .. }));
+    assert!(matches!(stranger.model().stage, Stage::Late { .. }));
 }
 
 #[test]
@@ -422,9 +455,10 @@ fn kept_facts_say_the_same_in_any_order() {
     let taken = seat(Whom::TakenBy(bo().public().clone()));
     let read = |position: &str| {
         let frame = r#"{"type":"Whole","letters":[],"unopened":0}"#;
-        Delivery::read(frame, position.to_owned())
-            .and_then(|delivery| delivery.read)
-            .expect("a position")
+        let Some(Delivery::Whole { read, .. }) = Delivery::read(frame, position.to_owned()) else {
+            panic!("it is a whole delivery")
+        };
+        read
     };
     let facts: [Thing; 5] = [
         Fact::Seat(Kept::from(&taken)).into(),

@@ -75,7 +75,7 @@ pub fn page(model: &Model) -> Page {
             let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
             meeting(model, asked(model.fold, numbers))
         }
-        Stage::Late(_) => told(
+        Stage::Late { .. } => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
             "Go on",
@@ -273,7 +273,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
     });
     let unopened =
         (chat.unopened > 0).then(|| line(UNOPENED, [button("All right", Go::Act(Msg::LeftOut))]));
-    let keeping = model.keeping();
+    let keeping = model.keeping;
     let words = match keeping {
         Keeping::Kept => AWAY,
         Keeping::NoRoom | Keeping::Barred => AWAY_UNKEPT,
@@ -312,7 +312,7 @@ fn away(network: Network, words: &str) -> Option<Page> {
 
 /// A page of the first meeting, which needs the network.
 fn meeting(model: &Model, page: Page) -> Page {
-    let lines = vec![loss(model.keeping()), away(model.network, AWAY_FIRST)];
+    let lines = vec![loss(model.keeping), away(model.network, AWAY_FIRST)];
     view! { Div [page, pinned(lines)] }
 }
 

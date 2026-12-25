@@ -114,9 +114,9 @@ a way back.
 | **The relay is not reached**. | <img src="drawings/relay-away.png" width="260"> |
 
 What changed between the first drawing and these: the Send button was unavailable while the box was empty, and it said
-why. It then changed its size and its line at the first letter, so the box moved under the finger. Now the button is
-always the same, and a press with an empty box puts the caret in the box. Messages were bold, as the titles of a
-list's items are, and now they are plain text.
+why. It then changed its size and its line at the first letter, so the box moved under the finger. For a time the button was
+always the same. The library's box now says its name inside while it is empty, so "Send" waits in grey without words, and
+nothing moves at the first letter.
 
 ### The states of sending a message
 
@@ -242,7 +242,8 @@ one letter typed in the box. "A slow phone" is the same machine with the browser
 Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where
 it was 739 KB, before the server's compression). The list of messages was one `lazy` part of the page, so a letter
 typed does not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow`
-now proves the new objects alone, for my message and for a letter, so that shortcut is gone. Since the library keeps
+then proved the new objects alone, for my message and for a letter, so that shortcut went. It is back since the talk stands
+on the library's shelf (entry 51). Since the library keeps
 the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the same machine, and 1.7 s
 where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut writing one more message
 took 165 ms on a slow phone, where it took 135 ms, and otherwise about 35 ms, as before. Since a press carries its
@@ -491,7 +492,7 @@ the check that a text is in its one form.
   asks for goes out when I next connect or have something new to tell, and not at once (entry 47).
 
 **Who else writes.** A report is signed for one reader. One that is for me and not from the person I took is answered from
-that report alone, once, and nothing of it is kept. That is how another phone learns that the invite was used. A report
+that report alone, and nothing of it is kept. That is how another phone learns that the invite was used. A report
 for somebody else says nothing to me, and the prints beside it still join.
 
 **Who invites has no reader yet.** Their first letter carries a report for their own key, and the other program takes its
@@ -512,7 +513,7 @@ proves, says who has it, writes the letters, and names what the device lacks.
   and the things of the shelf (`Model::unkept`). No step names what it changed, so none can forget it, and what the device
   refused once is asked for again with the next message.
 - **"Could not keep that" is a reading** of the same difference and of the device's last answer (`Model::keeping`), so it
-  stands exactly as long as it is true, and the line for no connection cannot say the opposite.
+  goes when nothing is unkept, and the line for no connection cannot say the opposite.
 - **A delivery is heard twice,** first its reports and then all of it. A report answers the person and is shown at once.
   What the letters bring is news and waits when it would move a message in view. The place in the mailbox is kept with the
   second alone.
@@ -543,4 +544,4 @@ proves, says who has it, writes the letters, and names what the device lacks.
   function of what it is told. An onlooker of the objects learns nothing more: both facts stand in the object already.
 - A letter has no `unsendable` list, for the reason above.
 - The Prodrome that this Prosopon pins does not yet take a stranger's texts without names (stage 1 of the note).
-  `Talk::hear` computes each name from its text, and a comment there says which stage deletes the line.
+  The first `Talk::hear` computed each name from its text. The shelf does that now.

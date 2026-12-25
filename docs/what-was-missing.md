@@ -185,6 +185,7 @@ and more over a network, and the press needs an answer until then.*
   my answer is too, and it waits.
 - **Did:** followed the rule. My next connection sends it, and so does anything new that I have to tell. The test has
   that connection now.
+- **Since then:** the signing shelf has `due`, which gives what was held back at a tick of a clock. The chat has no clock.
 - **Would serve:** a letter that says whether it answers or begins. One that begins would always get what is owed, and
   an exchange that does not end is made of answers alone.
 
@@ -669,7 +670,8 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 - **Wanted:** "arrived" on the message that has arrived.
 - **Looked:** `components::talk` ([prosopon#139](https://github.com/fulfilium/prosopon/pull/139)). A `Message` has who, when and the words. A `Mark` can say "Not
   saved yet. Still trying." or a refusal, and neither is true here.
-- **Did:** `arrived` in `view.rs`: "Everything you wrote has arrived.", or how many have not. It says less than the old
+- **Did:** a `Div` around the talk that holds the line, with four lines of CSS. The library's words for an empty talk lose
+  their place in the middle by it. The line is `arrived` in `view.rs`: "Everything you wrote has arrived.", or how many have not. It says less than the old
   row, which said it for each message.
 - **Would serve:** a place in `Message` for what became of it, and a talk that keeps its newest message in sight for a
   reader who sees it (entry 13).

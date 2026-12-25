@@ -255,9 +255,11 @@ fn the_notice_goes_when_nothing_is_unkept() {
     let both = keeps("two", 2);
     assert!(first.iter().all(|thing| both.contains(thing)));
     page.own(Msg::Kept(Keeping::NoRoom));
-    assert_eq!(page.model().keeping(), Keeping::NoRoom);
+    assert_eq!(page.model().keeping, Keeping::NoRoom);
     page.own(Msg::Added(Held::read(&both)));
-    assert_eq!(page.model().keeping(), Keeping::Kept);
+    assert_eq!(page.model().keeping, Keeping::Kept);
+    // The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
+    assert_eq!(page.own(Msg::Kept(Keeping::NoRoom)).effects, []);
 }
 
 /// What is no letter changes nothing that is read, and the person is told once.

@@ -15,12 +15,16 @@ pub struct Position(String);
 /// What the page hands over when letters came. It hands them over twice: first what they report, and then all of them. So
 /// "arrived" is said at once, also when the letter that says it brings a message that has to wait for the reader.
 #[derive(Clone, Debug)]
-pub struct Delivery {
-    pub letters: Vec<Letter>,
-    /// How many there were that nobody who writes here can have meant: no key opened them, or they are no letters.
-    pub unopened: usize,
-    /// How far this reads the mailbox. Reports alone read nothing of it.
-    pub read: Option<Position>,
+pub enum Delivery {
+    /// The letters without what they bring.
+    Reports(Vec<Letter>),
+    Whole {
+        letters: Vec<Letter>,
+        /// How many there were that nobody who writes here can have meant: no key opened them, or they are no letters.
+        unopened: usize,
+        /// The last of them.
+        read: Position,
+    },
 }
 
 #[derive(FromJson)]
@@ -48,20 +52,25 @@ impl Delivery {
     #[must_use]
     pub fn read(frame: &str, position: String) -> Option<Self> {
         Some(match prodrome_json::from_str(frame).ok()? {
-            Wire::Reports { letters } => Self {
-                letters: parse(&letters).0.into_iter().map(report).collect(),
-                unopened: 0,
-                read: None,
-            },
+            Wire::Reports { letters } => {
+                Self::Reports(parse(&letters).0.into_iter().map(report).collect())
+            }
             Wire::Whole { letters, unopened } => {
                 let (letters, none) = parse(&letters);
-                Self {
+                Self::Whole {
                     letters,
                     unopened: unopened + none,
-                    read: Some(Position(position)),
+                    read: Position(position),
                 }
             }
         })
+    }
+
+    #[must_use]
+    pub fn letters(self) -> Vec<Letter> {
+        match self {
+            Self::Reports(letters) | Self::Whole { letters, .. } => letters,
+        }
     }
 }
 

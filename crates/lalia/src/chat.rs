@@ -79,8 +79,10 @@ impl Chat {
     }
 
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
-        let (answers, follow) = self.reading(|talk| talk.hear(delivery.letters));
-        self.unopened += delivery.unopened;
+        if let Delivery::Whole { unopened, .. } = &delivery {
+            self.unopened += unopened;
+        }
+        let (answers, follow) = self.reading(|talk| talk.hear(delivery.letters()));
         let answers = answers.iter();
         let answers = answers.map(|letter| post(&self.seat.line(), letter));
         answers.chain(follow).collect()

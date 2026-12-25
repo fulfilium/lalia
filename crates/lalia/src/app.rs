@@ -75,8 +75,11 @@ pub enum Stage {
         them: PublicKey,
         talk: Talk,
     },
-    /// The person who invited took another phone.
-    Late(Seat),
+    /// The person who invited took another phone. The talk holds their word that says so.
+    Late {
+        seat: Seat,
+        talk: Talk,
+    },
     Talking(Chat),
     Astray(Astray, Box<Stage>),
 }
@@ -89,8 +92,8 @@ pub struct Model {
     pub stage: Stage,
     /// The greatest state of the seat that the device has.
     seat: Option<Kept>,
-    /// What came of the last keep.
-    answer: Keeping,
+    /// Whether everything is kept, or why the device refused the last keep.
+    pub keeping: Keeping,
 }
 
 #[derive(Clone)]
@@ -243,7 +246,7 @@ fn meet(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
 /// numbers the page asks, because a person who changed the invite could have typed them too.
 fn answering(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
     match talk.taken() {
-        Taken::Another => (Stage::Late(seat), Vec::new()),
+        Taken::Another => (Stage::Late { seat, talk }, Vec::new()),
         Taken::MeBySight => meet(seat, them, talk),
         Taken::MeByVoice => (Stage::Asked { seat, them, talk }, Vec::new()),
         Taken::Nobody => (Stage::Answering { seat, them, talk }, Vec::new()),
@@ -316,7 +319,7 @@ impl Stage {
             | Stage::Answered { seat, .. }
             | Stage::Answering { seat, .. }
             | Stage::Asked { seat, .. }
-            | Stage::Late(seat) => Some(seat),
+            | Stage::Late { seat, .. } => Some(seat),
             Stage::Talking(chat) => Some(&chat.seat),
             Stage::Astray(_, next) => next.seat(),
         }
@@ -324,12 +327,12 @@ impl Stage {
 
     fn talk(&self) -> Option<&Talk> {
         match self {
-            Stage::Nobody(_)
-            | Stage::Left
-            | Stage::Inviting { .. }
-            | Stage::Answered { .. }
-            | Stage::Late(_) => None,
-            Stage::Answering { talk, .. } | Stage::Asked { talk, .. } => Some(talk),
+            Stage::Nobody(_) | Stage::Left | Stage::Inviting { .. } | Stage::Answered { .. } => {
+                None
+            }
+            Stage::Answering { talk, .. }
+            | Stage::Asked { talk, .. }
+            | Stage::Late { talk, .. } => Some(talk),
             Stage::Talking(chat) => Some(&chat.talk),
             Stage::Astray(_, next) => next.talk(),
         }
@@ -346,12 +349,12 @@ impl Model {
         seat.into_iter().chain(talk.unwrap_or_default()).collect()
     }
 
-    /// Whether everything is kept, or why not.
-    #[must_use]
-    pub fn keeping(&self) -> Keeping {
-        match self.answer {
-            Keeping::NoRoom | Keeping::Barred if !self.unkept().is_empty() => self.answer,
-            Keeping::Kept | Keeping::NoRoom | Keeping::Barred => Keeping::Kept,
+    /// What `answer` of the device means now: nothing, when it has everything already.
+    fn settled(&self, answer: Keeping) -> Keeping {
+        if self.unkept().is_empty() {
+            Keeping::Kept
+        } else {
+            answer
         }
     }
 
@@ -363,7 +366,7 @@ impl Model {
             return vec![Effect::Leave { href }];
         }
         self.seat = self.seat.take().max(held.seat);
-        match &mut self.stage {
+        let effects = match &mut self.stage {
             Stage::Talking(chat) => chat.join(&held.talk),
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
                 talk.join(&held.talk);
@@ -375,9 +378,11 @@ impl Model {
             | Stage::Left
             | Stage::Inviting { .. }
             | Stage::Answered { .. }
-            | Stage::Late(_)
+            | Stage::Late { .. }
             | Stage::Astray(..) => Vec::new(),
-        }
+        };
+        self.keeping = self.settled(self.keeping);
+        effects
     }
 
     /// The link that this page shows as a code.
@@ -397,7 +402,7 @@ impl Model {
             | Stage::Left
             | Stage::Answered { .. }
             | Stage::Asked { .. }
-            | Stage::Late(_)
+            | Stage::Late { .. }
             | Stage::Talking(_)
             | Stage::Astray(..) => return None,
         };
@@ -480,7 +485,7 @@ impl Program for Lalia {
             fold: None,
             stage,
             seat,
-            answer: Keeping::Kept,
+            keeping: Keeping::Kept,
         };
         let kept = keep(Whose::Person, model.unkept());
         (model, kept.into_iter().chain(effects).collect())
@@ -488,14 +493,18 @@ impl Program for Lalia {
 
     /// Steps the page, and keeps what the device lacks when the step made more of it.
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
-        let (whose, read) = if let Msg::Heard(delivery) = &msg {
-            // Where no talk is open, a letter is not kept, so it is read again.
-            let read = model.stage.talk().and(delivery.read.clone());
-            (Whose::Outside, read)
+        let whose = if matches!(msg, Msg::Heard(_) | Msg::Added(_)) {
+            Whose::Outside
         } else {
-            (Whose::Person, None)
+            Whose::Person
         };
-        let before = model.unkept();
+        // Where no talk is open, a letter is not kept, so it is read again.
+        let read = if let Msg::Heard(Delivery::Whole { read, .. }) = &msg {
+            model.stage.talk().map(|_| read.clone())
+        } else {
+            None
+        };
+        let before: BTreeSet<Thing> = model.unkept().into_iter().collect();
         let effects = model.step(msg);
         let mut things = model.unkept();
         if things.iter().all(|thing| before.contains(thing)) && read.is_none() {
@@ -528,7 +537,7 @@ impl Program for Lalia {
         let sources = match &model.stage {
             // What is still being kept belongs to the talk that was left.
             Stage::Left => return Subs::default(),
-            Stage::Nobody(_) | Stage::Answered { .. } | Stage::Late(_) | Stage::Astray(..) => {
+            Stage::Nobody(_) | Stage::Answered { .. } | Stage::Late { .. } | Stage::Astray(..) => {
                 Vec::new()
             }
             Stage::Inviting { seat, .. }
@@ -606,8 +615,8 @@ impl Model {
                 vec![Effect::Forget]
             }
             Msg::Kept(answer) => {
-                self.answer = answer;
-                let said = view::unkept(answer).map(|words| Effect::Announce {
+                self.keeping = self.settled(answer);
+                let said = view::unkept(self.keeping).map(|words| Effect::Announce {
                     words: words.to_owned(),
                     politeness: Politeness::Assertive,
                 });
@@ -660,7 +669,7 @@ impl Model {
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
-            | Stage::Late(_)
+            | Stage::Late { .. }
             | Stage::Astray(..) => return Vec::new(),
         };
         letters.iter().map(|letter| post(&line, letter)).collect()
@@ -669,12 +678,12 @@ impl Model {
     fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
         match &mut self.stage {
             Stage::Inviting { seat, offers, .. } => {
-                offers.extend(offered(delivery.letters));
+                offers.extend(offered(delivery.letters()));
                 offers.remove(seat.key.public());
                 self.compare()
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let answers = talk.hear(delivery.letters);
+                let answers = talk.hear(delivery.letters());
                 let answers = answers.iter().map(|letter| post(&seat.line(), letter));
                 let answers: Vec<_> = answers.collect();
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
@@ -685,7 +694,7 @@ impl Model {
             Stage::Nobody(_)
             | Stage::Left
             | Stage::Answered { .. }
-            | Stage::Late(_)
+            | Stage::Late { .. }
             | Stage::Astray(..) => Vec::new(),
         }
     }

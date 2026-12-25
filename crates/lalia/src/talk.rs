@@ -5,10 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::sync::Arc;
 
 use chrono::{DateTime, TimeDelta};
-use prodrome::change::Change;
 use prodrome::dag::Dag;
 use prodrome::event::{Envelope, Hash, seal_hash};
 use prodrome::fpl::{Instant, datetime_of, instant_of};
@@ -102,12 +100,6 @@ fn registered(objects: &Dag<Event>) -> impl Iterator<Item = PublicKey> {
     })
 }
 
-/// `object`, and the signature of `me` on it.
-fn signed(me: &Key, object: Envelope<Event>) -> [Envelope<Event>; 2] {
-    let signature = Envelope::Signed(me.sign(&seal_hash(&object)));
-    [object, signature]
-}
-
 /// What a shelf answers. It refuses only an object that rests on itself, and no text holds its own hash.
 fn answered<T: Default>(answer: Result<T, ProdromeError>) -> T {
     answer.unwrap_or_default()
@@ -117,7 +109,29 @@ impl Talk {
     /// The talk that `genesis` names, entered by the person of `me`, who was given the other's root key.
     #[must_use]
     pub fn enter(genesis: &Genesis, me: Key, them: PublicKey) -> Self {
-        Self::begin(genesis, me, them, [])
+        let name = name_of(genesis);
+        let added = Envelope::KeyAdded(KeyAdded {
+            genesis: name,
+            actor: me.actor().clone(),
+            key: me.public().clone(),
+        });
+        let signature = Envelope::Signed(me.sign(&seal_hash(&added)));
+        let shelf = Shelf::new(
+            Constructors::default(),
+            genesis.clone(),
+            me.secret(),
+            [added, signature],
+            [them.clone()],
+        );
+        Self {
+            genesis: name,
+            me,
+            them,
+            shelf: Rc::new(shelf),
+            said: Rc::default(),
+            going: Rc::default(),
+            taken: Taken::Nobody,
+        }
     }
 
     /// The talk of a person who took the other one, and says so in it.
@@ -131,45 +145,9 @@ impl Talk {
         let actor = me.actor().clone();
         // Nobody asks when it was, and a time of its own would make each program of mine write another object.
         let event = Event::of(format!("{actor}-took"), Datetime::EPOCH, actor, says);
-        let change = Envelope::Change(Change {
-            genesis: name_of(genesis),
-            deps: Vec::new(),
-            event: Arc::new(event),
-        });
-        Self::begin(genesis, me, them, [change])
-    }
-
-    /// The talk with my key registered by itself, and with `words`, which every program of mine writes alike.
-    fn begin(
-        genesis: &Genesis,
-        me: Key,
-        them: PublicKey,
-        words: impl IntoIterator<Item = Envelope<Event>>,
-    ) -> Self {
-        let name = name_of(genesis);
-        let added = Envelope::KeyAdded(KeyAdded {
-            genesis: name,
-            actor: me.actor().clone(),
-            key: me.public().clone(),
-        });
-        let first = [added].into_iter().chain(words);
-        let first: Vec<_> = first.flat_map(|object| signed(&me, object)).collect();
-        let shelf = Shelf::new(
-            Constructors::default(),
-            genesis.clone(),
-            me.secret(),
-            first,
-            [them.clone()],
-        );
-        Self {
-            genesis: name,
-            me,
-            them,
-            shelf: Rc::new(shelf),
-            said: Rc::default(),
-            going: Rc::default(),
-            taken: Taken::Nobody,
-        }
+        let mut talk = Self::enter(genesis, me, them);
+        answered(Rc::make_mut(&mut talk.shelf).seal(event).map(|_| ()));
+        talk
     }
 
     /// Joins what the device has of this talk, which this page or another one kept.

@@ -59,8 +59,8 @@ pub fn delivered(letters: &[Letter]) -> [Delivery; 2] {
 
 /// A letter as it arrives.
 pub fn carried(letter: Letter) -> Letter {
-    let [_, mut whole] = delivered(&[letter]);
-    whole.letters.remove(0)
+    let [_, whole] = delivered(&[letter]);
+    whole.letters().remove(0)
 }
 
 /// What `talk` would tell now, with nothing sent.
