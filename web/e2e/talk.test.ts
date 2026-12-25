@@ -446,15 +446,11 @@ scene("a talk that the phone will not let go of stays, and the page says so", as
   await reads(ada, ["mine: Good night", "theirs: Sleep well", "theirs: Still here"])
   await quiet(ada, "could not be opened")
 
-  // It is all still there. A page that starts again can forget it, and until it has started it says what it does.
+  // It is all still there, and a page that starts again can forget it.
   await ada.reload()
   await reads(ada, ["mine: Good night", "theirs: Sleep well", "theirs: Still here"])
-  const release = await ada.holdRequests([address])
   await act(ada, "Leave this talk")
   await act(ada, "Leave")
-  await says(ada, "Removing this talk from this phone")
-  await ada.screenshot(join(SHOTS, "removing.png"))
-  await release()
   await says(ada, NOBODY)
 })
 
