@@ -811,12 +811,35 @@ with them. We looked at both questions with the browser's text at 24 points.*
 
 ### 60. A request that the harness refuses is not refused to a page of another origin
 
+*Served by [prosopon#184](https://github.com/fulfilium/prosopon/pull/184): the refusal names the page's origin, so the page
+reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
+
 - **Cost:** a `fetch` of our own in a scene.
 - **Wanted:** a relay that says no, to a page that is served beside it.
 - **Looked:** `refuseRequests` of `web/harness/cdp.ts`. Its 403 has no `access-control-allow-origin`, so the browser
   gives the page no answer at all, which is a relay that was not reached.
 - **Did:** the scene puts its own `fetch` over the page's, which answers 413.
 - **Would serve:** the header on the refusal.
+
+### 61. The keyboard's ring on a fold is drawn over its words
+
+- **Cost:** "Leave this talk" with the keyboard looks struck at both ends. Seen with prosopon#184.
+- **Wanted:** a ring round the fold that touches neither its words nor its mark.
+- **Looked:** `.fold:focus-visible` in `components.css`: `outline-offset: -3px`, for a fold whose ring the sides of its
+  holder would cut. A fold has no room at its sides, so on a page the ring runs through the "L" and the tip of the mark.
+- **Did:** nothing.
+- **Would serve:** the inset ring only where a holder cuts it (a sheet, a list on a raised ground), or a fold with room
+  at its sides that the layout takes back, as a quiet button has with `--pull`.
+
+### 62. The ring of "Try again" covers the reason above it
+
+- **Cost:** a person who reaches "Try again" with the keyboard reads "Not sent." through a line. It was so before
+  prosopon#184 too.
+- **Wanted:** the reason and the button, each clear of the other.
+- **Looked:** `components.css`. `.under > .button` has a margin of minus `--pull` above it, which is more than the room
+  that `.under > .refused` gives, so the button's box begins over the words of the reason, and the ring a little higher.
+- **Did:** nothing.
+- **Would serve:** a top margin that leaves room for the ring under the reason.
 
 ## How long the way was
 
