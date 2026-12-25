@@ -678,8 +678,9 @@ entry 31 the talk of 1,000 messages opens in 1.56 s on a slow phone, where it to
 ### 50. A message has no place for "arrived"
 
 *Served by [prosopon#146](https://github.com/fulfilium/prosopon/pull/146): `By::Me(Reached::Further("Arrived"))` stands
-under the last message that got there. The chat's line and its CSS are gone. The talk no longer counts the messages that
-have not arrived: one without a word under it, after the one that says "Arrived", has not.*
+under the last message that got there with all before it. The chat's line and its CSS are gone. What is still missing:
+the word speaks for all above it, so a message that arrived after a lost one cannot say so until the lost one has, and
+the talk no longer counts the messages that have not arrived.*
 
 - **Cost:** a line of its own under the talk, which speaks of all my messages and not of each.
 - **Wanted:** "arrived" on the message that has arrived.
@@ -728,12 +729,12 @@ answered once, and the second hand-over in `mail.ts` is gone. What is still miss
 says that a message arrived now shows what it brings at once, also a late message that belongs further up. The library
 holds the reader's place then, but in a talk shorter than the window that message moves what stands below it.*
 
-- **Cost:** a delivery that is parsed twice, and sometimes one more small letter: the shelf answers the reports, and then
-  what came with them. A phone that is neither person's is answered twice.
+- **Cost:** at first a delivery that was parsed twice, and sometimes one more small letter. Now a late message that is
+  shown with the answer and no longer waits.
 - **Wanted:** the marks of a letter shown at once, and its messages waiting.
 - **Looked:** `Hosted::input`, which gives one message for one input, and `Shelf::exchange`, the one way to hear a report,
   which also answers it.
-- **Did:** `web/page/mail.ts` hands each delivery over twice.
+- **Did:** `web/page/mail.ts` handed each delivery over twice. It hands it over once now.
 - **Would serve:** an answer that shows what it answers and lets the rest of its message wait, as entry 43 asked.
 
 ### 55. A title that is a sentence has no room beside its act

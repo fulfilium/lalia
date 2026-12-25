@@ -27,7 +27,7 @@ const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
-/// Said under the last message that the other person's program holds.
+/// Said under the last message that the other person's program holds with all before it.
 const ARRIVED: &str = "Arrived";
 
 const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
@@ -340,10 +340,10 @@ fn write(chat: &Chat) -> Write<Msg> {
 fn message(place: &Place, words: &Words, talk: &Talk) -> Message {
     let by = if place.root != *talk.me() {
         By::Other("Them".to_owned())
-    } else if talk.going().contains(&place.name) {
-        By::Me(Reached::Saved)
-    } else {
+    } else if talk.arrived_through(place) {
         By::Me(Reached::Further(ARRIVED.to_owned()))
+    } else {
+        By::Me(Reached::Saved)
     };
     Message {
         by,

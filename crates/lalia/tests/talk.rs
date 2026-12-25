@@ -371,6 +371,31 @@ fn a_program_that_lost_everything_gets_the_talk_again() {
     assert_eq!(*talks[1].said(), whole);
 }
 
+/// "Arrived" under a message speaks for all before it too, so a later one that arrived does not get it first.
+#[test]
+fn a_lost_message_keeps_the_later_ones_from_saying_that_they_arrived() {
+    let mut talks = two();
+    talks[0].say(&words("before"), at(0)).expect("said");
+    meet(&mut talks, 0);
+    let [mut ada, mut bo] = talks;
+    ada.say(&words("lost"), at(1)).expect("said");
+    let second = ada.say(&words("later"), at(2)).expect("said");
+    let answer = bo.hear(second);
+    let resent = ada.hear(answer);
+    let through = |talk: &Talk| {
+        let said = talk.said().keys();
+        said.map(|place| talk.arrived_through(place))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (ada.going().len(), through(&ada)),
+        (1, vec![true, false, false])
+    );
+    let answer = bo.hear(resent);
+    ada.hear(answer);
+    assert_eq!(through(&ada), [true, true, true]);
+}
+
 #[test]
 fn a_clock_that_goes_back_keeps_my_messages_in_the_order_written() {
     let [mut talk, _] = two();

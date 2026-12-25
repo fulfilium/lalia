@@ -38,8 +38,8 @@ Four of four parts: two people meet, write to each other over a relay, and each 
 - **The relay cannot read or change a message.** It sees sealed texts of a few sizes. It does see when they pass, how large
   they are within those sizes, which two mailboxes belong to one address on the network, and that address. It can also keep
   a message back, or lose it.
-- **Nobody can lose a message for you without a sign.** The page says that what you wrote has arrived when the other
-  person's program has signed that it holds it. Until then your program sends it again when either of the two
+- **Nobody can lose a message for you without a sign.** The page says "Arrived" under a message when the other
+  person's program has signed that it holds that one and all that you wrote before it. Until then your program sends it again when either of the two
   connects or writes.
 - **Nobody can stand between you two without a sign.** When you are in one room, each camera reads the other phone, and
   that is enough. When you are not, the invite could be changed on its way. So the person who invited types the numbers

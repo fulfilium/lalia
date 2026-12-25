@@ -130,7 +130,7 @@ nothing moves at the first letter.
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The line goes when a later message was kept, because all that waits is kept with it. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
 | Refused | Nobody else can refuse it. When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
-| Done | "Arrived" under the last message that got there. A later one with nothing under it has not yet. |
+| Done | "Arrived" under the last message that got there with all that was written before it. Nothing under a later one says that it, or one before it, has not yet. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
 
 ### The states of receiving one
@@ -140,7 +140,7 @@ nothing moves at the first letter.
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
 | It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
-| It comes with the word that a message of theirs arrived | Both are shown at once. A reader's place is held. |
+| It comes with the word that a message of theirs arrived | Both are shown at once. A talk longer than the window holds the reader's place; in a shorter one a late message moves what is below it. |
 | It belongs above what they see | Nothing moves. The same line. |
 
 The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the
@@ -199,7 +199,7 @@ device   = a set of things: each state that the seat had, how far the mailbox wa
 - **Another phone** is a key that registers itself in the talk and belongs to neither of the two. The person who invited
   is told, because it can read the talk.
 - **What the device keeps is a join too.** It is a set of things that grows until the person leaves, but that a new state
-  of the seat takes the place of the old one, and the library keeps it (`Effect::Keep`). The shelf names its own things. The chat adds two kinds (`crates/lalia/src/device.rs`): a
+  of the seat takes the place of the old one, and the library keeps it (`Effect::Keep`). The shelf names its own things. The chat adds two kinds (`crates/lalia/src/device.rs`): the
   state of the seat, and the last letter that was read. The greatest state of the seat holds, and the greatest letter. So the relay gives a later letter a greater name.
 
 ### The reviewer's questions
@@ -285,7 +285,7 @@ stored or sent. *Law:* both phones show the same numbers exactly when they hold 
 the inviting page has no way to draw them. *What goes:* two buttons and a page.
 
 **The device's store.** *Meaning:* a set of things that grows, where the seat is the greatest of its states. *Already there:* it is the talk's own
-set. *Law:* storing in any order, twice, or from two tabs gives the same set. *By construction:* a thing's name is
+set. *Law:* storing in any order, twice, or from two tabs gives the same seat and the same talk. *By construction:* a thing's name is
 its hash. *What goes:* saving and loading a talk as one document, which two tabs would overwrite.
 
 ### What the person sees of each act

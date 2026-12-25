@@ -534,7 +534,7 @@ impl Program for Lalia {
             return BTreeSet::new();
         };
         let going = chat.talk.going().iter();
-        going.map(|name| ObjectKey(name.to_hex())).collect()
+        going.map(|place| ObjectKey(place.name.to_hex())).collect()
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
