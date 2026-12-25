@@ -7,6 +7,7 @@ use components::{
     Answered, Back, Body, Code, Disclosure, Field, Go, Tone, button, code, disclosure, field,
     instant, label, line, list, page as frame, pinned, row,
 };
+use prosopon::Keeping;
 use viewtree::Attr::{Class, Data};
 use viewtree::kit::para;
 use viewtree::node::text;
@@ -19,11 +20,18 @@ use crate::meeting::Numbers;
 use crate::talk::{By, Message, Place, Reached};
 
 const AWAY: &str = "No connection. What you write is kept here and goes when it is back.";
+const AWAY_UNKEPT: &str =
+    "No connection. What you wrote goes when it is back. Keep this page open until then.";
 const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
+
+const NO_ROOM: &str =
+    "This phone could not keep that. Free some space, or it is gone when you close this page.";
+const BARRED: &str =
+    "This browser does not let the page keep anything. This talk is gone when you close the page.";
 
 /// The fold that says what leaving means.
 pub(crate) const LEAVE: &str = "leave";
@@ -254,9 +262,24 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         )
     });
     let unopened = (chat.unopened > 0).then(|| line(UNOPENED, [quiet("All right", Msg::LeftOut)]));
-    let foot = pinned(vec![another, unopened, away(model.network, AWAY)]);
+    let keeping = model.keeping();
+    let words = match keeping {
+        Keeping::Kept => AWAY,
+        Keeping::NoRoom | Keeping::Barred => AWAY_UNKEPT,
+    };
+    let unkept = unkept(keeping).map(|words| line(words, []));
+    let foot = pinned(vec![another, unopened, unkept, away(model.network, words)]);
     let body = view! { Div [leave, messages, write(&chat.draft), foot] };
     frame("Talk", Back::Nowhere, body)
+}
+
+/// What a person loses who closes the page now, when the device answered a keep with `keeping`.
+pub(crate) fn unkept(keeping: Keeping) -> Option<&'static str> {
+    match keeping {
+        Keeping::Kept => None,
+        Keeping::NoRoom => Some(NO_ROOM),
+        Keeping::Barred => Some(BARRED),
+    }
 }
 
 fn away(network: Network, words: &str) -> Option<Page> {
@@ -269,7 +292,8 @@ fn away(network: Network, words: &str) -> Option<Page> {
 
 /// A page of the first meeting, which needs the network.
 fn meeting(model: &Model, page: Page) -> Page {
-    view! { Div [page, pinned(away(model.network, AWAY_FIRST))] }
+    let unkept = unkept(model.keeping()).map(|words| line(words, []));
+    view! { Div [page, pinned(vec![unkept, away(model.network, AWAY_FIRST)])] }
 }
 
 /// The box to write in and the one way to send.

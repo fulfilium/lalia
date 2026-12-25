@@ -384,7 +384,7 @@ scene("a phone with no room says that it keeps nothing, and shows the message al
     opening.onerror = failed
     opening.onsuccess = () => {
       const fill = size => {
-        if (size < 1000) return done(null)
+        if (size < 1000) return (opening.result.close(), done(null))
         const tx = opening.result.transaction("all", "readwrite")
         const bytes = new Uint8Array(size)
         for (let from = 0; from < size; from += 65536) crypto.getRandomValues(bytes.subarray(from, from + 65536))
@@ -396,9 +396,26 @@ scene("a phone with no room says that it keeps nothing, and shows the message al
     }
   })`)
   await write(ada, "Good night")
-  await says(ada, "This phone could not keep that. Free some space")
+  // The words also stand where a screen reader hears them, and stay there.
+  const unkept = `document.querySelector(".pinned").textContent.includes("This phone could not keep that. Free some space")`
+  await ada.waitFor(unkept)
   await reads(bo, ["theirs: Good night"])
   await reads(ada, ["mine: Good night (arrived)"])
   await picture("no-room", ada)
+
+  // Once there is room, the next message is kept with everything before it, and nothing says otherwise any more.
+  await ada.evaluate(`new Promise((done, failed) => {
+    const forgetting = indexedDB.deleteDatabase("something else")
+    forgetting.onsuccess = done
+    forgetting.onblocked = forgetting.onerror = failed
+  })`)
   await ada.quota(origin, null)
+  await ada.network(OFFLINE)
+  await write(ada, "Sleep well")
+  await says(ada, "What you write is kept here")
+  await ada.waitFor(`!${unkept}`)
+  await picture("room-again", ada)
+  await ada.network(null)
+  await ada.navigate(address)
+  await reads(ada, ["mine: Good night (arrived)", "mine: Sleep well (arrived)"])
 })

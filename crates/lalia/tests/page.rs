@@ -2,10 +2,11 @@
 
 use lalia::app::{Ask, Lalia, Msg, Network, Stage};
 use lalia::chat::{Chat, Reader};
+use lalia::device::Held;
 use lalia::flags::{Device, Flags};
 use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
-use prosopon::Effect;
+use prosopon::{Effect, Keeping};
 use viewtree::program::Hearing;
 use viewtree::state::ObjectKey;
 use viewtree::{Covered, Moment, News, Program, Runtime, Scroll};
@@ -239,6 +240,25 @@ fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
     assert_eq!(page.model().network, Network::Trying);
     page.own(Msg::Network(Network::Away));
     assert_eq!(page.model().network, Network::Away);
+}
+
+/// The device has no room for one message, and keeps it with the next one.
+#[test]
+fn the_notice_goes_when_nothing_is_unkept() {
+    let (mut page, _) = pages();
+    let mut keeps = |text, second| {
+        let [Effect::Keep { things, .. }, ..] = &writes(&mut page, text, second)[..] else {
+            panic!("it is kept first");
+        };
+        things.clone()
+    };
+    let first = keeps("one", 1);
+    let both = keeps("two", 2);
+    assert!(first.iter().all(|thing| both.contains(thing)));
+    page.own(Msg::Kept(Keeping::NoRoom));
+    assert_eq!(page.model().keeping(), Keeping::NoRoom);
+    page.own(Msg::Added(Held::read(&both)));
+    assert_eq!(page.model().keeping(), Keeping::Kept);
 }
 
 /// What is no letter changes nothing that is read, and the person is told once.
