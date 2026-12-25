@@ -14,9 +14,9 @@ use prodrome::genesis::Genesis;
 use prodrome::literal::{Datetime, ProdromeError};
 use prodrome::schema::Schema as _;
 use prodrome::schema::headed::Constructors;
-use prodrome::sign::{KeyAdded, PublicKey};
+use prodrome::sign::PublicKey;
 use prosopon::Thing;
-use prosopon_store::signed::{Holder, Letters, Shelf};
+use prosopon_store::signed::{self, Holder, Letters, Shelf};
 
 use crate::key::Key;
 use crate::letter::Letter;
@@ -110,18 +110,17 @@ impl Talk {
     #[must_use]
     pub fn enter(genesis: &Genesis, me: Key, them: PublicKey) -> Self {
         let name = name_of(genesis);
-        let added = Envelope::KeyAdded(KeyAdded {
-            genesis: name,
-            actor: me.actor().clone(),
-            key: me.public().clone(),
-        });
-        let signature = Envelope::Signed(me.sign(&seal_hash(&added)));
+        let first = signed::added(
+            genesis,
+            &me.secret(),
+            &[(me.actor().clone(), me.public().clone())],
+        );
         let shelf = Shelf::new(
             Constructors::default(),
             genesis.clone(),
             me.secret(),
             [me.public().clone(), them.clone()],
-            [added, signature],
+            first,
             [them.clone()],
         );
         Self {
@@ -226,7 +225,7 @@ impl Talk {
         let held = Rc::make_mut(&mut self.shelf);
         let written = held.seal(event)?;
         let letters = held.tell(&written)?;
-        // What `read` would add. Reading a long talk again takes longer than a press may.
+        // What `read` would add, without its walk over the whole talk (entry 51).
         let place = Place {
             at: instant_of(at),
             name: written[0],
