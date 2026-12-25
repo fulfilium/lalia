@@ -4,11 +4,8 @@ use std::fmt;
 use std::rc::Rc;
 
 use prodrome::event::{Actor, Hash};
-use prodrome::exchange;
 use prodrome::literal::ProdromeError;
 use prodrome::sign::{PublicKey, Secret, Signed};
-
-use crate::letter::Letter;
 
 /// A person's secret key. It has no `Debug`, so nothing prints it.
 #[derive(Clone)]
@@ -49,10 +46,9 @@ impl Key {
         self.secret.sign(object)
     }
 
-    /// `letter` for the owner of `reader` alone, with its report signed.
-    #[must_use]
-    pub fn write_to(&self, reader: &PublicKey, letter: exchange::Letter) -> Letter {
-        letter.sign(&self.secret, reader)
+    /// For the shelf, which signs the messages and the reports.
+    pub(crate) fn secret(&self) -> Secret {
+        self.secret.as_ref().clone()
     }
 
     /// What this person's phone shows in the code of its answer and tells in no letter. The key makes it, so nothing more

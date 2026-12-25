@@ -1,13 +1,12 @@
 //! How two people meet, and who can take whose place.
 
 use lalia::app::{Astray, Lalia, Msg, Stage};
-use lalia::device::{Fact, Held, Store};
+use lalia::device::{Fact, Held};
 use lalia::flags::{Device, Flags, Fresh};
 use lalia::key::Key;
 use lalia::letter::{Delivery, Letter};
 use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
-use lalia::talk::{News, Taken, Talk, name_of};
-use prodrome::event::Hash;
+use lalia::talk::{Taken, Talk, name_of};
 use proptest::prelude::*;
 use prosopon::{Effect, Thing};
 use viewtree::Runtime;
@@ -41,7 +40,7 @@ fn seated(whom: Whom) -> Device {
         whom,
         after,
     };
-    Device::Talk(Box::new(seat), Store::default())
+    Device::Talk(Box::new(seat), Vec::new())
 }
 
 /// The part after `#` of the link that a phone shows.
@@ -295,12 +294,12 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
     for (step, (from, to, lost)) in all_told.enumerate() {
         if step == steps.len() {
             // A letter that did not reach the relay ends the connection, and the next one tells again.
-            guests[0].hear(vec![inviter.tell().expect("a letter")]);
+            guests[0].hear(inviter.tell());
         }
-        let letter = guests[from].tell().expect("a letter");
+        let letters = guests[from].tell();
         let answers = match guests.get_mut(to) {
-            Some(guest) => guest.hear(vec![letter]).1,
-            None => inviter.hear(vec![letter]).1,
+            Some(guest) => guest.hear(letters),
+            None => inviter.hear(letters),
         };
         if !lost {
             guests[from].hear(answers);
@@ -327,12 +326,8 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let mut told = hears(&mut ada, offer);
     let them = people::ada().public().clone();
     let mut talk = Talk::enter(&genesis(), bo(), them.clone());
-    let mut store = Store::default();
     while let Some(letter) = told.pop() {
-        let (news, answers) = talk.hear(vec![letter]);
-        store.prints.extend(news.prints.into_values());
-        store.reached.extend(news.reached);
-        let answers = answers.into_iter();
+        let answers = talk.hear(vec![letter]).into_iter();
         told = answers
             .flat_map(|answer| hears(&mut ada, carried(answer)))
             .collect();
@@ -348,12 +343,12 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let flags = Flags {
         address: String::new(),
         link: None,
-        device: Device::Talk(Box::new(seat), store),
+        device: Device::Talk(Box::new(seat), talk.unkept()),
     };
     let (page, first) = Runtime::<Lalia>::start(flags);
     assert!(is_talking(&page));
     let sits = |effect: &_| match effect {
-        Effect::Keep { things, .. } => Held::read(things).is_some_and(|held| held.seat.is_some()),
+        Effect::Keep { things, .. } => Held::read(things).seat.is_some(),
         _ => false,
     };
     assert!(first.effects.iter().any(sits));
@@ -430,25 +425,21 @@ fn kept_facts_say_the_same_in_any_order() {
             .expect("a delivery")
             .position
     };
-    let news = |digit: &str| News {
-        prints: [(name_of(&genesis()), "a print".to_owned())].into(),
-        reached: [Hash::of_bytes(digit.as_bytes())].into(),
-    };
     let facts: [Thing; 5] = [
         Fact::Seat(Kept::from(&taken)).into(),
         Fact::Seat(Kept::from(&seat(Whom::Inviter(bo().public().clone())))).into(),
-        Fact::brought(&news("1"), read("1002-a")).into(),
-        Fact::brought(&news("2"), read("1001-b")).into(),
-        Fact::wrote(&news("3")).into(),
+        Fact::Read(read("1002-a")).into(),
+        Fact::Read(read("1001-b")).into(),
+        "a print".to_owned().into(),
     ];
     let mut turned = facts.to_vec();
     turned.reverse();
     turned.extend(facts.clone());
     for things in [facts.to_vec(), turned] {
-        let held = Held::read(&things).expect("facts");
+        let held = Held::read(&things);
         assert!(held.seat == Some(Kept::from(&taken)));
         assert_eq!(held.read, Some(read("1002-a")));
-        assert_eq!(held.store.reached.len(), 2);
+        assert!(held.talk.iter().all(|thing| *thing == facts[4]));
     }
 }
 

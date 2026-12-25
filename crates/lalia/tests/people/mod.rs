@@ -61,5 +61,5 @@ pub fn carried(letter: Letter) -> Letter {
 
 /// What `talk` would tell now, with nothing sent.
 pub fn told(talk: &Talk) -> Letter {
-    talk.clone().tell().expect("a letter")
+    talk.clone().tell().remove(0)
 }

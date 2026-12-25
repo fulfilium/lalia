@@ -2,7 +2,6 @@
 
 use lalia::app::{Ask, Lalia, Msg, Network, Stage};
 use lalia::chat::{Chat, Reader};
-use lalia::device::Store;
 use lalia::flags::{Device, Flags};
 use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
@@ -26,7 +25,7 @@ fn pages() -> (Runtime<Lalia>, Talk) {
     let (mut page, _) = Runtime::start(Flags {
         address: String::new(),
         link: None,
-        device: Device::Talk(Box::new(seat), Store::default()),
+        device: Device::Talk(Box::new(seat), Vec::new()),
     });
     see_all(&mut page);
     (page, talk)

@@ -2,14 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use prosopon::{Keeping, Never, Reply, answered};
+use prosopon::{Keeping, Never, Reply, Thing, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
 use viewtree::state::ObjectKey;
-use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Scroll, Source, Subs};
+use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Scroll, Source, Subs, Whose};
 
-use crate::chat::{Chat, END, Reader, refusal};
+use crate::chat::{Chat, END, Reader, brought, refusal};
 use crate::device::{Fact, Held};
 use crate::flags::{Device, Flags, Fresh};
 use crate::letter::{Delivery, Letter};
@@ -177,16 +177,16 @@ pub(crate) fn post(line: &Line, letter: &Letter) -> Effect {
     }
 }
 
-pub(crate) fn keep(fact: Fact) -> Effect {
+pub(crate) fn keep(whose: Whose, things: Vec<Thing>) -> Effect {
     Effect::Keep {
         ask: Ask::Keep,
-        whose: fact.whose(),
-        things: vec![fact.into()],
+        whose,
+        things,
     }
 }
 
 fn sit(seat: &Seat) -> Effect {
-    keep(Fact::Seat(seat.into()))
+    keep(Whose::Person, vec![Fact::Seat(seat.into()).into()])
 }
 
 pub(crate) fn show_field(field: String) -> Effect {
@@ -207,11 +207,11 @@ fn inviting(seat: Seat) -> Stage {
 fn resume(device: Device) -> (Stage, Vec<Effect>) {
     match device {
         Device::Empty(fresh) => (Stage::Nobody(fresh), Vec::new()),
-        Device::Talk(seat, store) => {
+        Device::Talk(seat, things) => {
             let seat = *seat;
             let talk = |them: &PublicKey| {
                 let mut talk = seat.talk(them);
-                talk.join(store.prints.clone(), &store.reached);
+                talk.join(&things);
                 talk
             };
             match seat.whom.clone() {
@@ -279,10 +279,10 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
             let (stage, effects) = answering(seat, inviter, talk);
             (stage, [kept].into_iter().chain(effects).collect())
         }
-        (Link::Invite { shared, .. }, Device::Talk(seat, store)) => {
+        (Link::Invite { shared, .. }, Device::Talk(seat, things)) => {
             // The invite of the talk that is here, opened again, is no news.
             let here = shared == seat.shared;
-            let device = Device::Talk(seat, store);
+            let device = Device::Talk(seat, things);
             if here {
                 resume(device)
             } else {
@@ -295,7 +295,7 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
                 answerer,
                 shown,
             },
-            Device::Talk(seat, store),
+            Device::Talk(seat, things),
         ) => {
             let here = genesis == *seat.shared.genesis();
             match &seat.whom {
@@ -305,10 +305,10 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
                     (Stage::Answered { seat, them, how }, Vec::new())
                 }
                 Whom::Took(them, _) if here && *them == answerer => {
-                    resume(Device::Talk(seat, store))
+                    resume(Device::Talk(seat, things))
                 }
                 Whom::Awaited | Whom::Took(..) | Whom::Inviter(_) | Whom::TakenBy(_) => {
-                    astray(Astray::NotMine, Device::Talk(seat, store))
+                    astray(Astray::NotMine, Device::Talk(seat, things))
                 }
             }
         }
@@ -334,12 +334,26 @@ impl Stage {
 impl Model {
     /// Joins what the device keeps now. A seat that this page does not have was taken on another one, and this page
     /// starts again from it.
-    fn join(&mut self, held: Held) -> Vec<Effect> {
+    fn join(&mut self, held: &Held) -> Vec<Effect> {
         if held.seat > self.stage.seat().map(Kept::from) {
             let href = self.address.clone();
             return vec![Effect::Leave { href }];
         }
-        self.chat(|chat| chat.join(held.store))
+        match &mut self.stage {
+            Stage::Talking(chat) => chat.join(&held.talk),
+            Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
+                talk.join(&held.talk);
+                let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
+                self.stage = stage;
+                effects
+            }
+            Stage::Nobody(_)
+            | Stage::Left
+            | Stage::Inviting { .. }
+            | Stage::Answered { .. }
+            | Stage::Late(_)
+            | Stage::Astray(..) => Vec::new(),
+        }
     }
 
     /// The link that this page shows as a code.
@@ -378,8 +392,8 @@ impl Model {
     fn take(&mut self, seat: Seat, them: &PublicKey, how: How) -> Vec<Effect> {
         let seat = seat.with(Whom::Took(them.clone(), how));
         let mut talk = seat.talk(them);
-        let told = talk.tell().into_iter();
-        let told = told.map(|letter| post(&seat.line(), &letter));
+        let told = talk.tell();
+        let told = told.iter().map(|letter| post(&seat.line(), letter));
         let effects = [sit(&seat), END].into_iter().chain(told).collect();
         (self.stage, self.fold) = (Stage::Talking(Chat::open(seat, talk)), None);
         effects
@@ -501,7 +515,7 @@ impl Program for Lalia {
                 vec![Effect::Forget]
             }
             Msg::NotKept(why) => vec![refusal(why)],
-            Msg::Added(held) => model.join(held),
+            Msg::Added(held) => model.join(&held),
             Msg::Typed(draft) => model.chat(|chat| {
                 chat.draft = draft;
                 Vec::new()
@@ -581,7 +595,7 @@ impl Program for Lalia {
 impl Model {
     /// Tells the other program what this one holds and what it seems to lack.
     fn tell(&mut self) -> Vec<Effect> {
-        let (line, letter) = match &mut self.stage {
+        let (line, letters) = match &mut self.stage {
             Stage::Inviting { seat, .. } => {
                 (seat.line(), waiting(seat.shared.genesis(), &seat.key))
             }
@@ -595,8 +609,7 @@ impl Model {
             | Stage::Late(_)
             | Stage::Astray(..) => return Vec::new(),
         };
-        let letter = letter.into_iter();
-        letter.map(|letter| post(&line, &letter)).collect()
+        letters.iter().map(|letter| post(&line, letter)).collect()
     }
 
     fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
@@ -607,8 +620,8 @@ impl Model {
                 self.compare()
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let (news, answers) = talk.hear(delivery.letters);
-                let kept = keep(Fact::brought(&news, delivery.position));
+                let answers = talk.hear(delivery.letters);
+                let kept = brought(talk, delivery.position);
                 let answers = answers.iter().map(|letter| post(&seat.line(), letter));
                 let first: Vec<_> = [kept].into_iter().chain(answers).collect();
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
@@ -634,7 +647,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             id,
             ..
         } => Delivery::read(&frame, id).map(Msg::Heard),
-        Input::Added { things, .. } => Held::read(&things).map(Msg::Added),
+        Input::Added { things, .. } => Some(Msg::Added(Held::read(&things))),
         Input::Kept { keeping, .. } => match keeping {
             Keeping::Kept => None,
             Keeping::NoRoom => Some(Msg::NotKept(NO_ROOM)),
