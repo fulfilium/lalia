@@ -120,6 +120,7 @@ impl Talk {
             Constructors::default(),
             genesis.clone(),
             me.secret(),
+            [me.public().clone(), them.clone()],
             [added, signature],
             [them.clone()],
         );

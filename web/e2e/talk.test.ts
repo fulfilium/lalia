@@ -50,18 +50,18 @@ const type = async (who: Page, selector: string, words: string): Promise<void> =
   for (const letter of words) await who.press(letter)
 }
 const box = "textarea"
-const send = ".write button"
+const send = ".prosopon-write button"
 const write = async (who: Page, words: string): Promise<void> => {
   await type(who, box, words)
   await who.click(send)
 }
 // The messages as a person reads them: who wrote each, and the words.
-const talk = `[...document.querySelectorAll(".said .message")].map(it =>
-  (it.classList.contains("mine") ? "mine: " : "theirs: ") + it.querySelector(".bubble").textContent)`
+const talk = `[...document.querySelectorAll(".prosopon-said .prosopon-message")].map(it =>
+  (it.classList.contains("prosopon-mine") ? "mine: " : "theirs: ") + it.querySelector(".prosopon-bubble").textContent)`
 const reads = (who: Page, lines: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))
 // What stands under each of this person's own messages: "Arrived", under the last one that got there, or nothing.
-const under = `[...document.querySelectorAll(".said .message.mine")].map(it => it.querySelector(".under").textContent)`
+const under = `[...document.querySelectorAll(".prosopon-said .prosopon-message.prosopon-mine")].map(it => it.querySelector(".prosopon-under").textContent)`
 const stands = (who: Page, words: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${under}) === ${JSON.stringify(JSON.stringify(words))}`).catch(async () => assert.deepEqual(await who.evaluate(under), words))
 // All that this person wrote has arrived, which the talk says once, under the last message.
@@ -91,8 +91,8 @@ const keptAll = (who: Page): Promise<unknown> =>
   })`)
 
 // The line of the library that tells of messages out of view.
-const line = (words: string): string => `document.querySelector(".standing span")?.textContent === ${JSON.stringify(words)}`
-const NO_LINE = `document.querySelector(".standing") === null`
+const line = (words: string): string => `document.querySelector(".prosopon-standing span")?.textContent === ${JSON.stringify(words)}`
+const NO_LINE = `document.querySelector(".prosopon-standing") === null`
 const AWAY = "No connection."
 const FIRST = "Say the first word."
 const NOBODY = "Write with one other person."
@@ -101,7 +101,7 @@ const OFFLINE = { offline: true, latency: 0, downloadThroughput: -1, uploadThrou
 const CAMERA = mkdtempSync(join(tmpdir(), "lalia-camera-"))
 // A person's camera reads the code on the other's screen, and opens the link that it is.
 const link = async (who: Page): Promise<string> => {
-  await who.waitFor(`document.querySelector(".camera-code svg") !== null`)
+  await who.waitFor(`document.querySelector(".prosopon-camera-code svg") !== null`)
   const seen = join(CAMERA, "seen.png")
   await who.screenshot(seen)
   return execFileSync("zbarimg", ["--raw", "-q", "-Sdisable", "-Sqrcode.enable", seen], { encoding: "utf8" }).trim()
@@ -494,7 +494,7 @@ scene("a phone with no room says that it keeps nothing, and shows the message al
   })`)
   await write(ada, "Good night")
   // The words also stand where a screen reader hears them, and stay there.
-  const unkept = `document.querySelector(".pinned").textContent.includes("This phone could not keep that. Free some space")`
+  const unkept = `document.querySelector(".prosopon-pinned").textContent.includes("This phone could not keep that. Free some space")`
   await ada.waitFor(unkept)
   await reads(bo, ["theirs: Good night"])
   await reads(ada, ["mine: Good night"])
