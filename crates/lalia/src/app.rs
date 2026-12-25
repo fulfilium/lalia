@@ -621,9 +621,9 @@ impl Model {
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
                 let answers = talk.hear(delivery.letters);
-                let kept = brought(talk, delivery.position);
+                let kept = brought(talk, delivery.read);
                 let answers = answers.iter().map(|letter| post(&seat.line(), letter));
-                let first: Vec<_> = [kept].into_iter().chain(answers).collect();
+                let first: Vec<_> = kept.into_iter().chain(answers).collect();
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
                 self.stage = stage;
                 first.into_iter().chain(effects).collect()

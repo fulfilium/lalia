@@ -47,13 +47,15 @@ type Effects = Vec<<Lalia as Program>::Effect>;
 
 /// A letter arrives, as the host hands it over.
 fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
-    page.hear(
-        Msg::Heard(delivered(&[told(from)])),
-        Hearing::Reading,
-        &Covered::default(),
-    )
-    .0
-    .effects
+    let hear = |delivery| {
+        let read = Covered::default();
+        let heard = page.hear(Msg::Heard(delivery), Hearing::Reading, &read);
+        heard.0.effects
+    };
+    delivered(&[told(from)])
+        .into_iter()
+        .flat_map(hear)
+        .collect()
 }
 
 /// Ada writes `text`, and presses "Send" at `second`.
@@ -122,10 +124,10 @@ fn shown(page: &Runtime<Lalia>) -> Vec<String> {
 
 /// A letter that brought something is kept on the device, and then answered.
 fn kept_and_answered(effects: &Effects) -> bool {
-    matches!(
-        effects[..],
-        [Effect::Keep { .. }, Effect::Post { ask: Ask::Post, .. }, ..]
-    )
+    let mut then = effects
+        .iter()
+        .skip_while(|it| !matches!(it, Effect::Keep { .. }));
+    then.any(|it| matches!(it, Effect::Post { ask: Ask::Post, .. }))
 }
 
 #[test]
@@ -181,6 +183,22 @@ fn a_mark_does_not_wait() {
     );
 }
 
+/// Bo hears the message of second 9, and his letter that says so brings the one of second 5.
+#[test]
+fn a_mark_does_not_wait_for_the_late_message_that_comes_in_the_same_letter() {
+    let (mut page, mut bo) = crossed();
+    bo.hear(vec![told(&chat(&page).talk)]);
+    arrives(&mut page, &bo);
+    assert_eq!(Lalia::unanswered(page.seen()).len(), 0);
+    assert_eq!(
+        (shown(&page), page.news()),
+        (
+            vec!["first".to_owned(), "last".to_owned()],
+            News::New { rows: 1 }
+        )
+    );
+}
+
 #[test]
 fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     let (mut page, _) = pages();
@@ -229,8 +247,9 @@ fn what_is_no_letter_is_left_out() {
     let (mut page, mut bo) = pages();
     bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
-    let delivery = arrived(&["{}".to_owned(), "no letter".to_owned()]);
-    page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
+    for delivery in arrived(&["{}".to_owned(), "no letter".to_owned()]) {
+        page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
+    }
     assert_eq!((shown(&page).len(), chat(&page).unopened), (1, 2));
     page.own(Msg::LeftOut);
     assert_eq!(chat(&page).unopened, 0);

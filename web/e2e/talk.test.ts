@@ -165,8 +165,11 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   const adas = ["mine: Good night (arrived)", "theirs: Sleep well", "mine: Are you awake (arrived)", "theirs: I wrote this offline"]
   const both = ["theirs: Good night", "mine: Sleep well (arrived)", "theirs: Are you awake", "mine: I wrote this offline (arrived)"]
   await reads(ada, adas)
-  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived, and
-  // what answers him does not wait, so his own message moves down by one.
+  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived: that
+  // is said at once, and the message waits, so nothing moves under him.
+  await bo.waitFor(line("1 new"))
+  await reads(bo, both.filter(said => said !== "theirs: Are you awake"))
+  await act(bo, "Show")
   await reads(bo, both)
   await picture("both-back", bo)
   assert.equal(await ada.evaluate("document.title"), "Talk")

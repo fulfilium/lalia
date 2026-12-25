@@ -32,11 +32,11 @@ pub enum Reader {
     FurtherUp,
 }
 
-/// Keeps what letters brought to `talk`, and the name of the last of them.
-pub(crate) fn brought(talk: &Talk, read: Position) -> Effect {
-    let things = talk.unkept().into_iter();
-    let things = things.chain([Fact::Read(read).into()]).collect();
-    keep(Whose::Outside, things)
+/// Keeps what letters brought to `talk`, and how far they read the mailbox.
+pub(crate) fn brought(talk: &Talk, read: Option<Position>) -> Option<Effect> {
+    let read = read.map(|read| Fact::Read(read).into());
+    let things: Vec<Thing> = talk.unkept().into_iter().chain(read).collect();
+    (!things.is_empty()).then(|| keep(Whose::Outside, things))
 }
 
 #[derive(Clone)]
@@ -98,10 +98,10 @@ impl Chat {
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
         let (answers, follow) = self.reading(|talk| talk.hear(delivery.letters));
         self.unopened += delivery.unopened;
-        let kept = brought(&self.talk, delivery.position);
+        let kept = brought(&self.talk, delivery.read);
         let answers = answers.iter();
         let answers = answers.map(|letter| post(&self.seat.line(), letter));
-        [kept].into_iter().chain(answers).chain(follow).collect()
+        kept.into_iter().chain(answers).chain(follow).collect()
     }
 
     /// Another page of this person added to the device.

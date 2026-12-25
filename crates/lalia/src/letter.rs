@@ -12,36 +12,63 @@ pub type Letter = exchange::Letter<SignedReport>;
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
 pub struct Position(String);
 
-/// The letters that came together.
+/// What the page hands over when letters came. It hands them over twice: first what they report, and then all of them. So
+/// "arrived" is said at once, also when the letter that says it brings a message that has to wait for the reader.
 #[derive(Clone, Debug)]
 pub struct Delivery {
     pub letters: Vec<Letter>,
     /// How many there were that nobody who writes here can have meant: no key opened them, or they are no letters.
     pub unopened: usize,
-    pub position: Position,
+    /// How far this reads the mailbox. Reports alone read nothing of it.
+    pub read: Option<Position>,
 }
 
 #[derive(FromJson)]
-struct DeliveryWire {
-    letters: Vec<String>,
-    unopened: usize,
+#[serde(tag = "type")]
+enum Wire {
+    Reports {
+        letters: Vec<String>,
+    },
+    Whole {
+        letters: Vec<String>,
+        unopened: usize,
+    },
+}
+
+/// The texts that are letters, and how many are none.
+fn parse(texts: &[String]) -> (Vec<Letter>, usize) {
+    let letters = texts.iter().filter_map(|text| Letter::parse(text).ok());
+    let letters: Vec<Letter> = letters.collect();
+    let none = texts.len() - letters.len();
+    (letters, none)
 }
 
 impl Delivery {
     /// The delivery that the page hands over, with the name of its last letter.
     #[must_use]
     pub fn read(frame: &str, position: String) -> Option<Self> {
-        let wire: DeliveryWire = prodrome_json::from_str(frame).ok()?;
-        let texts = wire.letters.len();
-        let letters: Vec<Letter> = wire
-            .letters
-            .iter()
-            .filter_map(|text| Letter::parse(text).ok())
-            .collect();
-        Some(Self {
-            unopened: wire.unopened + texts - letters.len(),
-            letters,
-            position: Position(position),
+        Some(match prodrome_json::from_str(frame).ok()? {
+            Wire::Reports { letters } => Self {
+                letters: parse(&letters).0.into_iter().map(report).collect(),
+                unopened: 0,
+                read: None,
+            },
+            Wire::Whole { letters, unopened } => {
+                let (letters, none) = parse(&letters);
+                Self {
+                    letters,
+                    unopened: unopened + none,
+                    read: Some(Position(position)),
+                }
+            }
         })
+    }
+}
+
+/// `letter` without what it brings.
+fn report(letter: Letter) -> Letter {
+    Letter {
+        prints: Vec::new(),
+        ..letter
     }
 }

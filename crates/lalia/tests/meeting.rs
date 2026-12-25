@@ -62,15 +62,15 @@ fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
         };
         Some(body.letter)
     });
-    arrived(&bodies.collect::<Vec<_>>()).letters
+    let [_, whole] = arrived(&bodies.collect::<Vec<_>>());
+    whole.letters
 }
 
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
     let covered = viewtree::Covered::default();
-    let effects = phone
-        .hear(Msg::Heard(delivered(&[letter])), Hearing::Reading, &covered)
-        .0
-        .effects;
+    let heard = delivered(&[letter]).map(Msg::Heard);
+    let hear = |msg| phone.hear(msg, Hearing::Reading, &covered).0.effects;
+    let effects = heard.into_iter().flat_map(hear).collect();
     phone.apply();
     letters(effects)
 }
@@ -420,10 +420,10 @@ fn kept_facts_say_the_same_in_any_order() {
     };
     let taken = seat(Whom::TakenBy(bo().public().clone()));
     let read = |position: &str| {
-        let frame = r#"{"letters":[],"unopened":0}"#;
+        let frame = r#"{"type":"Whole","letters":[],"unopened":0}"#;
         Delivery::read(frame, position.to_owned())
-            .expect("a delivery")
-            .position
+            .and_then(|delivery| delivery.read)
+            .expect("a position")
     };
     let facts: [Thing; 5] = [
         Fact::Seat(Kept::from(&taken)).into(),
