@@ -52,7 +52,7 @@ const write = async (who: Page, words: string): Promise<void> => {
   await who.click(send)
 }
 // The messages as a person reads them: who wrote each, the words, and whether it says that it arrived.
-const talk = `[...document.querySelectorAll(".talk > li")].map((li) =>
+const talk = `[...document.querySelectorAll(".talk > li > *")].map((li) =>
   li.className + ": " + li.querySelector(".words").textContent + (li.querySelector(".facts").textContent.endsWith("arrived") ? " (arrived)" : ""))`
 const reads = (who: Page, lines: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))

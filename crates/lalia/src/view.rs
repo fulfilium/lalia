@@ -119,7 +119,7 @@ fn answered(open: Option<Fold>) -> Page {
         label("Then it is them, and the talk can open."),
         folded(open, Fold::Elsewhere, "No, the link came in a message", no),
     ] };
-    let body = Body::Acting(body, "Yes, open the talk".into(), Go::Act(Msg::Take));
+    let body = Body::Acting(body, "Yes, open the talk".into(), Ok(Go::Act(Msg::Take)));
     frame(
         "Did you just point your camera at their phone?",
         Back::Nowhere,
@@ -161,7 +161,7 @@ fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
         label("If you have not talked to them yet, call them now. Someone may have changed the invite on its way to you."),
         stop(open, "No, the numbers are wrong", "Then someone is in between. Stop here, and ask them for a new invite."),
     ] };
-    let act = Go::Act(Msg::TheirsOpened);
+    let act = Ok(Go::Act(Msg::TheirsOpened));
     let body = Body::Acting(body, "Yes, it has opened".into(), act);
     frame("Has the talk opened on their phone?", Back::Nowhere, body)
 }
@@ -185,7 +185,7 @@ fn told(title: &str, words: &str, act: &str, msg: Msg) -> Page {
     frame(
         title,
         Back::Nowhere,
-        Body::Acting(label(words), act.into(), Go::Act(msg)),
+        Body::Acting(label(words), act.into(), Ok(Go::Act(msg))),
     )
 }
 
@@ -289,7 +289,7 @@ fn said(place: &Place, message: &Message) -> Node<Msg> {
         By::Me(Reached::Them) => ("mine", "You · ", " · arrived"),
     };
     let at = instant(Moment(place.at.and_utc().timestamp_millis()));
-    view! { Li {Class => class, Data("field") => place.row()} [
+    view! { Div {Class => class} [
         para("words", message.words.as_str()),
         view! { P "facts" [text(writer), at, text(mark)] },
     ] }

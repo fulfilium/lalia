@@ -316,7 +316,10 @@ impl Talk {
             texts.extend(letter.prints);
             match letter.report.open(self.me.public()) {
                 Ok((writer, report)) if writer == self.them => {
-                    reached.extend(Rc::make_mut(&mut self.peer).hear(report));
+                    let before = self.peer.names().clone();
+                    let peer = Rc::make_mut(&mut self.peer);
+                    peer.hear(report);
+                    reached.extend(peer.names().difference(&before).copied());
                 }
                 Ok((writer, report)) => {
                     others.insert(writer, report);

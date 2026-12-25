@@ -5,10 +5,11 @@ body { margin: 0; }
 .shell { margin: 0 auto; max-width: 40rem; padding: var(--s-apart); }
 
 /* A message stands on the side of the person who wrote it. */
-.talk { display: flex; flex-direction: column; gap: var(--s-with); margin: var(--s-apart) 0 0; padding: 0; list-style: none; }
-.talk > li { max-width: 85%; box-sizing: border-box; padding: var(--s-with) var(--s-apart); border-radius: var(--r-control); }
-.talk > .theirs { align-self: start; background: var(--fill); }
-.talk > .mine { align-self: end; background: var(--chosen); }
+.talk { display: grid; gap: var(--s-with); margin: var(--s-apart) 0 0; padding: 0; background: none; list-style: none; }
+.talk > li { display: flex; flex-direction: column; padding: 0; border: 0; }
+.talk > li > * { max-width: 85%; box-sizing: border-box; padding: var(--s-with) var(--s-apart); border-radius: var(--r-control); }
+.talk .theirs { align-self: start; background: var(--fill); }
+.talk .mine { align-self: end; background: var(--chosen); }
 .talk p { margin: 0; }
 .talk .words { white-space: pre-wrap; overflow-wrap: anywhere; }
 .talk .facts { font: var(--t-note); color: var(--note); }

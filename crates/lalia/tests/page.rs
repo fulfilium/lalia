@@ -41,7 +41,7 @@ fn chat(page: &Runtime<Lalia>) -> &Chat {
 
 /// Every element painted is in view.
 fn see_all(page: &mut Runtime<Lalia>) {
-    page.look(&(1..1000).collect::<Vec<_>>());
+    page.look(None, &(1..1000).collect::<Vec<_>>());
 }
 
 type Effects = Vec<<Lalia as Program>::Effect>;
