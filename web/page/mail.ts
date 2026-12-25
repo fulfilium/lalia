@@ -45,8 +45,7 @@ export namespace mail {
             const texts = await Promise.all(some.flatMap(({ sealed }) => sealed.map(letter => opening(letter).catch(() => undefined))))
             const letters = texts.filter(text => text !== undefined)
             // `Delivery` of `crates/lalia/src/letter.rs`.
-            ear.arrived(JSON.stringify({ type: "Reports", letters }), "")
-            ear.arrived(JSON.stringify({ type: "Whole", letters, unopened: texts.length - letters.length }), some.at(-1)?.position ?? "")
+            ear.arrived(JSON.stringify({ letters, unopened: texts.length - letters.length }), some.at(-1)?.position ?? "")
           }
           hearing = false
         }

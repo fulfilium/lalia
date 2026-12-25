@@ -501,8 +501,8 @@ impl Program for Lalia {
             Whose::Person
         };
         // Where no talk is open, a letter is not kept, so it is read again.
-        let read = if let Msg::Heard(Delivery::Whole { read, .. }) = &msg {
-            model.stage.talk().map(|_| read.clone())
+        let read = if let Msg::Heard(delivery) = &msg {
+            model.stage.talk().map(|_| delivery.read.clone())
         } else {
             None
         };
@@ -680,12 +680,12 @@ impl Model {
     fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
         match &mut self.stage {
             Stage::Inviting { seat, offers, .. } => {
-                offers.extend(offered(delivery.letters()));
+                offers.extend(offered(delivery.letters));
                 offers.remove(seat.key.public());
                 self.compare()
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let answers = talk.hear(delivery.letters());
+                let answers = talk.hear(delivery.letters);
                 let answers = answers.iter().map(|letter| post(&seat.line(), letter));
                 let answers: Vec<_> = answers.collect();
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());

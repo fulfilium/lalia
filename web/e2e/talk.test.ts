@@ -115,9 +115,12 @@ const anew = async (): Promise<void> => {
     await says(who, NOBODY)
   }
 }
-// Two people in one room.
+// Two people in one room, on two new phones.
 const meet = async (): Promise<void> => {
   await anew()
+  await meetNow()
+}
+const meetNow = async (): Promise<void> => {
   await act(ada, "Invite someone")
   await opens(bo, await link(ada))
   await says(bo, "One more step")
@@ -177,13 +180,10 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   const adas = ["mine: Good night", "theirs: Sleep well", "mine: Are you awake", "theirs: I wrote this offline"]
   const both = ["theirs: Good night", "mine: Sleep well", "theirs: Are you awake", "mine: I wrote this offline"]
   await reads(ada, adas)
-  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived: that
-  // is said at once, and the message waits, so nothing moves under him.
-  await bo.waitFor(line("1 new"))
-  await reads(bo, both.filter(said => said !== "theirs: Are you awake"))
-  await arrived(bo)
-  await act(bo, "Show")
+  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived, so
+  // it answers him, and all of it is shown.
   await reads(bo, both)
+  await arrived(bo)
   await picture("both-back", bo)
   assert.equal(await ada.evaluate("document.title"), "Talk")
   // No address that a server saw holds a part of either link.
@@ -201,6 +201,28 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await ada.viewport(1280, 800)
   await picture("wide", ada)
   await ada.viewport(...PHONE)
+})
+
+// The streams that a page has asked the relay for.
+const streams = (wire: () => readonly { readonly url: string }[]): number => wire().filter(({ url }) => url.includes("?after=")).length
+
+scene("the relay loses one answer, and the talk heals with no second connection", async () => {
+  await anew()
+  const wires = [await ada.wire(), await bo.wire()]
+  await meetNow()
+  const open = wires.map(streams)
+  // Bo's answer to what Ada writes is taken from him and reaches nobody.
+  await bo.holdRequests([RELAY])
+  await write(ada, "Are you there")
+  await reads(bo, ["theirs: Are you there"])
+  await bo.untilHeld(1)
+  await bo.resumeRequests()
+  await says(ada, "1 message has not arrived yet.")
+  await picture("answer-lost", ada)
+  await write(bo, "Yes")
+  await arrived(ada)
+  await reads(ada, ["mine: Are you there", "theirs: Yes"])
+  assert.deepEqual(wires.map(streams), open)
 })
 
 scene("what is written while the other phone is shut stands there when it opens", async () => {

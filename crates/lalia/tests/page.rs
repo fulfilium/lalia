@@ -48,15 +48,9 @@ type Effects = Vec<<Lalia as Program>::Effect>;
 
 /// A letter arrives, as the host hands it over.
 fn arrives(page: &mut Runtime<Lalia>, from: &Talk) -> Effects {
-    let hear = |delivery| {
-        let read = Covered::default();
-        let heard = page.hear(Msg::Heard(delivery), Hearing::Reading, &read);
-        heard.0.effects
-    };
-    delivered(&[told(from)])
-        .into_iter()
-        .flat_map(hear)
-        .collect()
+    let delivery = Msg::Heard(delivered(&[told(from)]));
+    let heard = page.hear(delivery, Hearing::Reading, &Covered::default());
+    heard.0.effects
 }
 
 /// Ada writes `text`, and presses "Send" at `second`.
@@ -183,9 +177,10 @@ fn a_mark_does_not_wait() {
     );
 }
 
-/// Bo hears the message of second 9, and his letter that says so brings the one of second 5.
+/// Bo hears the message of second 9, and his letter that says so brings the one of second 5. It answers her, so all of it
+/// is shown, and the late one is told as new until it is in view.
 #[test]
-fn a_mark_does_not_wait_for_the_late_message_that_comes_in_the_same_letter() {
+fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
     let (mut page, mut bo) = crossed();
     bo.hear(vec![told(&chat(&page).talk)]);
     arrives(&mut page, &bo);
@@ -193,7 +188,7 @@ fn a_mark_does_not_wait_for_the_late_message_that_comes_in_the_same_letter() {
     assert_eq!(
         (shown(&page), page.news()),
         (
-            vec!["first".to_owned(), "last".to_owned()],
+            vec!["first".to_owned(), "late".to_owned(), "last".to_owned()],
             News::New { rows: 1 }
         )
     );
@@ -271,9 +266,8 @@ fn what_is_no_letter_is_left_out() {
     let (mut page, mut bo) = pages();
     bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
-    for delivery in arrived(&["{}".to_owned(), "no letter".to_owned()]) {
-        page.hear(Msg::Heard(delivery), Hearing::Reading, &Covered::default());
-    }
+    let delivery = Msg::Heard(arrived(&["{}".to_owned(), "no letter".to_owned()]));
+    page.hear(delivery, Hearing::Reading, &Covered::default());
     assert_eq!((shown(&page).len(), chat(&page).unopened), (1, 2));
     page.own(Msg::LeftOut);
     assert_eq!(chat(&page).unopened, 0);

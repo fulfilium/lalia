@@ -40,11 +40,10 @@ fn names(letter: Letter, reader: &Key) -> BTreeSet<Hash> {
     &both | &more
 }
 
-/// Both programs open on a transport that delivers, and write until neither has news. The answer is how many letters
-/// that took.
-fn meet(talks: &mut [Talk; 2]) -> usize {
-    let mut opens = |who: usize| talks[who].tell().remove(0);
-    let mut under_way = VecDeque::from([(1, opens(0)), (0, opens(1))]);
+/// One program's connection opens on a transport that delivers, and the two write until neither has news. The answer is
+/// how many letters that took.
+fn meet(talks: &mut [Talk; 2], opens: usize) -> usize {
+    let mut under_way = VecDeque::from([(1 - opens, talks[opens].tell().remove(0))]);
     let mut letters = 0;
     while let Some((to, letter)) = under_way.pop_front() {
         letters += 1;
@@ -184,10 +183,10 @@ fn harm(which: usize, target: Hash) -> Vec<String> {
 
 proptest! {
     #[test]
-    fn both_read_the_same_talk_once_every_print_arrived(turns in prop::collection::vec(turn(), 0..40)) {
+    fn both_read_the_same_talk_after_either_connects_once(turns in prop::collection::vec(turn(), 0..40), opens in 0..2_usize) {
         let mut talks = two();
         let written = play(&mut talks, turns);
-        let letters = meet(&mut talks);
+        let letters = meet(&mut talks, opens);
         prop_assert!(letters <= 8, "{letters} letters");
         prop_assert_eq!(talks[0].said(), talks[1].said());
         prop_assert_eq!(talks[0].said().len(), written);
@@ -206,7 +205,7 @@ proptest! {
         for second in 0..said {
             talks[0].say(&words("mine"), at(i64::try_from(second).expect("small"))).expect("said");
         }
-        meet(&mut talks);
+        meet(&mut talks, 0);
         let before = said_by(&talks[0], &ada());
         let target = talks[0].said().keys().next().expect("a message").name;
         let prints = harms.iter().flat_map(|which| harm(*which, target)).collect();
@@ -216,7 +215,7 @@ proptest! {
         prop_assert_eq!(&said_by(&talks[0], &ada()), &before);
         prop_assert!(talks[0].going().is_empty());
         prop_assert_eq!(said_by(&talks[1], &ada()), before);
-        meet(&mut talks);
+        meet(&mut talks, 0);
         prop_assert_eq!(talks[0].said(), talks[1].said());
     }
 
@@ -293,7 +292,7 @@ proptest! {
     fn prints_that_are_no_objects_change_nothing_that_is_read(prints in prop::collection::vec(".*", 0..5)) {
         let mut talks = two();
         talks[0].say(&words("good night"), at(1)).expect("said");
-        meet(&mut talks);
+        meet(&mut talks, 0);
         let before = talks[0].said().clone();
         let mut letter = told(&talks[1]);
         letter.prints = prints;
@@ -364,11 +363,11 @@ fn a_program_that_lost_everything_gets_the_talk_again() {
     let mut talks = two();
     talks[0].say(&words("one"), at(1)).expect("said");
     talks[1].say(&words("two"), at(2)).expect("said");
-    meet(&mut talks);
+    meet(&mut talks, 0);
     let whole = talks[0].said().clone();
     let [_, empty] = two();
     talks[1] = empty;
-    meet(&mut talks);
+    meet(&mut talks, 0);
     assert_eq!(*talks[1].said(), whole);
 }
 

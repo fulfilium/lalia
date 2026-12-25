@@ -67,15 +67,13 @@ fn letters(effects: Vec<<Lalia as viewtree::Program>::Effect>) -> Vec<Letter> {
         };
         Some(body.letter)
     });
-    let [_, whole] = arrived(&bodies.collect::<Vec<_>>());
-    whole.letters()
+    arrived(&bodies.collect::<Vec<_>>()).letters
 }
 
 fn hears(phone: &mut Phone, letter: Letter) -> Vec<Letter> {
     let covered = viewtree::Covered::default();
-    let heard = delivered(&[letter]).map(Msg::Heard);
-    let hear = |msg| phone.hear(msg, Hearing::Reading, &covered).0.effects;
-    let effects = heard.into_iter().flat_map(hear).collect();
+    let heard = Msg::Heard(delivered(&[letter]));
+    let effects = phone.hear(heard, Hearing::Reading, &covered).0.effects;
     phone.apply();
     letters(effects)
 }
@@ -184,11 +182,9 @@ fn an_invite_that_was_used_is_used_after_a_reload_too() {
     let mut effects = first.effects;
     let offer = tells(&mut third);
     let told = hears(&mut ada, offer).pop().expect("a letter");
-    for delivery in delivered(&[told]) {
-        let read = viewtree::Covered::default();
-        let heard = third.hear(Msg::Heard(delivery), Hearing::Reading, &read);
-        effects.extend(heard.0.effects);
-    }
+    let read = viewtree::Covered::default();
+    let heard = third.hear(Msg::Heard(delivered(&[told])), Hearing::Reading, &read);
+    effects.extend(heard.0.effects);
     assert!(matches!(third.model().stage, Stage::Late { .. }));
     let kept = effects.into_iter().filter_map(|effect| match effect {
         Effect::Keep { roots, .. } => Some(roots),
@@ -329,11 +325,7 @@ fn taken_is_what_the_inviter_said(how: How, steps: &[(usize, usize, bool)]) {
         .iter()
         .copied()
         .chain((0..9).map(|step| (step % 3, 3, false)));
-    for (step, (from, to, lost)) in all_told.enumerate() {
-        if step == steps.len() {
-            // A letter that did not reach the relay ends the connection, and the next one tells again.
-            guests[0].hear(inviter.tell());
-        }
+    for (from, to, lost) in all_told {
         let letters = guests[from].tell();
         let answers = match guests.get_mut(to) {
             Some(guest) => guest.hear(letters),
@@ -458,11 +450,9 @@ fn kept_facts_say_the_same_in_any_order() {
     };
     let taken = seat(Whom::TakenBy(bo().public().clone()));
     let read = |position: &str| {
-        let frame = r#"{"type":"Whole","letters":[],"unopened":0}"#;
-        let Some(Delivery::Whole { read, .. }) = Delivery::read(frame, position.to_owned()) else {
-            panic!("it is a whole delivery")
-        };
-        read
+        let frame = r#"{"letters":[],"unopened":0}"#;
+        let delivery = Delivery::read(frame, position.to_owned());
+        delivery.expect("a delivery").read
     };
     let facts: [Thing; 5] = [
         Fact::Seat(Kept::from(&taken)).into(),
