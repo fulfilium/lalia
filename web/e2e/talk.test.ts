@@ -50,20 +50,21 @@ const type = async (who: Page, selector: string, words: string): Promise<void> =
   for (const letter of words) await who.press(letter)
 }
 const box = "textarea"
-const send = ".write button"
+const send = ".prosopon-write button"
 const write = async (who: Page, words: string): Promise<void> => {
   await type(who, box, words)
   await who.click(send)
 }
 // The messages as a person reads them: who wrote each, and the words.
-const talk = `[...document.querySelectorAll(".said .message")].map(it =>
-  (it.classList.contains("mine") ? "mine: " : "theirs: ") + it.querySelector(".bubble").textContent)`
-const reads = (who: Page, lines: readonly string[]): Promise<void> =>
-  who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))
+const talk = `[...document.querySelectorAll(".prosopon-said .prosopon-message")].map(it =>
+  (it.classList.contains("prosopon-mine") ? "mine: " : "theirs: ") + it.querySelector(".prosopon-bubble").textContent)`
+// Waits until the page's `expression` is `value`, and says both where it never is.
+const shows = (who: Page, expression: string, value: unknown): Promise<void> =>
+  who.waitFor(`JSON.stringify(${expression}) === ${JSON.stringify(JSON.stringify(value))}`).catch(async () => assert.deepEqual(await who.evaluate(expression), value))
+const reads = (who: Page, lines: readonly string[]): Promise<void> => shows(who, talk, lines)
 // What stands under each of this person's own messages: "Arrived", under the last one that got there, or nothing.
-const under = `[...document.querySelectorAll(".said .message.mine")].map(it => it.querySelector(".under").textContent)`
-const stands = (who: Page, words: readonly string[]): Promise<void> =>
-  who.waitFor(`JSON.stringify(${under}) === ${JSON.stringify(JSON.stringify(words))}`).catch(async () => assert.deepEqual(await who.evaluate(under), words))
+const under = `[...document.querySelectorAll(".prosopon-said .prosopon-message.prosopon-mine")].map(it => it.querySelector(".prosopon-under").textContent)`
+const stands = (who: Page, words: readonly string[]): Promise<void> => shows(who, under, words)
 // All that this person wrote has arrived, which the talk says once, under the last message.
 const arrived = (who: Page): Promise<void> => who.waitFor(`${under}.at(-1) === "Arrived" && ${under}.slice(0, -1).every(it => it === "")`)
 const picture = async (name: string, who: Page): Promise<void> => {
@@ -91,8 +92,8 @@ const keptAll = (who: Page): Promise<unknown> =>
   })`)
 
 // The line of the library that tells of messages out of view.
-const line = (words: string): string => `document.querySelector(".standing span")?.textContent === ${JSON.stringify(words)}`
-const NO_LINE = `document.querySelector(".standing") === null`
+const line = (words: string): string => `document.querySelector(".prosopon-standing span")?.textContent === ${JSON.stringify(words)}`
+const NO_LINE = `document.querySelector(".prosopon-standing") === null`
 const AWAY = "No connection."
 const FIRST = "Say the first word."
 const NOBODY = "Write with one other person."
@@ -101,7 +102,7 @@ const OFFLINE = { offline: true, latency: 0, downloadThroughput: -1, uploadThrou
 const CAMERA = mkdtempSync(join(tmpdir(), "lalia-camera-"))
 // A person's camera reads the code on the other's screen, and opens the link that it is.
 const link = async (who: Page): Promise<string> => {
-  await who.waitFor(`document.querySelector(".camera-code svg") !== null`)
+  await who.waitFor(`document.querySelector(".prosopon-camera-code svg") !== null`)
   const seen = join(CAMERA, "seen.png")
   await who.screenshot(seen)
   return execFileSync("zbarimg", ["--raw", "-q", "-Sdisable", "-Sqrcode.enable", seen], { encoding: "utf8" }).trim()
@@ -236,14 +237,50 @@ scene("the relay loses one answer, and the talk heals with no second connection"
   assert.deepEqual(wires.map(streams), open)
 })
 
-scene("what is written while the other phone is shut stands there when it opens", async () => {
+// Every post of this page waits, until `answerPosts` answers it as a relay that will not take it.
+const posts = `{ const real = fetch; const held = window.heldPosts = []; window.fetch = (url, init) => init?.method === "POST"
+  ? new Promise(answer => held.push(() => answer(new Response("", { status: 413 })))) : real(url, init)
+  window.answerPosts = () => { window.fetch = real; held.splice(0).forEach(it => it()) } }`
+
+scene("\"Send\" takes the next message while the last one is on its way, and each arrives once", async () => {
   await meet()
   await bo.navigate("about:blank")
+  const release = await ada.holdRequests([RELAY])
   const lines = ["One", "Two", "Three"]
-  for (const words of lines) await write(ada, words)
+  await write(ada, "One")
+  await write(ada, "Two")
+  await reads(ada, ["mine: One", "mine: Two"])
+  await ada.untilHeld(2)
+  await stands(ada, ["", ""])
+  await picture("two-on-their-way", ada)
+  await release()
+  await write(ada, "Three")
   await bo.navigate(address)
   await reads(bo, lines.map(words => `theirs: ${words}`))
   await reads(ada, lines.map(words => `mine: ${words}`))
+  await arrived(ada)
+})
+
+const refused = `[...document.querySelectorAll(".prosopon-said .prosopon-message")].map(it => it.querySelector(".prosopon-under").textContent.startsWith("Not sent."))`
+const refusals = (who: Page, marks: readonly boolean[]): Promise<void> => shows(who, refused, marks)
+
+scene("a message that the relay will not take says so under it, and \"Try again\" sends it", async () => {
+  await meet()
+  await bo.navigate("about:blank")
+  await ada.evaluate(posts)
+  await write(ada, "Are you there")
+  await write(ada, "Good night")
+  await reads(ada, ["mine: Are you there", "mine: Good night"])
+  await refusals(ada, [false, false])
+  await ada.waitFor("window.heldPosts.length === 2")
+  await ada.evaluate("window.answerPosts()")
+  await refusals(ada, [true, true])
+  await quiet(ada, AWAY)
+  await picture("refused", ada)
+  await act(ada, "Try again")
+  await refusals(ada, [false, false])
+  await bo.navigate(address)
+  await reads(bo, ["theirs: Are you there", "theirs: Good night"])
   await arrived(ada)
 })
 
@@ -422,7 +459,7 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await reads(ada, ["theirs: It is me"])
 })
 
-scene("a talk that the phone will not let go of stays, and the page says so", async () => {
+scene("a talk that the phone will not let go of stays, and one that it never kept is left all the same", async () => {
   await meet()
   const wire = await bo.wire()
   await write(ada, "Good night")
@@ -452,6 +489,23 @@ scene("a talk that the phone will not let go of stays, and the page says so", as
   await act(ada, "Leave this talk")
   await act(ada, "Leave")
   await says(ada, NOBODY)
+
+  // A window that lets the page keep nothing has nothing to let go of. Ada's page stays open, so the two meet by numbers.
+  const open = await ada.beforeEveryDocument(`indexedDB.open = () => { throw new DOMException("no", "SecurityError") }`)
+  await anew()
+  await act(ada, "Invite someone")
+  await opens(bo, await link(ada))
+  await act(bo, "They are somewhere else")
+  const numbers = await bo.evaluate<string>(`document.querySelector(".numbers").textContent`)
+  await act(ada, "They are somewhere else")
+  await type(ada, "input", numbers)
+  await says(ada, "This browser does not let the page keep anything.")
+  await act(ada, "Leave this talk")
+  await picture("leaving-barred", ada)
+  await act(ada, "Leave")
+  await says(ada, NOBODY)
+  await quiet(ada, "Not removed")
+  await open()
 })
 
 scene("two pages of one person hold one talk", async () => {
@@ -494,7 +548,7 @@ scene("a phone with no room says that it keeps nothing, and shows the message al
   })`)
   await write(ada, "Good night")
   // The words also stand where a screen reader hears them, and stay there.
-  const unkept = `document.querySelector(".pinned").textContent.includes("This phone could not keep that. Free some space")`
+  const unkept = `document.querySelector(".prosopon-pinned").textContent.includes("This phone could not keep that. Free some space")`
   await ada.waitFor(unkept)
   await reads(bo, ["theirs: Good night"])
   await reads(ada, ["mine: Good night"])

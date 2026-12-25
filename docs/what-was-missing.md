@@ -248,6 +248,9 @@ device still lacks. The chat's list of news is gone.*
 
 ### 58. "Send" takes no press while a letter's post is unanswered
 
+*Served by [prosopon#169](https://github.com/fulfilium/prosopon/pull/169): a press waits for the person's keep alone. A
+scene sends a second message while the first is held.*
+
 - **Cost:** a second message that waits in the box on a slow network. A person with one bar of signal sees "Send" spin
   and cannot send the next one. It was so before this pin too.
 - **Wanted:** a message that the device keeps is done for the person, whether the relay has answered or not.
@@ -330,7 +333,9 @@ new objects alone. In a talk of 1,000 messages a letter that brings one takes 5 
 middle of nine), and the shortcut for my own message is gone. Without the shortcut my own message takes 4 ms, where it
 took 2 ms. One thing is still missing: `grow` over a table of `Checks`. Two roots check each signature twice, so what
 the device kept is proven as a whole with `Proof::through`. The part of the browser is entry 31. On the signing shelf the
-gain is lost again: see entry 51.*
+gain was lost again (entry 51). Served by
+[prosopon#171](https://github.com/fulfilium/prosopon/pull/171): its Prodrome's `Proof::grow` takes a table of `Checks`, and
+the signing shelf of [prosopon#162](https://github.com/fulfilium/prosopon/pull/162) gives it one.*
 
 - **Cost:** a measurement, and a shortcut for my own message that has to be right by argument.
 - **Wanted:** to add two objects to a `Dag` that I hold, and to read what they add.
@@ -704,6 +709,12 @@ the talk no longer counts the messages that have not arrived.*
 
 ### 51. The signing shelf reads the whole talk again for each letter
 
+*Served in part by [prosopon#162](https://github.com/fulfilium/prosopon/pull/162): the shelf keeps its proofs and grows
+them, and a letter that brings one message into a talk of 1,000 takes 7 ms where it took 39 ms (native, release build,
+middle of nine). What is still missing: a reading of what a write added. The chat still adds its own message to the
+reading by hand, because without that my message takes 7.7 ms where it takes 6.9 ms with it: `by` still walks the whole
+talk for each root. `Shelf::by` for some names alone, those that `seal` answers, would serve.*
+
 - **Cost:** time. In a talk of 1,000 messages a letter that brings one takes 45 ms (native, release build, one run),
   where entry 24 had brought it to 5 ms. I have not measured it in a browser or on a phone.
 - **Wanted:** what entry 24 gave: only what is new is proven.
@@ -713,6 +724,9 @@ the talk no longer counts the messages that have not arrived.*
 - **Would serve:** a shelf that holds its proofs and lets `Proof::grow` add to them.
 
 ### 52. A talk asks what "Try again" does where nobody refuses
+
+*Overtaken: the relay can refuse a letter, and the chat had not heard it, because the page read each status below 500 as
+taken. A message of a refused letter now says "Not sent.", and "Try again" sends it.*
 
 - **Cost:** a message that is never sent, and a comment that says so.
 - **Wanted:** `talk` for messages that nobody judges.
@@ -761,6 +775,9 @@ more than two lines beside it. The four titles are the questions again. The long
 
 ### 56. A page that can keep nothing says that it cannot forget
 
+*Served by [prosopon#169](https://github.com/fulfilium/prosopon/pull/169): `forget` of such a page starts it again and
+answers `Kept`. The line of `web/page/main.ts` is gone.*
+
 - **Cost:** one line of `web/page/main.ts`, and a case that was seen by reading `device.ts`.
 - **Wanted:** "Leave" to work in a window that lets the page keep nothing.
 - **Looked:** `barred` in `web/src/prosopon/device.ts`. Its `forget` answers why the page is barred, so a program that
@@ -769,6 +786,9 @@ more than two lines beside it. The four titles are the questions again. The long
 - **Would serve:** `forget` of a barred device that starts the page again and answers `Kept`.
 
 ### 57. A short talk stands at the top of the page
+
+*Closed, nothing to serve: a short talk stands at the top by the library's choice, accepted with
+[prosopon#146](https://github.com/fulfilium/prosopon/pull/146).*
 
 - **Cost:** the look of a new talk. "Say the first word." and the first messages stand at the top, and the box they
   are about is at the foot.
@@ -779,12 +799,24 @@ more than two lines beside it. The four titles are the questions again. The long
 
 ### 59. With large text the main act's words spill out of its button
 
+*Served by [prosopon#169](https://github.com/fulfilium/prosopon/pull/169): a button's words wrap, and the button grows
+with them. We looked at both questions with the browser's text at 24 points.*
+
 - **Cost:** a look. With the browser's text at 24 points, "Yes, open the talk" and "Yes, it has opened" are wider than
   the button that holds them, at 390 points. It was so before this pin too.
 - **Wanted:** a button that grows with its words, or words that wrap inside it.
 - **Looked:** at the pictures of the four questions.
 - **Did:** left it.
 - **Would serve:** the main act as wide as its label, also under a title.
+
+### 60. A request that the harness refuses is not refused to a page of another origin
+
+- **Cost:** a `fetch` of our own in a scene.
+- **Wanted:** a relay that says no, to a page that is served beside it.
+- **Looked:** `refuseRequests` of `web/harness/cdp.ts`. Its 403 has no `access-control-allow-origin`, so the browser
+  gives the page no answer at all, which is a relay that was not reached.
+- **Did:** the scene puts its own `fetch` over the page's, which answers 413.
+- **Would serve:** the header on the refusal.
 
 ## How long the way was
 

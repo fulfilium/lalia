@@ -30,8 +30,9 @@ export namespace mail {
         const { mailbox, seal } = await out
         const sealed = await seal(letter)
         if (sealed === undefined) return { type: "Refused", status: 413, words: "too large" }
-        const answer = await effects.heard(fetch(relay + mailbox, { method: "POST", body: sealed }), async () => effects.done(null))
-        posted(answer.type === "Done")
+        const answer = await effects.heard(fetch(relay + mailbox, { method: "POST", body: sealed }), async response =>
+          response.ok ? effects.done(null) : { type: "Refused", status: response.status, words: response.statusText })
+        posted(answer.type !== "Unreached")
         return answer
       },
       listen: ear => {

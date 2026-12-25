@@ -38,8 +38,6 @@ plain.mount<never, Sub<never, never, mail.Line>>({
   } },
   handlers: {
     Leave: ({ href }) => location.assign(href),
-    // A page that could keep nothing has nothing to forget, though the device says that it cannot forget.
-    ...(kept.held.type === "Barred" ? { Forget: () => location.reload() } : {}),
   },
   device: kept,
   listen: (ask: Handle, source, send) => {
@@ -48,7 +46,7 @@ plain.mount<never, Sub<never, never, mail.Line>>({
       return mailOf(source.from).listen({
         opened: () => send({ type: "Opened", ask }),
         lost: () => send({ type: "Lost", ask }),
-        arrived: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }),
+        arrived: (frame, id) => send({ type: "Heard", ask, frame, id, at: null, whose: "Outside" }),
       })
     return () => {}
   },

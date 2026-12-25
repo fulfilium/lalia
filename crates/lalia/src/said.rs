@@ -4,9 +4,8 @@ use std::fmt;
 
 use prodrome::event::Hash;
 use prodrome::fold::sole::{One, Only, Whole};
-use prodrome::literal::codec::{Constructor, Fields, Literal};
-use prodrome::literal::{ProdromeError, Value};
-use prodrome::schema::headed::{self, Body, Stored};
+use prodrome::literal::codec::Literal;
+use prodrome::schema::headed::{self, Body};
 use prodrome::sign::PublicKey;
 
 /// How many characters one message has at most, so that it fits in one letter however they are printed.
@@ -79,18 +78,7 @@ impl Body for Says {
     type Registers<'a> = One<'a, Whole<Event>>;
     type Refusal = std::convert::Infallible;
 
-    const NAME: &'static str = "Says";
-    const EVENTS: &'static [Constructor] = <Self as Stored>::HEADED;
-
     fn writes(&self) -> impl Iterator<Item = Only> {
         std::iter::once(Only)
-    }
-
-    fn fields(&self) -> (Constructor, Vec<Value>) {
-        self.headed_arm()
-    }
-
-    fn parse(fields: &mut Fields) -> Result<Event, ProdromeError> {
-        <Self as Stored>::parse_event(fields)
     }
 }
