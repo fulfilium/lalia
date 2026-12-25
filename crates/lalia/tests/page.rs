@@ -1,15 +1,14 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
 use lalia::app::{Ask, Lalia, Msg, Network, Stage};
-use lalia::chat::{Chat, Reader};
+use lalia::chat::Chat;
 use lalia::device::Held;
 use lalia::flags::{Device, Flags};
 use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
 use prosopon::{Effect, Keeping};
 use viewtree::program::Hearing;
-use viewtree::state::ObjectKey;
-use viewtree::{Covered, Moment, News, Program, Runtime, Scroll};
+use viewtree::{Covered, Moment, News, Program, Runtime};
 
 mod people;
 use people::{ada, arrived, at, bo, carried, delivered, shared, told, two, words};
@@ -70,31 +69,17 @@ fn meet(page: &mut Runtime<Lalia>, bo: &mut Talk) {
     see_all(page);
 }
 
-fn goes_to_the_end(effects: &Effects) -> bool {
-    effects.contains(&Effect::Scroll { to: Scroll::End })
-}
-
 #[test]
 fn a_new_message_stands_after_the_last_and_does_not_wait() {
     let (mut page, mut bo) = pages();
     bo.say(&words("one"), at(1)).expect("said");
     meet(&mut page, &mut bo);
     bo.say(&words("two"), at(2)).expect("said");
-    let effects = arrives(&mut page, &bo);
+    arrives(&mut page, &bo);
     assert_eq!(
         (shown(&page).len(), page.news()),
         (2, News::New { rows: 1 })
     );
-    assert!(goes_to_the_end(&effects));
-}
-
-#[test]
-fn a_reader_further_up_is_not_moved() {
-    let (mut page, mut bo) = pages();
-    page.own(Msg::Reader(Reader::FurtherUp));
-    bo.say(&words("one"), at(1)).expect("said");
-    assert!(kept_and_answered(&arrives(&mut page, &bo)));
-    assert_eq!(shown(&page).len(), 1);
 }
 
 /// Ada's page shows her messages of seconds 1 and 9, and bo writes one of second 5 before he hears of the later one.
@@ -141,26 +126,6 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
     assert!(kept_and_answered(&arrives(&mut page, &bo)));
     page.apply();
     assert_eq!(shown(&page), ["first", "late", "last", "next"]);
-}
-
-/// The library names what was written, and `web/page/main.ts` then shows the talk as it is.
-#[test]
-fn writing_shows_what_waits() {
-    let (mut page, mut bo) = crossed();
-    arrives(&mut page, &bo);
-    writes(&mut page, "mine", 30);
-    let wrote = ObjectKey("mine".to_owned());
-    page.pend(wrote.clone(), []);
-    let includes = Covered {
-        includes: [wrote].into(),
-        ..Covered::default()
-    };
-    page.hear(Msg::Reader(Reader::AtTheEnd), Hearing::Reading, &includes);
-    assert_eq!(shown(&page), ["first", "late", "last", "mine"]);
-    see_all(&mut page);
-    bo.hear(vec![carried(told(&chat(&page).talk))]);
-    arrives(&mut page, &bo);
-    assert_eq!(Lalia::unanswered(page.seen()).len(), 0);
 }
 
 #[test]

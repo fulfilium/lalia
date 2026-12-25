@@ -2,14 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, ToastKind, answered};
+use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, ToastKind};
 use serde::Serialize;
 use viewtree::host::Hosted;
-use viewtree::kit::Reading;
 use viewtree::state::ObjectKey;
-use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Scroll, Source, Subs, Whose};
+use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Scroll, Subs, Whose};
 
-use crate::chat::{Chat, END, Reader};
+use crate::chat::Chat;
 use crate::device::{Fact, Held};
 use crate::flags::{Device, Flags, Fresh};
 use crate::letter::{Delivery, Letter};
@@ -132,7 +131,6 @@ pub enum Msg {
     Opened,
     /// The stream was given up, or a letter was answered or not.
     Network(Network),
-    Reader(Reader),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -152,15 +150,6 @@ pub enum Stream {
 
 viewtree::kinded!(Stream: Letters, Device);
 
-/// What the page tells of itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub enum Local {
-    /// Whether the reader sees the end of the page.
-    End,
-}
-
-viewtree::kinded!(Local: End);
-
 /// A letter for the page to seal and to post on its line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Parcel {
@@ -169,8 +158,8 @@ pub struct Parcel {
 }
 
 pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
-type Slot = prosopon::Slot<Local, Ask, Stream>;
-type Input<B> = prosopon::Input<Never, Local, Ask, Stream, B>;
+type Slot = prosopon::Slot<Never, Ask, Stream>;
+type Input<B> = prosopon::Input<Never, Never, Ask, Stream, B>;
 
 pub(crate) fn post(line: &Line, letter: &Letter) -> Effect {
     Effect::Post {
@@ -219,7 +208,7 @@ fn resume(device: Device) -> (Stage, Vec<Effect>) {
                         let talk = talk(&them);
                         Chat::open(seat, talk)
                     };
-                    (Stage::Talking(chat), vec![END])
+                    (Stage::Talking(chat), Vec::new())
                 }
             }
         }
@@ -235,7 +224,7 @@ fn astray(why: Astray, device: Device) -> (Stage, Vec<Effect>) {
 /// The person who invited me has taken me, and it is them.
 fn meet(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
     let seat = seat.with(Whom::TakenBy(them));
-    (Stage::Talking(Chat::open(seat, talk)), vec![END])
+    (Stage::Talking(Chat::open(seat, talk)), Vec::new())
 }
 
 /// The page of a person who answered, once their program has read `talk`. Only a camera opens the talk by itself. After
@@ -382,7 +371,10 @@ impl Model {
         }
         self.seat = self.seat.take().max(held.seat);
         let effects = match &mut self.stage {
-            Stage::Talking(chat) => chat.join(&held.talk),
+            Stage::Talking(chat) => {
+                chat.talk.join(&held.talk);
+                Vec::new()
+            }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
                 talk.join(&held.talk);
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
@@ -438,7 +430,7 @@ impl Model {
         let mut talk = seat.talk(them);
         let told = talk.tell();
         let told = told.iter().map(|letter| post(&seat.line(), letter));
-        let effects = [END].into_iter().chain(told).collect();
+        let effects = told.collect();
         (self.stage, self.fold) = (Stage::Talking(Chat::open(seat, talk)), None);
         effects
     }
@@ -486,7 +478,7 @@ impl Program for Lalia {
     type Effect = Effect;
     type Flags = Flags;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Local, Never, Line>;
+    type Sub = prosopon::Sub<Never, Never, Line>;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let seat = match &flags.device {
@@ -535,10 +527,6 @@ impl Program for Lalia {
         view::page(model)
     }
 
-    fn holds(msg: &Msg) -> Option<Source<Slot>> {
-        matches!(msg, Msg::Reader(_)).then_some(Source::Slot(Slot::Held(Local::End)))
-    }
-
     /// My messages that have not arrived. A letter that says that one has arrived answers me, so it is not held back as
     /// news that would move the page.
     fn unanswered(model: &Model) -> BTreeSet<ObjectKey> {
@@ -560,12 +548,7 @@ impl Program for Lalia {
             Stage::Inviting { seat, .. }
             | Stage::Answering { seat, .. }
             | Stage::Asked { seat, .. } => vec![letters(&seat.line())],
-            Stage::Talking(chat) => {
-                vec![
-                    letters(&chat.seat.line()),
-                    prosopon::watch(Local::End, Local::End),
-                ]
-            }
+            Stage::Talking(chat) => vec![letters(&chat.seat.line())],
         };
         let device = prosopon::device(Stream::Device);
         sources.into_iter().chain([device]).collect()
@@ -625,7 +608,7 @@ impl Model {
                     return Vec::new();
                 };
                 self.stage = *next;
-                vec![END]
+                Vec::new()
             }
             Msg::Leave => {
                 let left = Box::new(self.stage.clone());
@@ -651,10 +634,6 @@ impl Model {
                 self.fold = Some(Fold::Leave);
                 vec![show_field(view::LEAVE.to_owned())]
             }
-            Msg::Reader(reader) => self.chat(|chat| {
-                chat.reader = reader;
-                Vec::new()
-            }),
             Msg::LeftOut => self.chat(|chat| {
                 chat.unopened = 0;
                 Vec::new()
@@ -764,24 +743,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             Answer::Done { .. } | Answer::Refused { .. } => Network::Here,
             Answer::Unreached => Network::Away,
         })),
-        Input::Held {
-            ask: Local::End,
-            reading: Reading::Val { v },
-            ..
-        } => {
-            let seen = answered::<bool>(v).ok()?;
-            Some(Msg::Reader(if seen {
-                Reader::AtTheEnd
-            } else {
-                Reader::FurtherUp
-            }))
-        }
-        Input::Held {
-            ask: Local::End,
-            reading: Reading::Loading | Reading::Error { .. },
-            ..
-        }
-        | Input::Answered {
+        Input::Answered {
             ask: Ask::Keep | Ask::Forget,
             ..
         }

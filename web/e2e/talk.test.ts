@@ -60,7 +60,12 @@ const talk = `[...document.querySelectorAll(".said .message")].map(it =>
   (it.classList.contains("mine") ? "mine: " : "theirs: ") + it.querySelector(".bubble").textContent)`
 const reads = (who: Page, lines: readonly string[]): Promise<void> =>
   who.waitFor(`JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(lines))}`).catch(async () => assert.deepEqual(await who.evaluate(talk), lines))
-const arrived = (who: Page): Promise<void> => says(who, "Everything you wrote has arrived.")
+// What stands under each of this person's own messages: "Arrived", under the last one that got there, or nothing.
+const under = `[...document.querySelectorAll(".said .message.mine")].map(it => it.querySelector(".under").textContent)`
+const stands = (who: Page, words: readonly string[]): Promise<void> =>
+  who.waitFor(`JSON.stringify(${under}) === ${JSON.stringify(JSON.stringify(words))}`).catch(async () => assert.deepEqual(await who.evaluate(under), words))
+// All that this person wrote has arrived, which the talk says once, under the last message.
+const arrived = (who: Page): Promise<void> => who.waitFor(`${under}.at(-1) === "Arrived" && ${under}.slice(0, -1).every(it => it === "")`)
 const picture = async (name: string, who: Page): Promise<void> => {
   const still = "document.getAnimations().every(it => it.playState === 'finished')"
   await who.scrollSettled()
@@ -166,9 +171,9 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await write(bo, "I wrote this offline")
   await says(bo, AWAY)
   await reads(ada, ["mine: Good night", "theirs: Sleep well", "mine: Are you awake"])
-  await says(ada, "1 message has not arrived yet.")
+  await stands(ada, ["Arrived", ""])
   await reads(bo, ["theirs: Good night", "mine: Sleep well", "mine: I wrote this offline"])
-  await says(bo, "1 message has not arrived yet.")
+  await stands(bo, ["Arrived", ""])
   await picture("on-its-way", ada)
   await picture("no-network", bo)
 
@@ -217,7 +222,7 @@ scene("the relay loses one answer, and the talk heals with no second connection"
   await reads(bo, ["theirs: Are you there"])
   await bo.untilHeld(1)
   await bo.resumeRequests()
-  await says(ada, "1 message has not arrived yet.")
+  await stands(ada, [""])
   await picture("answer-lost", ada)
   await write(bo, "Yes")
   await arrived(ada)
@@ -303,8 +308,7 @@ scene("a message that arrives moves nothing for a reader further up, and one pre
   await reads(ada, lines.map(words => `theirs: ${words}`))
   const below = "(document.documentElement.scrollHeight - innerHeight - scrollY)"
   // A reader at the end is kept at the end.
-  // The end of the talk, with the chat's line about what arrived under it.
-  await ada.waitFor(`scrollY > 0 && ${below} < 60`)
+  await ada.waitFor(`scrollY > 0 && ${below} < 2`)
   await ada.wheel(-300)
   await ada.waitFor(`${below} > 200`)
   await ada.scrollSettled()

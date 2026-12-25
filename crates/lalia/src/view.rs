@@ -7,7 +7,6 @@ use components::{
     Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Reached, Tone, Write,
     button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
-use prodrome::sign::PublicKey;
 use prosopon::Keeping;
 use viewtree::Attr::Data;
 use viewtree::kit::para;
@@ -27,6 +26,9 @@ const AWAY_UNKEPT: &str =
 const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
+
+/// Said under the last message that the other person's program holds.
+const ARRIVED: &str = "Arrived";
 
 const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
 
@@ -263,7 +265,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         Answered::In,
         0,
         "Say the first word.",
-        chat.talk.me(),
+        &chat.talk,
         message,
         Place::row,
         // For a message that was refused. Nobody refuses one here.
@@ -288,7 +290,7 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         loss(keeping),
         away(model.network, words),
     ]);
-    let body = view! { Div "talking" [leave, messages, arrived(&chat.talk)] };
+    let body = view! { Div [leave, messages] };
     let body = Body::Writing(body, write(chat));
     view! { Div [frame("Talk", Back::Nowhere, body), foot] }
 }
@@ -339,27 +341,17 @@ fn write(chat: &Chat) -> Write<Msg> {
     Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
 }
 
-fn message(place: &Place, words: &Words, me: &PublicKey) -> Message {
-    let by = if place.root == *me {
+fn message(place: &Place, words: &Words, talk: &Talk) -> Message {
+    let by = if place.root != *talk.me() {
+        By::Other("Them".to_owned())
+    } else if talk.going().contains(&place.name) {
         By::Me(Reached::Saved)
     } else {
-        By::Other("Them".to_owned())
+        By::Me(Reached::Further(ARRIVED.to_owned()))
     };
     Message {
         by,
         at: Moment(place.at.and_utc().timestamp_millis()),
         words: words.as_str().to_owned(),
     }
-}
-
-/// What the library's messages have no place for yet: whether mine have arrived.
-fn arrived(talk: &Talk) -> Page {
-    let mine = talk.said().keys().any(|place| place.root == *talk.me());
-    let words = match talk.going().len() {
-        0 if mine => "Everything you wrote has arrived.".to_owned(),
-        0 => String::new(),
-        1 => "1 message has not arrived yet.".to_owned(),
-        going => format!("{going} messages have not arrived yet."),
-    };
-    para("arrived", words.as_str())
 }

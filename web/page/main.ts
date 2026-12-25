@@ -2,21 +2,11 @@
 // browser's database as what it keeps.
 
 import device from "../prosopon/device"
-import effects from "../prosopon/effects"
 import plain from "../prosopon/plain"
 import type { Sub } from "../wire/generated/prosopon"
-import writes from "../prosopon/writes"
-import type { At, Handle } from "../wire/generated/viewtree"
+import type { Handle } from "../wire/generated/viewtree"
 import init, { LaliaPage } from "./lalia.js"
 import mail from "./mail"
-
-// How far from the end of the page, in points, the last message is still in sight.
-const NEAR = 48
-
-const atTheEnd = (): boolean => {
-  const { scrollHeight, clientHeight, scrollTop } = document.documentElement
-  return scrollHeight - clientHeight - scrollTop <= NEAR
-}
 
 // The link that opened this page, as it stands: ours has nothing escaped. It leaves the address at once, so it does not
 // stay in the history.
@@ -37,7 +27,7 @@ const random = (): string => [...crypto.getRandomValues(new Uint8Array(32))].map
 const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: new URL("./lalia_bg.wasm", import.meta.url) })])
 // A link opened in this same page starts the program again.
 addEventListener("hashchange", () => location.reload())
-plain.mount<never, Sub<"End", never, mail.Line>>({
+plain.mount<never, Sub<never, never, mail.Line>>({
   page: "talk",
   flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: random(), shared: random() }, device: kept.held }),
   make: flags => new LaliaPage(flags),
@@ -60,11 +50,6 @@ plain.mount<never, Sub<"End", never, mail.Line>>({
         lost: () => send({ type: "Lost", ask }),
         arrived: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }),
       })
-    const seen = (at: At | null): void => send({ type: "Held", ask, reading: { type: "Val", v: effects.done(atTheEnd()) }, behind: null, at, whose: "Person" })
-    const scrolled = (): void => seen(null)
-    addEventListener("scroll", scrolled, { passive: true })
-    // A page that is behind its talk shows the talk as it is once it hears of a state that holds what the person wrote.
-    const unwritten = writes.hear(name => seen({ read: { device: [name] }, waiting: [], refused: [] }))
-    return () => (unwritten(), removeEventListener("scroll", scrolled))
+    return () => {}
   },
 })

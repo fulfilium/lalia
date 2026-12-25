@@ -1,8 +1,8 @@
 //! One person's side of an open talk: what they read, what they write, and what they have not seen.
 
 use chrono::DateTime;
-use prosopon::{Thing, ToastKind};
-use viewtree::{Moment, Scroll};
+use prosopon::ToastKind;
+use viewtree::Moment;
 
 use crate::app::{Effect, post};
 use crate::letter::Delivery;
@@ -15,33 +15,22 @@ const NO_CLOCK: &str = "Not sent: the clock of this device is not set. Set it, t
 /// The box that a message is written in.
 pub(crate) const DRAFT: &str = "draft";
 
-/// Whether the reader sees the last message.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reader {
-    AtTheEnd,
-    FurtherUp,
-}
-
 #[derive(Clone)]
 pub struct Chat {
     pub talk: Talk,
     pub draft: String,
-    pub reader: Reader,
     /// How many letters could not be opened since the person last said that they know.
     pub unopened: usize,
     pub seat: Seat,
 }
 
-pub(crate) const END: Effect = Effect::Scroll { to: Scroll::End };
-
 impl Chat {
-    /// The talk with its reader at the end.
+    /// The talk with nothing typed.
     #[must_use]
     pub fn open(seat: Seat, talk: Talk) -> Self {
         Self {
             talk,
             draft: String::new(),
-            reader: Reader::AtTheEnd,
             unopened: 0,
             seat,
         }
@@ -73,33 +62,16 @@ impl Chat {
             }];
         };
         self.draft.clear();
-        self.reader = Reader::AtTheEnd;
         let told = told.iter().map(|letter| post(&self.seat.line(), letter));
-        told.chain([END]).collect()
+        told.collect()
     }
 
     pub(crate) fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
         self.unopened += delivery.unopened;
-        let (answers, follow) = self.reading(|talk| talk.hear(delivery.letters));
+        let answers = self.talk.hear(delivery.letters);
         let answers = answers.iter();
-        let answers = answers.map(|letter| post(&self.seat.line(), letter));
-        answers.chain(follow).collect()
-    }
-
-    /// Another page of this person added to the device.
-    pub(crate) fn join(&mut self, things: &[Thing]) -> Vec<Effect> {
-        let ((), follow) = self.reading(|talk| talk.join(things));
-        follow.into_iter().collect()
-    }
-
-    /// Changes the talk by what arrived. A reader at the end stays there.
-    fn reading<T>(&mut self, change: impl FnOnce(&mut Talk) -> T) -> (T, Option<Effect>) {
-        let before = self.talk.said().len();
-        let told = change(&mut self.talk);
-        let follow = match self.reader {
-            Reader::AtTheEnd => (self.talk.said().len() > before).then_some(END),
-            Reader::FurtherUp => None,
-        };
-        (told, follow)
+        answers
+            .map(|letter| post(&self.seat.line(), letter))
+            .collect()
     }
 }
