@@ -8,7 +8,7 @@ use lalia::meeting::{Seat, Whom};
 use lalia::talk::Talk;
 use prosopon::{Effect, Keeping};
 use viewtree::program::Hearing;
-use viewtree::{Covered, Moment, News, Program, Runtime};
+use viewtree::{Answer, Covered, Moment, News, Program, Runtime, Text};
 
 mod people;
 use people::{ada, arrived, at, bo, carried, delivered, shared, told, two, words};
@@ -107,7 +107,15 @@ fn kept_and_answered(effects: &Effects) -> bool {
     let mut then = effects
         .iter()
         .skip_while(|it| !matches!(it, Effect::Keep { .. }));
-    then.any(|it| matches!(it, Effect::Post { ask: Ask::Post, .. }))
+    then.any(|it| {
+        matches!(
+            it,
+            Effect::Post {
+                ask: Ask::Post(_),
+                ..
+            }
+        )
+    })
 }
 
 #[test]
@@ -157,6 +165,56 @@ fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
             News::New { rows: 1 }
         )
     );
+}
+
+/// The relay's answer to the post among `effects`, as the host hands it over when no press made it.
+fn answers(page: &mut Runtime<Lalia>, effects: &Effects, answer: Answer) {
+    let carried = effects.iter().find_map(|effect| match effect {
+        Effect::Post {
+            ask: Ask::Post(carried),
+            ..
+        } => Some(carried.clone()),
+        _ => None,
+    });
+    let answer = Msg::Posted(carried.expect("a post"), answer);
+    page.hear(answer, Hearing::Reading, &Covered::default());
+}
+
+/// What the relay says of a message is shown at once, and what it took once stays taken, however its answers cross.
+#[test]
+fn a_refusal_does_not_wait_and_never_undoes_a_post_that_was_taken() {
+    let refused = || Answer::Refused {
+        status: 413,
+        words: String::new(),
+    };
+    let marked = |page: &Runtime<Lalia>| {
+        let chat = chat(page);
+        let said = chat.talk.said().keys();
+        said.map(|place| chat.refused(place)).collect::<Vec<_>>()
+    };
+    let (mut page, _) = pages();
+    let first = writes(&mut page, "one", 1);
+    let second = writes(&mut page, "two", 2);
+    see_all(&mut page);
+    answers(&mut page, &first, refused());
+    assert_eq!(
+        (marked(&page), page.news()),
+        (vec![true, false], News::None)
+    );
+    answers(
+        &mut page,
+        &second,
+        Answer::Done {
+            body: Text::of(Vec::new()),
+        },
+    );
+    answers(&mut page, &second, refused());
+    assert_eq!(marked(&page), [true, false]);
+    // A greeting has both, and nothing of it is refused until the relay says so.
+    let again = page.own(Msg::TryNow).effects;
+    assert_eq!(marked(&page), [false, false]);
+    answers(&mut page, &again, refused());
+    assert_eq!(marked(&page), [true, false]);
 }
 
 #[test]

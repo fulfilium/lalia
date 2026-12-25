@@ -38,8 +38,6 @@ plain.mount<never, Sub<never, never, mail.Line>>({
   } },
   handlers: {
     Leave: ({ href }) => location.assign(href),
-    // A page that could keep nothing has nothing to forget, though the device says that it cannot forget.
-    ...(kept.held.type === "Barred" ? { Forget: () => location.reload() } : {}),
   },
   device: kept,
   listen: (ask: Handle, source, send) => {

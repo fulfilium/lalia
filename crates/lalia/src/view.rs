@@ -9,9 +9,10 @@ use components::{
 };
 use prosopon::Keeping;
 use viewtree::Attr::Data;
+use viewtree::gap::Mark;
 use viewtree::kit::para;
 use viewtree::node::Handler;
-use viewtree::optic::All;
+use viewtree::optic::Optic;
 use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
@@ -26,6 +27,9 @@ const AWAY_UNKEPT: &str =
 const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
+
+/// Said under a message that the relay would not take.
+const NOT_SENT: &str = "Not sent.";
 
 /// Said under the last message that the other person's program holds with all before it.
 const ARRIVED: &str = "Arrived";
@@ -256,15 +260,15 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         .with("leave", leaves("Leave"));
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
     let messages = talk(
-        &All::new(),
-        chat.talk.said(),
+        &Messages,
+        chat,
         Answered::In,
         0,
         "Say the first word.",
         &chat.talk,
         message,
         Place::row,
-        // For a message that was refused. Nobody refuses one here.
+        // "Try again" tells the other program anew, which sends the oldest of what has not arrived, as far as one letter goes.
         |_, ()| Msg::TryNow,
     );
     let another = chat.talk.has_another().then(|| {
@@ -335,6 +339,30 @@ fn write(chat: &Chat) -> Write<Msg> {
         Err(Unfit::TooLong) => Err(TOO_LONG.to_owned()),
     };
     Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
+}
+
+/// The messages of the open talk, each marked when the relay refused it.
+struct Messages;
+
+impl Optic<Chat> for Messages {
+    type Key = Place;
+    type Focus = Words;
+
+    fn keys(&self, chat: &Chat) -> Vec<Place> {
+        chat.talk.said().keys().cloned().collect()
+    }
+
+    fn at<'a>(&self, chat: &'a Chat, place: &Place) -> Option<&'a Words> {
+        chat.talk.said().get(place)
+    }
+
+    fn mark<'a>(&self, chat: &'a Chat, place: &Place, _now: u64) -> Mark<'a> {
+        if chat.refused(place) {
+            Mark::Refused { words: NOT_SENT }
+        } else {
+            Mark::Quiet
+        }
+    }
 }
 
 fn message(place: &Place, words: &Words, talk: &Talk) -> Message {

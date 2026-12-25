@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use prodrome::event::Hash;
 use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, ToastKind};
 use serde::Serialize;
 use viewtree::host::Hosted;
@@ -13,7 +14,7 @@ use crate::device::{Fact, Held};
 use crate::flags::{Device, Flags, Fresh};
 use crate::letter::{Delivery, Letter};
 use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
-use crate::talk::{Taken, Talk, name_of, offered, waiting};
+use crate::talk::{Place, Taken, Talk, name_of, offered, waiting};
 use crate::view;
 use prodrome::sign::PublicKey;
 
@@ -129,13 +130,17 @@ pub enum Msg {
     TryNow,
     /// The stream of letters is open.
     Opened,
-    /// The stream was given up, or a letter was answered or not.
+    /// The stream was given up.
     Network(Network),
+    /// What the relay answered to a post that carried these messages of mine.
+    Posted(BTreeSet<Place>, Answer),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Post,
+    /// A letter's post, with those of my messages that have not arrived and are in the letter, because an answer comes back
+    /// as the ask.
+    Post(BTreeSet<Place>),
     Keep,
     Forget,
 }
@@ -161,15 +166,24 @@ pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
 type Slot = prosopon::Slot<Never, Ask, Stream>;
 type Input<B> = prosopon::Input<Never, Never, Ask, Stream, B>;
 
-pub(crate) fn post(line: &Line, letter: &Letter) -> Effect {
-    Effect::Post {
-        ask: Ask::Post,
+/// Those of `going` that `letter` has. A message is named by the bytes of its print.
+pub(crate) fn carried(letter: &Letter, going: &BTreeSet<Place>) -> BTreeSet<Place> {
+    let prints = letter.prints.iter();
+    let names: BTreeSet<Hash> = prints.map(|it| Hash::of_bytes(it.as_bytes())).collect();
+    let going = going.iter().filter(|place| names.contains(&place.name));
+    going.cloned().collect()
+}
+
+pub(crate) fn posts(line: &Line, letters: &[Letter], going: &BTreeSet<Place>) -> Vec<Effect> {
+    let post = |letter: &Letter| Effect::Post {
+        ask: Ask::Post(carried(letter, going)),
         path: "letters".to_owned(),
         body: Parcel {
             line: line.clone(),
             letter: letter.print(),
         },
-    }
+    };
+    letters.iter().map(post).collect()
 }
 
 pub(crate) fn show_field(field: String) -> Effect {
@@ -429,8 +443,7 @@ impl Model {
         let seat = seat.with(Whom::Took(them.clone(), how));
         let mut talk = seat.talk(them);
         let told = talk.tell();
-        let told = told.iter().map(|letter| post(&seat.line(), letter));
-        let effects = told.collect();
+        let effects = posts(&seat.line(), &told, talk.going());
         (self.stage, self.fold) = (Stage::Talking(Chat::open(seat, talk)), None);
         effects
     }
@@ -527,13 +540,14 @@ impl Program for Lalia {
         view::page(model)
     }
 
-    /// My messages that have not arrived. A letter that says that one has arrived answers me, so it is not held back as
-    /// news that would move the page.
+    /// My messages that have not arrived and were not refused. A letter that says that one has arrived answers me, and so
+    /// does the relay that refuses one, so neither is held back as news that would move the page.
     fn unanswered(model: &Model) -> BTreeSet<ObjectKey> {
         let Stage::Talking(chat) = &model.stage else {
             return BTreeSet::new();
         };
         let going = chat.talk.going().iter();
+        let going = going.filter(|place| !chat.refused(place));
         going.map(|place| ObjectKey(place.name.to_hex())).collect()
     }
 
@@ -651,7 +665,20 @@ impl Model {
                 self.network = network;
                 Vec::new()
             }
+            Msg::Posted(carried, answer) => self.posted(&carried, &answer),
         }
+    }
+
+    /// Any answer of the relay, a refusal too, says that it is reached.
+    fn posted(&mut self, carried: &BTreeSet<Place>, answer: &Answer) -> Vec<Effect> {
+        self.network = match answer {
+            Answer::Done { .. } | Answer::Refused { .. } => Network::Here,
+            Answer::Unreached => Network::Away,
+        };
+        self.chat(|chat| {
+            chat.posted(carried, answer);
+            Vec::new()
+        })
     }
 
     /// A device that has forgotten starts the page again itself, so only a refusal is left to show.
@@ -670,21 +697,22 @@ impl Model {
 
     /// Tells the other program what this one holds and what it seems to lack.
     fn tell(&mut self) -> Vec<Effect> {
-        let (line, letters) = match &mut self.stage {
+        match &mut self.stage {
             Stage::Inviting { seat, .. } => {
-                (seat.line(), waiting(seat.shared.genesis(), &seat.key))
+                let letters = waiting(seat.shared.genesis(), &seat.key);
+                posts(&seat.line(), &letters, &BTreeSet::new())
             }
             Stage::Answering { seat, talk, .. } | Stage::Asked { seat, talk, .. } => {
-                (seat.line(), talk.tell())
+                let letters = talk.tell();
+                posts(&seat.line(), &letters, talk.going())
             }
-            Stage::Talking(chat) => (chat.seat.line(), chat.talk.tell()),
+            Stage::Talking(chat) => chat.tell(),
             Stage::Nobody(_)
             | Stage::Left(_)
             | Stage::Answered { .. }
             | Stage::Late { .. }
-            | Stage::Astray(..) => return Vec::new(),
-        };
-        letters.iter().map(|letter| post(&line, letter)).collect()
+            | Stage::Astray(..) => Vec::new(),
+        }
     }
 
     fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
@@ -696,8 +724,7 @@ impl Model {
             }
             Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
                 let answers = talk.hear(delivery.letters);
-                let answers = answers.iter().map(|letter| post(&seat.line(), letter));
-                let answers: Vec<_> = answers.collect();
+                let answers = posts(&seat.line(), &answers, talk.going());
                 let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
                 self.stage = stage;
                 answers.into_iter().chain(effects).collect()
@@ -737,17 +764,16 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             ask: Stream::Letters,
         } => Some(Msg::Network(Network::Away)),
         Input::Answered {
-            ask: Ask::Post,
+            ask: Ask::Post(carried),
             answer,
-        } => Some(Msg::Network(match answer {
-            Answer::Done { .. } | Answer::Refused { .. } => Network::Here,
-            Answer::Unreached => Network::Away,
-        })),
+        } => Some(Msg::Posted(carried, answer)),
         Input::Answered {
             ask: Ask::Keep | Ask::Forget,
             ..
         }
-        | Input::Kept { ask: Ask::Post, .. }
+        | Input::Kept {
+            ask: Ask::Post(_), ..
+        }
         | Input::Heard {
             ask: Stream::Device,
             ..
