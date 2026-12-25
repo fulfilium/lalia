@@ -821,10 +821,10 @@ reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
 - **Did:** the scene puts its own `fetch` over the page's, which answers 413.
 - **Would serve:** the header on the refusal.
 
-### 61. The keyboard's ring on a fold is drawn over its words
+### 61. The head of a writing page hides the top of a fold's ring
 
-*[prosopon#186](https://github.com/fulfilium/prosopon/pull/186) took the ring off the words and the mark. It is not all
-served: on the talk's page the top side of the ring is hidden.*
+*Served in part by [prosopon#186](https://github.com/fulfilium/prosopon/pull/186): the ring is clear of the fold's words
+and mark, where before it was drawn over both. On the talk's page its top side is hidden.*
 
 - **Cost:** "Leave this talk" with the keyboard has a ring with no top.
 - **Wanted:** a ring round the fold, with all its sides, that touches neither its words nor its mark.
