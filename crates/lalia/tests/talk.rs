@@ -28,7 +28,7 @@ fn said_by(talk: &Talk, key: &Key) -> Vec<String> {
 /// A letter to `to` from the key of `by` that says that its writer holds `hold`.
 fn reports(by: &str, to: &Key, hold: BTreeSet<Hash>, prints: Vec<String>) -> Letter {
     let both = BTreeSet::new();
-    let report = Report { both, more: hold };
+    let report = Report::Begin { both, more: hold };
     let secret = Secret::new(&by.repeat(64)).expect("64 digits");
     exchange::Letter { report, prints }.sign(&secret, to.public())
 }
@@ -36,7 +36,8 @@ fn reports(by: &str, to: &Key, hold: BTreeSet<Hash>, prints: Vec<String>) -> Let
 /// The names in the report of `letter`, as the person of `reader` reads them.
 fn names(letter: Letter, reader: &Key) -> BTreeSet<Hash> {
     let (_, report) = letter.report.open(reader.public()).expect("a report");
-    &report.both | &report.more
+    let (Report::Begin { both, more } | Report::Answer { both, more }) = report;
+    &both | &more
 }
 
 /// Both programs open on a transport that delivers, and write until neither has news. The answer is how many letters
@@ -298,7 +299,8 @@ proptest! {
         letter.prints = prints;
         let answers = talks[0].hear(vec![letter]);
         prop_assert_eq!(talks[0].said(), &before);
-        prop_assert_eq!(answers, Vec::new());
+        // A letter that begins is answered, and there is nothing to send.
+        prop_assert_eq!(answers.iter().map(|answer| answer.prints.len()).sum::<usize>(), 0);
     }
 }
 

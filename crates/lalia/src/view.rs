@@ -4,13 +4,14 @@ use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Tone, Write, button,
-    code, column, disclosure, field, label, line, page as frame, pinned, talk,
+    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Reached, Tone, Write,
+    button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
 use prodrome::sign::PublicKey;
 use prosopon::Keeping;
 use viewtree::Attr::Data;
 use viewtree::kit::para;
+use viewtree::node::Handler;
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
@@ -325,7 +326,10 @@ fn write(chat: &Chat) -> Write<Msg> {
         &*chat.draft,
     );
     let send = match chat.words() {
-        Ok(_) => Ok(Go::Press(When::Release, Msg::Send)),
+        Ok(_) => Ok(Go::Press(
+            When::Release,
+            Handler::new((), |(), at| Msg::Send(at)),
+        )),
         Err(Unfit::Blank) => Err("Write a message first".to_owned()),
         Err(Unfit::TooLong) => Err(TOO_LONG.to_owned()),
     };
@@ -334,7 +338,7 @@ fn write(chat: &Chat) -> Write<Msg> {
 
 fn message(place: &Place, words: &Words, me: &PublicKey) -> Message {
     let by = if place.root == *me {
-        By::Me
+        By::Me(Reached::Saved)
     } else {
         By::Other("Them".to_owned())
     };

@@ -9,7 +9,7 @@ use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
 use lalia::said::Words;
 use lalia::talk::{Taken, Talk, name_of};
 use proptest::prelude::*;
-use prosopon::{Effect, Thing};
+use prosopon::{Effect, Root, Thing};
 use viewtree::Runtime;
 use viewtree::program::Hearing;
 
@@ -42,6 +42,10 @@ fn seated(whom: Whom) -> Device {
         after,
     };
     Device::Talk(Box::new(seat), Vec::new())
+}
+
+fn things<'a>(roots: impl IntoIterator<Item = &'a Root>) -> Vec<Thing> {
+    roots.into_iter().map(|root| root.thing.clone()).collect()
 }
 
 /// The part after `#` of the link that a phone shows.
@@ -187,10 +191,10 @@ fn an_invite_that_was_used_is_used_after_a_reload_too() {
     }
     assert!(matches!(third.model().stage, Stage::Late { .. }));
     let kept = effects.into_iter().filter_map(|effect| match effect {
-        Effect::Keep { things, .. } => Some(things),
+        Effect::Keep { roots, .. } => Some(roots),
         _ => None,
     });
-    let held = Held::read(&kept.flatten().collect::<Vec<_>>());
+    let held = Held::read(&things(&kept.flatten().collect::<Vec<_>>()));
     let seat = held.seat.and_then(|seat| seat.read(held.read));
     let seat = seat.expect("a seat");
     let again = phone(Device::Talk(Box::new(seat), held.talk), None);
@@ -382,7 +386,7 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let (page, first) = Runtime::<Lalia>::start(flags);
     assert!(is_talking(&page));
     let sits = |effect: &_| match effect {
-        Effect::Keep { things, .. } => Held::read(things).seat.is_some(),
+        Effect::Keep { roots, .. } => Held::read(&things(roots)).seat.is_some(),
         _ => false,
     };
     assert!(first.effects.iter().any(sits));

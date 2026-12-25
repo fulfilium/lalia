@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use prosopon::{Keeping, Never, Politeness, Reply, Thing, answered};
+use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
@@ -136,9 +136,10 @@ pub enum Msg {
 pub enum Ask {
     Post,
     Keep,
+    Forget,
 }
 
-viewtree::kinded!(Ask: Post, Keep);
+viewtree::kinded!(Ask: Post, Keep, Forget);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stream {
@@ -183,7 +184,8 @@ fn keep(whose: Whose, things: Vec<Thing>) -> Option<Effect> {
     (!things.is_empty()).then_some(Effect::Keep {
         ask: Ask::Keep,
         whose,
-        things,
+        roots: things.into_iter().map(Root::from).collect(),
+        instead: Vec::new(),
     })
 }
 
@@ -612,7 +614,7 @@ impl Model {
             }
             Msg::Leave => {
                 (self.stage, self.fold) = (Stage::Left, None);
-                vec![Effect::Forget]
+                vec![Effect::Forget { ask: Ask::Forget }]
             }
             Msg::Kept(answer) => {
                 self.keeping = self.settled(answer);
@@ -709,7 +711,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             id,
             ..
         } => Delivery::read(&frame, id).map(Msg::Heard),
-        Input::Added { things, .. } => Some(Msg::Added(Held::read(&things))),
+        Input::Changed { things, .. } => Some(Msg::Added(Held::read(&things))),
         Input::Kept { keeping, .. } => Some(Msg::Kept(keeping)),
         Input::Opened {
             ask: Stream::Letters,
@@ -741,7 +743,10 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             reading: Reading::Loading | Reading::Error { .. },
             ..
         }
-        | Input::Answered { ask: Ask::Keep, .. }
+        | Input::Answered {
+            ask: Ask::Keep | Ask::Forget,
+            ..
+        }
         | Input::Heard {
             ask: Stream::Device,
             ..

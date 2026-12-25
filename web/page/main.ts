@@ -56,7 +56,7 @@ plain.mount<never, Sub<"End", never, mail.Line>>({
         lost: () => send({ type: "Lost", ask }),
         arrived: (frame, id) => send({ type: "Heard", ask, frame, id, at: null }),
       })
-    const seen = (at: At | null): void => send({ type: "Held", ask, reading: { type: "Val", v: effects.done(atTheEnd()) }, behind: null, at })
+    const seen = (at: At | null): void => send({ type: "Held", ask, reading: { type: "Val", v: effects.done(atTheEnd()) }, behind: null, at, whose: "Person" })
     const scrolled = (): void => seen(null)
     addEventListener("scroll", scrolled, { passive: true })
     // A page that is behind its talk shows the talk as it is once it hears of a state that holds what the person wrote.

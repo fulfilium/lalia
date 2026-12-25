@@ -38,7 +38,11 @@ after(() => bos.close())
 const bo = bos.page
 await bo.viewport(...PHONE)
 
-const act = (who: Page, words: string): Promise<void> => who.clickText("button", words)
+// A press within half a second after its button moved is no press, so wait as long as a person takes to aim.
+const act = async (who: Page, words: string): Promise<void> => {
+  await new Promise(done => setTimeout(done, 600))
+  await who.clickText("button", words)
+}
 const says = (who: Page, words: string): Promise<void> => who.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`)
 const quiet = (who: Page, words: string): Promise<void> => who.waitFor(`!document.body.innerText.includes(${JSON.stringify(words)})`)
 const type = async (who: Page, selector: string, words: string): Promise<void> => {
@@ -277,7 +281,8 @@ scene("a message that arrives moves nothing for a reader further up, and one pre
   await reads(ada, lines.map(words => `theirs: ${words}`))
   const below = "(document.documentElement.scrollHeight - innerHeight - scrollY)"
   // A reader at the end is kept at the end.
-  await ada.waitFor(`scrollY > 0 && ${below} < 2`)
+  // The end of the talk, with the chat's line about what arrived under it.
+  await ada.waitFor(`scrollY > 0 && ${below} < 60`)
   await ada.wheel(-300)
   await ada.waitFor(`${below} > 200`)
   await ada.scrollSettled()

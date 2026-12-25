@@ -246,10 +246,13 @@ fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
 fn the_notice_goes_when_nothing_is_unkept() {
     let (mut page, _) = pages();
     let mut keeps = |text, second| {
-        let [Effect::Keep { things, .. }, ..] = &writes(&mut page, text, second)[..] else {
+        let [Effect::Keep { roots, .. }, ..] = &writes(&mut page, text, second)[..] else {
             panic!("it is kept first");
         };
-        things.clone()
+        roots
+            .iter()
+            .map(|root| root.thing.clone())
+            .collect::<Vec<_>>()
     };
     let first = keeps("one", 1);
     let both = keeps("two", 2);
