@@ -6,6 +6,7 @@ use lalia::flags::{Device, Flags, Fresh};
 use lalia::key::Key;
 use lalia::letter::{Delivery, Letter};
 use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
+use lalia::said::Words;
 use lalia::talk::{Taken, Talk, name_of};
 use proptest::prelude::*;
 use prosopon::{Effect, Thing};
@@ -482,7 +483,7 @@ proptest! {
             hears(&mut page, told(other));
         }
         let Stage::Talking(chat) = &page.model().stage else { panic!("the talk went away") };
-        let said: Vec<_> = chat.talk.said().values().map(|m| m.words.as_str()).collect();
+        let said: Vec<_> = chat.talk.said().values().map(Words::as_str).collect();
         prop_assert_eq!(said, ["bo's"]);
     }
 }

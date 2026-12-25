@@ -14,7 +14,7 @@ use crate::device::{Fact, Held};
 use crate::flags::{Device, Flags, Fresh};
 use crate::letter::{Delivery, Letter};
 use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
-use crate::talk::{By, Reached, Taken, Talk, name_of, offered, waiting};
+use crate::talk::{Taken, Talk, name_of, offered, waiting};
 use crate::view;
 use prodrome::sign::PublicKey;
 
@@ -519,10 +519,8 @@ impl Program for Lalia {
         let Stage::Talking(chat) = &model.stage else {
             return BTreeSet::new();
         };
-        let said = chat.talk.said().iter();
-        said.filter(|(_, message)| message.by == By::Me(Reached::Here))
-            .map(|(place, _)| ObjectKey(place.name.to_hex()))
-            .collect()
+        let going = chat.talk.going().iter();
+        going.map(|name| ObjectKey(name.to_hex())).collect()
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {

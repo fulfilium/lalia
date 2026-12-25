@@ -4,20 +4,21 @@ use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, Code, Disclosure, Field, Go, Tone, button, code, disclosure, field,
-    instant, label, line, list, page as frame, pinned, row,
+    Answered, Back, Body, By, Code, Disclosure, Field, Go, Message, Tone, Write, button, code,
+    disclosure, field, label, line, page as frame, pinned, talk,
 };
+use prodrome::sign::PublicKey;
 use prosopon::Keeping;
-use viewtree::Attr::{Class, Data};
+use viewtree::Attr::Data;
 use viewtree::kit::para;
-use viewtree::node::text;
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
 use crate::chat::{Chat, DRAFT};
 use crate::meeting::Numbers;
-use crate::talk::{By, Message, Place, Reached};
+use crate::said::{Unfit, Words};
+use crate::talk::{Place, Talk};
 
 const AWAY: &str = "No connection. What you write is kept here and goes when it is back.";
 const AWAY_UNKEPT: &str =
@@ -25,6 +26,8 @@ const AWAY_UNKEPT: &str =
 const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
+
+const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
 
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
 
@@ -243,17 +246,17 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         leaves("Leave"),
     ];
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let messages = list(
+    let messages = talk(
         &All::new(),
         chat.talk.said(),
         Answered::In,
         0,
-        "talk",
         "Say the first word.",
-        &(),
-        |place, message, _, ()| said(place, message),
+        chat.talk.me(),
+        message,
         Place::row,
-        |_, never: Msg| never,
+        // For a message that was refused. Nobody refuses one here.
+        |_, ()| Msg::TryNow,
     );
     let another = chat.talk.has_another().then(|| {
         line(
@@ -269,8 +272,9 @@ fn talking(model: &Model, chat: &Chat) -> Page {
     };
     let unkept = unkept(keeping).map(|words| line(words, []));
     let foot = pinned(vec![another, unopened, unkept, away(model.network, words)]);
-    let body = view! { Div [leave, messages, write(&chat.draft), foot] };
-    frame("Talk", Back::Nowhere, body)
+    let body = view! { Div "talking" [leave, messages, arrived(&chat.talk)] };
+    let body = Body::Writing(body, write(chat));
+    view! { Div [frame("Talk", Back::Nowhere, body), foot] }
 }
 
 /// What a person loses who closes the page now, when the device answered a keep with `keeping`.
@@ -297,24 +301,42 @@ fn meeting(model: &Model, page: Page) -> Page {
 }
 
 /// The box to write in and the one way to send.
-fn write(draft: &str) -> Node<Msg> {
-    let words = Field::new(DRAFT, "Message", Unkeyed::Lines { most: LINES }, draft);
-    let parts = row([
-        ("words", field(&words, |Typed(words)| Msg::Typed(words))),
-        ("send", button("Send", Go::Press(When::Release, Msg::Send))),
-    ]);
-    view! { Div "write" {Data("foot") => "bar"} [parts] }
+fn write(chat: &Chat) -> Write<Msg> {
+    let field = Field::new(
+        DRAFT,
+        "Message",
+        Unkeyed::Lines { most: LINES },
+        &*chat.draft,
+    );
+    let send = match chat.words() {
+        Ok(_) => Ok(Go::Press(When::Release, Msg::Send)),
+        Err(Unfit::Blank) => Err("Write a message first".to_owned()),
+        Err(Unfit::TooLong) => Err(TOO_LONG.to_owned()),
+    };
+    Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
 }
 
-fn said(place: &Place, message: &Message) -> Node<Msg> {
-    let (class, writer, mark) = match message.by {
-        By::Them => ("theirs", "", ""),
-        By::Me(Reached::Here) => ("mine", "You · ", ""),
-        By::Me(Reached::Them) => ("mine", "You · ", " · arrived"),
+fn message(place: &Place, words: &Words, me: &PublicKey) -> Message {
+    let by = if place.root == *me {
+        By::Me
+    } else {
+        By::Other("Them".to_owned())
     };
-    let at = instant(Moment(place.at.and_utc().timestamp_millis()));
-    view! { Div {Class => class} [
-        para("words", message.words.as_str()),
-        view! { P "facts" [text(writer), at, text(mark)] },
-    ] }
+    Message {
+        by,
+        at: Moment(place.at.and_utc().timestamp_millis()),
+        words: words.as_str().to_owned(),
+    }
+}
+
+/// What the library's messages have no place for yet: whether mine have arrived.
+fn arrived(talk: &Talk) -> Page {
+    let mine = talk.said().keys().any(|place| place.root == *talk.me());
+    let words = match talk.going().len() {
+        0 if mine => "Everything you wrote has arrived.".to_owned(),
+        0 => String::new(),
+        1 => "1 message has not arrived yet.".to_owned(),
+        going => format!("{going} messages have not arrived yet."),
+    };
+    para("arrived", words.as_str())
 }

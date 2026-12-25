@@ -28,27 +28,6 @@ use crate::said::{Event, Says, Words};
 /// How many bytes of prints one letter carries: under half of what the relay takes, because quoting and padding add to them.
 const PRINTS: usize = 100 << 10;
 
-/// Where a message of mine is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Reached {
-    /// It is here, and the other program has not said that it holds it.
-    Here,
-    /// The other program holds it.
-    Them,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum By {
-    Me(Reached),
-    Them,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Message {
-    pub by: By,
-    pub words: Words,
-}
-
 /// What the other person has signed about whom they took. A person who was invited reads it. The greatest of all that
 /// was signed holds, so the order in which the objects came does not matter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -87,7 +66,9 @@ pub struct Talk {
     /// The other person's root key, which a meeting gave. No object can change it.
     them: PublicKey,
     shelf: Rc<Shelf<Event>>,
-    said: Rc<BTreeMap<Place, Message>>,
+    said: Rc<BTreeMap<Place, Words>>,
+    /// My messages that the other person's program has not said that it has.
+    going: Rc<BTreeSet<Hash>>,
     taken: Taken,
 }
 
@@ -186,6 +167,7 @@ impl Talk {
             them,
             shelf: Rc::new(shelf),
             said: Rc::default(),
+            going: Rc::default(),
             taken: Taken::Nobody,
         }
     }
@@ -208,8 +190,19 @@ impl Talk {
 
     /// The messages, in the one order that both people see.
     #[must_use]
-    pub fn said(&self) -> &BTreeMap<Place, Message> {
+    pub fn said(&self) -> &BTreeMap<Place, Words> {
         &self.said
+    }
+
+    /// My messages that have not arrived.
+    #[must_use]
+    pub fn going(&self) -> &BTreeSet<Hash> {
+        &self.going
+    }
+
+    #[must_use]
+    pub fn me(&self) -> &PublicKey {
+        self.me.public()
     }
 
     /// Whom the other person has said that they took. Who else has registered in the talk does not matter.
@@ -253,8 +246,8 @@ impl Talk {
             name: written[0],
             root: self.me.public().clone(),
         };
-        let (by, words) = (By::Me(Reached::Here), words.clone());
-        Rc::make_mut(&mut self.said).insert(place, Message { by, words });
+        Rc::make_mut(&mut self.going).insert(place.name);
+        Rc::make_mut(&mut self.said).insert(place, words.clone());
         Ok(letters.into_values().collect())
     }
 
@@ -285,14 +278,16 @@ impl Talk {
     /// Reads the shelf again: one root key at a time, because with both in one list each could speak for the other.
     fn read(&mut self) {
         let (me, them) = (self.me.public(), &self.them);
-        let mut said = BTreeMap::new();
+        let arrived = Holder::Key(them.clone());
+        let (mut said, mut going) = (BTreeMap::new(), BTreeSet::new());
         for write in answered(self.shelf.by(me)) {
-            let by = By::Me(if write.with.contains(&Holder::Key(them.clone())) {
-                Reached::Them
-            } else {
-                Reached::Here
-            });
-            said.extend(message(write.name, write.event, me, by));
+            let Some(message) = message(write.name, write.event, me) else {
+                continue;
+            };
+            said.extend([message]);
+            if !write.with.contains(&arrived) {
+                going.insert(write.name);
+            }
         }
         let sight_of_me = self.me.shown(&self.genesis).read_by(them);
         let mut taken = Taken::Nobody;
@@ -306,17 +301,17 @@ impl Talk {
                 Says::TookBySight { .. } | Says::TookByVoice { .. } => Taken::MeByVoice,
             };
             taken = taken.max(says);
-            said.extend(message(write.name, write.event, them, By::Them));
+            said.extend(message(write.name, write.event, them));
         }
-        (self.said, self.taken) = (Rc::new(said), taken);
+        (self.said, self.going, self.taken) = (Rc::new(said), Rc::new(going), taken);
     }
 }
 
 /// The message that `event` is, when it is one.
-fn message(name: Hash, event: &Event, root: &PublicKey, by: By) -> Option<(Place, Message)> {
+fn message(name: Hash, event: &Event, root: &PublicKey) -> Option<(Place, Words)> {
     let Says::Said { text } = event.body() else {
         return None;
     };
-    let (at, root, words) = (instant_of(event.at()), root.clone(), text.clone());
-    Some((Place { at, name, root }, Message { by, words }))
+    let (at, root) = (instant_of(event.at()), root.clone());
+    Some((Place { at, name, root }, text.clone()))
 }

@@ -12,15 +12,6 @@ use crate::talk::Talk;
 
 const NO_CLOCK: &str = "Not sent: the clock of this device is not set. Set it, then send again.";
 
-const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
-
-pub(crate) fn refusal(words: &str) -> Effect {
-    Effect::Toast {
-        words: words.to_owned(),
-        kind: ToastKind::Error,
-    }
-}
-
 /// The box that a message is written in.
 pub(crate) const DRAFT: &str = "draft";
 
@@ -56,16 +47,17 @@ impl Chat {
         }
     }
 
+    /// The message in the box, or why there is none to send.
+    pub fn words(&self) -> Result<Words, Unfit> {
+        Words::try_from(self.draft.clone())
+    }
+
     /// The words leave the box once they are said, and the caret stays in it.
     pub(crate) fn send(&mut self, pressed: Moment) -> Vec<Effect> {
-        let effects = match Words::try_from(self.draft.clone()) {
-            Ok(words) => self.say(&words, pressed),
-            Err(Unfit::Blank) => {
-                self.draft.clear();
-                Vec::new()
-            }
-            Err(Unfit::TooLong) => vec![refusal(TOO_LONG)],
+        let Ok(words) = self.words() else {
+            return Vec::new();
         };
+        let effects = self.say(&words, pressed);
         let focus = Effect::Focus {
             field: DRAFT.to_owned(),
         };
@@ -75,7 +67,10 @@ impl Chat {
     fn say(&mut self, words: &Words, pressed: Moment) -> Vec<Effect> {
         let now = DateTime::from_timestamp_millis(pressed.0);
         let Some(told) = now.and_then(|now| self.talk.say(words, now).ok()) else {
-            return vec![refusal(NO_CLOCK)];
+            return vec![Effect::Toast {
+                words: NO_CLOCK.to_owned(),
+                kind: ToastKind::Error,
+            }];
         };
         self.draft.clear();
         self.reader = Reader::AtTheEnd;

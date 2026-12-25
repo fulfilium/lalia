@@ -120,7 +120,7 @@ fn shown(page: &Runtime<Lalia>) -> Vec<String> {
         panic!("no talk");
     };
     let said = chat.talk.said().values();
-    said.map(|m| m.words.as_str().to_owned()).collect()
+    said.map(|words| words.as_str().to_owned()).collect()
 }
 
 /// A letter that brought something is kept on the device, and then answered.
@@ -149,8 +149,7 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
     assert_eq!(shown(&page), ["first", "late", "last", "next"]);
 }
 
-/// While the page is behind, both models write the message, and each on what it holds, so the two are not one object. The
-/// library names what was written, and `web/page/main.ts` then shows the talk as it is.
+/// The library names what was written, and `web/page/main.ts` then shows the talk as it is.
 #[test]
 fn writing_shows_what_waits() {
     let (mut page, mut bo) = crossed();
@@ -209,8 +208,8 @@ fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
     let sent = writes(&mut page, " hello\n", 1);
     assert!(sent.len() > 1 && sent.last() == Some(&focus));
     assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (1, ""));
-    assert_eq!(writes(&mut page, " \n", 2), [focus]);
-    assert_eq!((shown(&page).len(), chat(&page).draft.as_str()), (1, ""));
+    assert_eq!(writes(&mut page, " \n", 2), []);
+    assert_eq!(shown(&page).len(), 1);
 }
 
 #[test]
@@ -281,9 +280,5 @@ fn a_message_that_is_too_long_stays_in_the_box() {
     let long = "a".repeat(10_001);
     page.own(Msg::Typed(long.clone()));
     let effects = page.own(Msg::Send(Moment(0))).effects;
-    assert!(matches!(
-        effects[..],
-        [Effect::Toast { .. }, Effect::Focus { .. }]
-    ));
-    assert_eq!(chat(&page).draft, long);
+    assert_eq!((effects, &chat(&page).draft), (Vec::new(), &long));
 }
