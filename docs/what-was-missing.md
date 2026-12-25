@@ -811,6 +811,9 @@ with them. We looked at both questions with the browser's text at 24 points.*
 
 ### 60. A request that the harness refuses is not refused to a page of another origin
 
+*Served by [prosopon#184](https://github.com/fulfilium/prosopon/pull/184): the refusal names the page's origin, so the page
+reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
+
 - **Cost:** a `fetch` of our own in a scene.
 - **Wanted:** a relay that says no, to a page that is served beside it.
 - **Looked:** `refuseRequests` of `web/harness/cdp.ts`. Its 403 has no `access-control-allow-origin`, so the browser
