@@ -836,10 +836,10 @@ reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
 - **Cost:** a person who reaches "Try again" with the keyboard reads "Not sent." through a line. It was so before
   prosopon#184 too.
 - **Wanted:** the reason and the button, each clear of the other.
-- **Looked:** `.button` under a refused message in `components::talk`. The button is as high as a thumb needs, and its
-  box begins over the words of the reason.
+- **Looked:** `components.css`. `.under > .button` has a margin of minus `--pull` above it, which is more than the room
+  that `.under > .refused` gives, so the button's box begins over the words of the reason, and the ring a little higher.
 - **Did:** nothing.
-- **Would serve:** room between `refused` and the button of at least what the button reaches above its words.
+- **Would serve:** a top margin that leaves room for the ring under the reason.
 
 ## How long the way was
 
