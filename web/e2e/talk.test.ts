@@ -412,6 +412,29 @@ scene("two people who are not in one room read numbers, and a second phone is no
   await reads(ada, ["theirs: It is me"])
 })
 
+scene("a talk that the phone will not let go of stays, and the page says so", async () => {
+  await meet()
+  await write(ada, "Good night")
+  await reads(ada, ["mine: Good night"])
+  await ada.evaluate(`IDBObjectStore.prototype.clear = () => { throw new DOMException("no", "UnknownError") }`)
+  await act(ada, "Leave this talk")
+  await act(ada, "Leave")
+  await says(ada, "Not removed: this phone did not let go of it.")
+  await reads(ada, ["mine: Good night"])
+  await picture("leave-refused", ada)
+
+  // It is all still there. A page that starts again can forget it, and until it has started it says what it does.
+  await ada.reload()
+  await reads(ada, ["mine: Good night"])
+  const release = await ada.holdRequests([address])
+  await act(ada, "Leave this talk")
+  await act(ada, "Leave")
+  await says(ada, "Removing this talk from this phone")
+  await ada.screenshot(join(SHOTS, "removing.png"))
+  await release()
+  await says(ada, NOBODY)
+})
+
 scene("two pages of one person hold one talk", async () => {
   await meet()
   const beside = await tab()

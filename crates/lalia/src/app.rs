@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, answered};
+use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, ToastKind, answered};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::kit::Reading;
@@ -49,8 +49,9 @@ pub enum Astray {
 pub enum Stage {
     /// No talk.
     Nobody(Fresh),
-    /// The talk was left. The device forgets it, and then the page starts again.
-    Left,
+    /// The person left this page. The device forgets what it holds, and then the page starts again. A device that
+    /// refuses to leaves the person on the page that they left.
+    Left(Box<Stage>),
     Inviting {
         seat: Seat,
         /// Who offered to be the other person. Each is only a claim until the person's camera or ear confirms one.
@@ -114,6 +115,8 @@ pub enum Msg {
     Leave,
     /// What came of a keep.
     Kept(Keeping),
+    /// What came of forgetting.
+    Forgot(Keeping),
     /// The device keeps more than when this page opened.
     Added(Held),
     Typed(String),
@@ -178,15 +181,6 @@ pub(crate) fn post(line: &Line, letter: &Letter) -> Effect {
             letter: letter.print(),
         },
     }
-}
-
-fn keep(whose: Whose, things: Vec<Thing>) -> Option<Effect> {
-    (!things.is_empty()).then_some(Effect::Keep {
-        ask: Ask::Keep,
-        whose,
-        roots: things.into_iter().map(Root::from).collect(),
-        instead: Vec::new(),
-    })
 }
 
 pub(crate) fn show_field(field: String) -> Effect {
@@ -316,7 +310,7 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
 impl Stage {
     fn seat(&self) -> Option<&Seat> {
         match self {
-            Stage::Nobody(_) | Stage::Left => None,
+            Stage::Nobody(_) | Stage::Left(_) => None,
             Stage::Inviting { seat, .. }
             | Stage::Answered { seat, .. }
             | Stage::Answering { seat, .. }
@@ -329,7 +323,7 @@ impl Stage {
 
     fn talk(&self) -> Option<&Talk> {
         match self {
-            Stage::Nobody(_) | Stage::Left | Stage::Inviting { .. } | Stage::Answered { .. } => {
+            Stage::Nobody(_) | Stage::Left(_) | Stage::Inviting { .. } | Stage::Answered { .. } => {
                 None
             }
             Stage::Answering { talk, .. }
@@ -351,6 +345,21 @@ impl Model {
         seat.into_iter().chain(talk.unwrap_or_default()).collect()
     }
 
+    /// The write of `things`, all of it or nothing. A seat among them takes the place of the older states of it: the one
+    /// that the device has, and `was`, the one that the page had a step ago.
+    fn keep(&self, whose: Whose, was: Option<Kept>, things: Vec<Thing>) -> Option<Effect> {
+        let now = self.stage.seat().map(Kept::from);
+        let older = [was, self.seat.clone()].into_iter().flatten();
+        let older = older.filter(|old| Some(old) < now.as_ref());
+        let instead = older.map(|old| Thing::from(Fact::Seat(old)).name());
+        (!things.is_empty()).then(|| Effect::Keep {
+            ask: Ask::Keep,
+            whose,
+            instead: instead.collect(),
+            roots: things.into_iter().map(Root::from).collect(),
+        })
+    }
+
     /// What `answer` of the device means now: nothing, when it has everything already.
     fn settled(&self, answer: Keeping) -> Keeping {
         if self.unkept().is_empty() {
@@ -363,6 +372,10 @@ impl Model {
     /// Joins what the device keeps now. A seat that this page does not have was taken on another one, and this page
     /// starts again from it.
     fn join(&mut self, held: Held) -> Vec<Effect> {
+        // What this page has left is not taken up again.
+        if let Stage::Left(_) = self.stage {
+            return Vec::new();
+        }
         if held.seat > self.stage.seat().map(Kept::from) {
             let href = self.address.clone();
             return vec![Effect::Leave { href }];
@@ -377,7 +390,7 @@ impl Model {
                 effects
             }
             Stage::Nobody(_)
-            | Stage::Left
+            | Stage::Left(_)
             | Stage::Inviting { .. }
             | Stage::Answered { .. }
             | Stage::Late { .. }
@@ -401,7 +414,7 @@ impl Model {
                 shown: seat.key.shown(&name_of(seat.shared.genesis())),
             },
             Stage::Nobody(_)
-            | Stage::Left
+            | Stage::Left(_)
             | Stage::Answered { .. }
             | Stage::Asked { .. }
             | Stage::Late { .. }
@@ -489,7 +502,7 @@ impl Program for Lalia {
             seat,
             keeping: Keeping::Kept,
         };
-        let kept = keep(Whose::Person, model.unkept());
+        let kept = model.keep(Whose::Person, None, model.unkept());
         (model, kept.into_iter().chain(effects).collect())
     }
 
@@ -506,6 +519,7 @@ impl Program for Lalia {
         } else {
             None
         };
+        let was = model.stage.seat().map(Kept::from);
         let before: BTreeSet<Thing> = model.unkept().into_iter().collect();
         let effects = model.step(msg);
         let mut things = model.unkept();
@@ -513,7 +527,8 @@ impl Program for Lalia {
             return effects;
         }
         things.extend(read.map(|read| Fact::Read(read).into()));
-        keep(whose, things).into_iter().chain(effects).collect()
+        let kept = model.keep(whose, was, things);
+        kept.into_iter().chain(effects).collect()
     }
 
     fn view(model: &Model) -> Node<Msg> {
@@ -538,7 +553,7 @@ impl Program for Lalia {
         let letters = |line: &Line| prosopon::stream(Stream::Letters, line.clone());
         let sources = match &model.stage {
             // What is still being kept belongs to the talk that was left.
-            Stage::Left => return Subs::default(),
+            Stage::Left(_) => return Subs::default(),
             Stage::Nobody(_) | Stage::Answered { .. } | Stage::Late { .. } | Stage::Astray(..) => {
                 Vec::new()
             }
@@ -613,9 +628,11 @@ impl Model {
                 vec![END]
             }
             Msg::Leave => {
-                (self.stage, self.fold) = (Stage::Left, None);
+                let left = Box::new(self.stage.clone());
+                (self.stage, self.fold) = (Stage::Left(left), None);
                 vec![Effect::Forget { ask: Ask::Forget }]
             }
+            Msg::Forgot(answer) => self.forgot(answer),
             Msg::Kept(answer) => {
                 self.keeping = self.settled(answer);
                 let said = view::unkept(self.keeping).map(|words| Effect::Announce {
@@ -658,6 +675,20 @@ impl Model {
         }
     }
 
+    /// A device that has forgotten starts the page again itself, so only a refusal is left to show.
+    fn forgot(&mut self, answer: Keeping) -> Vec<Effect> {
+        if let Stage::Left(left) = &self.stage
+            && answer != Keeping::Kept
+        {
+            self.stage = (**left).clone();
+            return vec![Effect::Toast {
+                words: view::NOT_REMOVED.to_owned(),
+                kind: ToastKind::Error,
+            }];
+        }
+        Vec::new()
+    }
+
     /// Tells the other program what this one holds and what it seems to lack.
     fn tell(&mut self) -> Vec<Effect> {
         let (line, letters) = match &mut self.stage {
@@ -669,7 +700,7 @@ impl Model {
             }
             Stage::Talking(chat) => (chat.seat.line(), chat.talk.tell()),
             Stage::Nobody(_)
-            | Stage::Left
+            | Stage::Left(_)
             | Stage::Answered { .. }
             | Stage::Late { .. }
             | Stage::Astray(..) => return Vec::new(),
@@ -694,7 +725,7 @@ impl Model {
             }
             Stage::Talking(chat) => chat.hear(delivery),
             Stage::Nobody(_)
-            | Stage::Left
+            | Stage::Left(_)
             | Stage::Answered { .. }
             | Stage::Late { .. }
             | Stage::Astray(..) => Vec::new(),
@@ -712,7 +743,14 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             ..
         } => Delivery::read(&frame, id).map(Msg::Heard),
         Input::Changed { things, .. } => Some(Msg::Added(Held::read(&things))),
-        Input::Kept { keeping, .. } => Some(Msg::Kept(keeping)),
+        Input::Kept {
+            ask: Ask::Keep,
+            keeping,
+        } => Some(Msg::Kept(keeping)),
+        Input::Kept {
+            ask: Ask::Forget,
+            keeping,
+        } => Some(Msg::Forgot(keeping)),
         Input::Opened {
             ask: Stream::Letters,
         } => Some(Msg::Opened),
@@ -747,6 +785,7 @@ fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
             ask: Ask::Keep | Ask::Forget,
             ..
         }
+        | Input::Kept { ask: Ask::Post, .. }
         | Input::Heard {
             ask: Stream::Device,
             ..

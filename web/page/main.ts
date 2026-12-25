@@ -46,7 +46,11 @@ plain.mount<never, Sub<"End", never, mail.Line>>({
     const { line, letter } = parcel as { readonly line: mail.Line; readonly letter: string }
     return mailOf(line).post(letter)
   } },
-  handlers: { Leave: ({ href }) => location.assign(href) },
+  handlers: {
+    Leave: ({ href }) => location.assign(href),
+    // A page that could keep nothing has nothing to forget, though the device says that it cannot forget.
+    ...(kept.held.type === "Barred" ? { Forget: () => location.reload() } : {}),
+  },
   device: kept,
   listen: (ask: Handle, source, send) => {
     if (source.type === "Device") return kept.listen(ask, send)

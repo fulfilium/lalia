@@ -48,6 +48,44 @@ fn things<'a>(roots: impl IntoIterator<Item = &'a Root>) -> Vec<Thing> {
     roots.into_iter().map(|root| root.thing.clone()).collect()
 }
 
+/// What a device that does `effects` holds then.
+fn holds(device: &mut Vec<Thing>, effects: &[<Lalia as viewtree::Program>::Effect]) {
+    for effect in effects {
+        if let Effect::Keep { roots, instead, .. } = effect {
+            device.retain(|thing| !instead.contains(&thing.name()));
+            for thing in things(roots) {
+                if !device.contains(&thing) {
+                    device.push(thing);
+                }
+            }
+        }
+    }
+}
+
+/// A new state of a seat replaces the old one, also when the device has not yet said that it has the old one.
+#[test]
+fn the_device_holds_one_state_of_a_seat() {
+    for heard in [true, false] {
+        let mut device = Vec::new();
+        let mut ada = phone(empty(ada()), None);
+        holds(&mut device, &ada.own(Msg::Invite).effects);
+        if heard {
+            ada.own(Msg::Added(Held::read(&device)));
+        }
+        let mut bo = phone(empty(bo()), Some(&shows(&ada)));
+        ada.own(Msg::Numbers(numbers_of(&people::bo())));
+        let offer = Msg::Heard(delivered(&[tells(&mut bo)]));
+        let read = viewtree::Covered::default();
+        let taken = ada.hear(offer, Hearing::Reading, &read).0.effects;
+        holds(&mut device, &taken);
+        assert!(is_talking(&ada));
+        let seats = device
+            .iter()
+            .filter(|thing| Held::read(std::slice::from_ref(thing)).seat.is_some());
+        assert_eq!(seats.count(), 1);
+    }
+}
+
 /// The part after `#` of the link that a phone shows.
 fn shows(phone: &Phone) -> String {
     let link = phone.model().link().expect("a code");

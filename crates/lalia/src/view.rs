@@ -32,6 +32,9 @@ const TOO_LONG: &str = "This is too long for one message. Send it in parts.";
 
 const NOTHING_YET: &str = "Nothing has arrived from their phone yet. Leave this open.";
 
+pub(crate) const NOT_REMOVED: &str =
+    "Not removed: this phone did not let go of it. It is all still here.";
+
 const NO_ROOM: &str =
     "This phone could not keep that. Free some space, or it is gone when you close this page.";
 const BARRED: &str =
@@ -52,7 +55,7 @@ pub fn page(model: &Model) -> Page {
     };
     match &model.stage {
         // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
-        Stage::Left => frame(
+        Stage::Left(_) => frame(
             "Talk",
             Back::Nowhere,
             label("Removing this talk from this phone…"),
