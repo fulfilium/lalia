@@ -751,7 +751,7 @@ taken. A message of a refused letter now says "Not sent.", and "Try again" sends
 *Served in part by [prosopon#157](https://github.com/fulfilium/prosopon/pull/157): a delivery is heard, parsed and
 answered once, and the second hand-over in `mail.ts` is gone. What is still missing is what it was for: a letter that
 says that a message arrived now shows what it brings at once, also a late message that belongs further up. The library
-holds the reader's place then, but in a talk shorter than the window that message moves what stands below it.*
+holds the reader's place then, but in a talk shorter than the window that message moves what stands above it.*
 
 - **Cost:** at first a delivery that was parsed twice, and sometimes one more small letter. Now a late message that is
   shown with the answer and no longer waits.
@@ -787,8 +787,8 @@ answers `Kept`. The line of `web/page/main.ts` is gone.*
 
 ### 57. A short talk stands at the top of the page
 
-*Closed, nothing to serve: a short talk stands at the top by the library's choice, accepted with
-[prosopon#146](https://github.com/fulfilium/prosopon/pull/146).*
+*Served by [prosopon#175](https://github.com/fulfilium/prosopon/pull/175): on a page to write on, a talk shorter than
+its page stands at the foot, over the field. The chat writes nothing for it.*
 
 - **Cost:** the look of a new talk. "Say the first word." and the first messages stand at the top, and the box they
   are about is at the foot.
