@@ -141,7 +141,7 @@ nothing moves at the first letter.
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
 | It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
-| It comes with the word that a message of theirs arrived | Both are shown at once. A talk longer than the window holds the reader's place; in a shorter one a late message moves what is below it. |
+| It comes with the word that a message of theirs arrived | Both are shown at once. A talk longer than the window holds the reader's place; a shorter one stands over the box, so a late message moves what is above it. |
 | It belongs above what they see | Nothing moves. The same line. |
 
 The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the

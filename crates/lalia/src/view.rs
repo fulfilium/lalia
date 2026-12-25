@@ -8,9 +8,8 @@ use components::{
     button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
 use prosopon::Keeping;
-use viewtree::Attr::Data;
+use viewtree::Attr::{Class, Data};
 use viewtree::gap::Mark;
-use viewtree::kit::para;
 use viewtree::node::Handler;
 use viewtree::optic::Optic;
 use viewtree::{Moment, Node, When, view};
@@ -156,7 +155,7 @@ fn answered(open: Option<Fold>) -> Page {
 fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
     let elsewhere = Layout::empty()
         .with("how", label("Call them, and read these numbers to them. When they have typed them, the talk opens on their phone first."))
-        .with("numbers", para("numbers", numbers.to_string().as_str()))
+        .with("numbers", view! { Div {Class => "numbers"} [numbers.to_string()] })
         .with("wrong", label("If their phone says that the numbers are wrong, stop. Someone is in between."));
     plain(
         "One more step",
@@ -172,9 +171,10 @@ fn answering(open: Option<Fold>, code: Option<Page>, numbers: Numbers) -> Page {
 /// The page of a person who answered, when numbers were typed on the phone of whoever sent the invite. That can be someone
 /// who changed the invite on its way, so the page asks for what only the other person's own voice can tell.
 fn asked(open: Option<Fold>, numbers: Numbers) -> Page {
+    let read = view! { Div {Class => "numbers"} [numbers.to_string()] };
     let body = column([
         ("how", label("Read them these numbers, and ask.")),
-        ("numbers", para("numbers", numbers.to_string().as_str())),
+        ("numbers", read),
         (
             "call",
             label(
