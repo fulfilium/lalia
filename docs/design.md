@@ -125,7 +125,7 @@ nothing moves at the first letter.
 |---|---|
 | Before | The box, and "Send" in grey until there is something to send. |
 | Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk shows its end. |
-| On its way | The same as "just tapped". Nothing spins, because nothing is wanted of the person. |
+| On its way | The message stands as it did. While the relay has not answered, "Send" spins and takes no press (entry 58). |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The line goes when a later message was kept, because all that waits is kept with it. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |

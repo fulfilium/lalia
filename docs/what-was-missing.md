@@ -246,6 +246,16 @@ device still lacks. The chat's list of news is gone.*
 - **Did:** what to send is computed from the other side's report, and not from a list of own writes.
 - **Would serve:** the same: own writes are those that my key proves, and the outbox is those above the report.
 
+### 58. "Send" takes no press while a letter's post is unanswered
+
+- **Cost:** a second message that waits in the box on a slow network. A person with one bar of signal sees "Send" spin
+  and cannot send the next one. It was so before this pin too.
+- **Wanted:** a message that the device keeps is done for the person, whether the relay has answered or not.
+- **Looked:** `components.css` and `web/src/prosopon/host.ts`. A control whose press waits for its answer is `aria-busy`
+  and takes no press. The press of "Send" leads to `Effect::Post`, so it waits for the relay.
+- **Did:** nothing. The page shows what the library does.
+- **Would serve:** an effect that the press does not wait for, such as a post that a program says is nobody's to await.
+
 ## What cost a file
 
 A piece that names nothing of this chat, and that the next application would write again.
@@ -766,6 +776,15 @@ more than two lines beside it. The four titles are the questions again. The long
 - **Looked:** `components::talk`, `Body::Writing` and `components.css`.
 - **Did:** dropped the CSS of the chat that did it, with the rest of the chat's talk, and left the library's layout.
 - **Would serve:** a talk in `Body::Writing` that stands at the foot of its room while it is shorter than it.
+
+### 59. With large text the main act's words spill out of its button
+
+- **Cost:** a look. With the browser's text at 24 points, "Yes, open the talk" and "Yes, it has opened" are wider than
+  the button that holds them, at 390 points. It was so before this pin too.
+- **Wanted:** a button that grows with its words, or words that wrap inside it.
+- **Looked:** at the pictures of the four questions.
+- **Did:** left it.
+- **Would serve:** the main act as wide as its label, also under a title.
 
 ## How long the way was
 
