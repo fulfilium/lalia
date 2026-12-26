@@ -1,22 +1,25 @@
 //! The program of one phone: the page that stands, and what it does with what it is told.
 
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 
-use prodrome::event::Hash;
-use prosopon::{Keeping, Never, Politeness, Reply, Root, Thing, ToastKind};
+use prodrome::sign::PublicKey;
+use prodrome_json::{At, FromJson, Refused};
+use prosopon::{Keeping, Line, Never, Politeness, Root, Thing, ToastKind};
 use serde::Serialize;
 use viewtree::host::Hosted;
-use viewtree::state::ObjectKey;
-use viewtree::{Answer, Beside, Handle, Moment, Node, Program, Scroll, Subs, Whose};
+use viewtree::page::{self, Heard, Paged};
+use viewtree::state::{Holder, ObjectKey};
+use viewtree::{
+    Beside, Frontier, Handle, Kinded, Moment, Node, Program, ReadAt, Scroll, Subs, Whose,
+};
 
-use crate::chat::Chat;
-use crate::device::{Fact, Held};
+use crate::device::{Fact, Held, Position};
 use crate::flags::{Device, Flags, Fresh};
-use crate::letter::{Delivery, Letter};
-use crate::meeting::{Broken, How, Kept, Line, Link, Numbers, Seat, Whom};
-use crate::talk::{Place, Taken, Talk, name_of, offered, waiting};
+use crate::meeting::{Broken, How, Kept, Link, Mail, Numbers, Seat, Whom};
+use crate::room::{Room, Stands};
+use crate::talk::{Talk, name_of};
 use crate::view;
-use prodrome::sign::PublicKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Network {
@@ -24,6 +27,22 @@ pub enum Network {
     /// The person asked for it, and nothing has answered yet.
     Trying,
     Away,
+    /// It was reached, and would not take the last letter.
+    Refused,
+}
+
+impl Network {
+    /// What it is once the line to the relay has said `heard`. A line that opens again has not taken the letter that was
+    /// refused.
+    fn after(self, heard: &Heard<Line>) -> Self {
+        match (self, heard) {
+            (_, Heard::Online)
+            | (Self::Refused, Heard::Took(Line::Opened { .. } | Line::Heard { .. })) => self,
+            (_, Heard::Took(_)) => Self::Here,
+            (_, Heard::Unreached) => Self::Away,
+            (_, Heard::Refused(_)) => Self::Refused,
+        }
+    }
 }
 
 /// What a person seldom wants stands shut, one at a time.
@@ -52,36 +71,14 @@ pub enum Stage {
     /// The person left this page. The device forgets what it holds, and then the page starts again. A device that
     /// refuses to leaves the person on the page that they left.
     Left(Box<Stage>),
-    Inviting {
-        seat: Seat,
-        /// Who offered to be the other person. Each is only a claim until the person's camera or ear confirms one.
-        offers: BTreeSet<PublicKey>,
-        typed: String,
-    },
+    /// There is a seat, and [`Room::stands`] says what page that is.
+    Seated(Box<Room>),
     /// The link of an answer was opened, and only the person knows whether their camera read it.
     Answered {
-        seat: Seat,
+        room: Box<Room>,
         them: PublicKey,
         how: How,
     },
-    Answering {
-        seat: Seat,
-        them: PublicKey,
-        talk: Talk,
-    },
-    /// Numbers were typed on the phone of whoever sent the invite, and only the person can hear whether that is the one
-    /// they are talking to.
-    Asked {
-        seat: Seat,
-        them: PublicKey,
-        talk: Talk,
-    },
-    /// The person who invited took another phone. The talk holds their word that says so.
-    Late {
-        seat: Seat,
-        talk: Talk,
-    },
-    Talking(Chat),
     Astray(Astray, Box<Stage>),
 }
 
@@ -92,9 +89,18 @@ pub struct Model {
     pub fold: Option<Fold>,
     pub stage: Stage,
     /// The greatest state of the seat that the device has.
-    seat: Option<Kept>,
-    /// Whether everything is kept, or why the device refused the last keep.
+    kept: Option<Kept>,
+    /// What the device last said of a keep.
     pub keeping: Keeping,
+}
+
+/// What the mailbox brought beside the letters, which go to the talk.
+#[derive(Clone, FromJson)]
+pub struct Delivered {
+    /// The last letter of the delivery.
+    read: Position,
+    /// How many there were that no key opened, or that are no letters.
+    unopened: usize,
 }
 
 #[derive(Clone)]
@@ -103,8 +109,8 @@ pub enum Msg {
     Copy,
     /// Opens or shuts a fold.
     Fold(Fold),
-    /// The numbers as typed so far.
-    Numbers(String),
+    /// What stands in the box now.
+    Typed(String),
     /// The camera read the answer.
     Take,
     /// The person who invited me says that the numbers opened the talk on their phone.
@@ -113,148 +119,120 @@ pub enum Msg {
     Decline,
     GoOn,
     Leave,
-    /// What came of a keep.
-    Kept(Keeping),
-    /// What came of forgetting.
-    Forgot(Keeping),
-    /// The device keeps more than when this page opened.
-    Added(Held),
-    Typed(String),
     Send(Moment),
-    Heard(Delivery),
     /// Show what leaving means.
     WhatNow,
     /// The person knows that a letter could not be opened.
     LeftOut,
     /// Look for the network now.
     TryNow,
-    /// The stream of letters is open.
-    Opened,
-    /// The stream was given up.
-    Network(Network),
-    /// What the relay answered to a post that carried these messages of mine.
-    Posted(BTreeSet<Place>, Answer),
+    /// What the device answered to an ask.
+    Answered(Ask, Keeping),
+    /// The device keeps more than when this page opened.
+    Added(Held),
+    Delivered(Delivered),
+    /// What a holder of the talk said.
+    Talk(Holder, Heard<Line>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// What is asked of the device for this program itself. The talk is kept by the library's page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    /// A letter's post, with those of my messages that have not arrived and are in the letter, because an answer comes back
-    /// as the ask.
-    Post(BTreeSet<Place>),
-    Keep,
+    Seat,
+    Read,
     Forget,
 }
 
-viewtree::kinded!(Ask: Post, Keep, Forget);
+viewtree::kinded!(Ask: Seat, Read, Forget);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stream {
-    Letters,
     Device,
 }
 
-viewtree::kinded!(Stream: Letters, Device);
+viewtree::kinded!(Stream: Device);
 
-/// A letter for the page to seal and to post on its line.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Parcel {
-    pub line: Line,
-    pub letter: String,
+/// A source of this program, or of the library's page of the talk.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Slot {
+    Own(prosopon::Slot<Never, Ask, Stream>),
+    Talk(page::Slot<Infallible>),
 }
 
-pub(crate) type Effect = prosopon::Effect<Ask, Parcel, Never>;
-type Slot = prosopon::Slot<Never, Ask, Stream>;
-type Input<B> = prosopon::Input<Never, Never, Ask, Stream, B>;
+impl Slot {
+    fn own(self) -> Option<prosopon::Slot<Never, Ask, Stream>> {
+        match self {
+            Self::Own(slot) => Some(slot),
+            Self::Talk(_) => None,
+        }
+    }
 
-/// Those of `going` that `letter` has. A message is named by the bytes of its print.
-pub(crate) fn carried(letter: &Letter, going: &BTreeSet<Place>) -> BTreeSet<Place> {
-    let prints = letter.prints.iter();
-    let names: BTreeSet<Hash> = prints.map(|it| Hash::of_bytes(it.as_bytes())).collect();
-    let going = going.iter().filter(|place| names.contains(&place.name));
-    going.cloned().collect()
+    fn heard(self, heard: Heard<Line>) -> Option<Msg> {
+        match self {
+            Self::Talk(page::Slot::Store(holder)) => Some(Msg::Talk(holder, heard)),
+            Self::Talk(page::Slot::Asked(_) | page::Slot::Undo(_)) | Self::Own(_) => None,
+        }
+    }
 }
 
-pub(crate) fn posts(line: &Line, letters: &[Letter], going: &BTreeSet<Place>) -> Vec<Effect> {
-    let post = |letter: &Letter| Effect::Post {
-        ask: Ask::Post(carried(letter, going)),
-        path: "letters".to_owned(),
-        body: Parcel {
-            line: line.clone(),
-            letter: letter.print(),
-        },
-    };
-    letters.iter().map(post).collect()
+impl Kinded for Slot {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Own(slot) => slot.kind(),
+            Self::Talk(_) => "Talk",
+        }
+    }
 }
 
-pub(crate) fn show_field(field: String) -> Effect {
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(untagged)]
+pub enum Sub {
+    Own(prosopon::Sub<Never, Never>),
+    /// What to say to a holder of the talk, and where the letters of the seat go.
+    Talk {
+        mail: Mail,
+        #[serde(flatten)]
+        source: page::Source<Vec<Root>>,
+    },
+}
+
+pub(crate) type Effect = prosopon::Effect<Ask, Never, Never>;
+
+fn show_field(field: &str) -> Effect {
+    let field = field.to_owned();
     Effect::Scroll {
         to: Scroll::Into { field },
     }
 }
 
-fn inviting(seat: Seat) -> Stage {
-    Stage::Inviting {
-        seat,
-        offers: BTreeSet::new(),
-        typed: String::new(),
+/// Keeps `seat` in the place of the state before it, also when the device has not said yet that it has that one.
+fn keep(seat: &Seat) -> Effect {
+    let thing = |seat: &Seat| Thing::from(Fact::Seat(Kept::from(seat)));
+    Effect::Keep {
+        ask: Ask::Seat,
+        whose: Whose::Person,
+        instead: seat.before().iter().map(|it| thing(it).name()).collect(),
+        roots: vec![thing(seat).into()],
     }
+}
+
+fn seated(seat: Seat, things: Vec<Thing>) -> Stage {
+    Stage::Seated(Box::new(Room::enter(seat, things)))
 }
 
 /// The page for what the device holds.
-fn resume(device: Device) -> (Stage, Vec<Effect>) {
+fn resume(device: Device) -> Stage {
     match device {
-        Device::Empty(fresh) => (Stage::Nobody(fresh), Vec::new()),
-        Device::Talk(seat, things) => {
-            let seat = *seat;
-            let talk = |them: &PublicKey| {
-                let mut talk = seat.talk(them);
-                talk.join(&things);
-                talk
-            };
-            match seat.whom.clone() {
-                Whom::Awaited => (inviting(seat), Vec::new()),
-                Whom::Inviter(them) => {
-                    let talk = talk(&them);
-                    answering(seat, them, talk)
-                }
-                Whom::Took(them, _) | Whom::TakenBy(them) => {
-                    let chat = {
-                        let talk = talk(&them);
-                        Chat::open(seat, talk)
-                    };
-                    (Stage::Talking(chat), Vec::new())
-                }
-            }
-        }
-    }
-}
-
-/// The page that says why a link was not followed, over the page of the device.
-fn astray(why: Astray, device: Device) -> (Stage, Vec<Effect>) {
-    let (next, effects) = resume(device);
-    (Stage::Astray(why, Box::new(next)), effects)
-}
-
-/// The person who invited me has taken me, and it is them.
-fn meet(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
-    let seat = seat.with(Whom::TakenBy(them));
-    (Stage::Talking(Chat::open(seat, talk)), Vec::new())
-}
-
-/// The page of a person who answered, once their program has read `talk`. Only a camera opens the talk by itself. After
-/// numbers the page asks, because a person who changed the invite could have typed them too.
-fn answering(seat: Seat, them: PublicKey, talk: Talk) -> (Stage, Vec<Effect>) {
-    match talk.taken() {
-        Taken::Another => (Stage::Late { seat, talk }, Vec::new()),
-        Taken::MeBySight => meet(seat, them, talk),
-        Taken::MeByVoice => (Stage::Asked { seat, them, talk }, Vec::new()),
-        Taken::Nobody => (Stage::Answering { seat, them, talk }, Vec::new()),
+        Device::Empty(fresh) => Stage::Nobody(fresh),
+        Device::Talk(seat, things) => seated(*seat, things),
     }
 }
 
 /// The page that a person sees first: what the device holds, and what the link that they opened makes of it. A link
 /// never takes the place of a person who was taken.
-fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effect>) {
+fn open(device: Device, link: Option<Result<Link, Broken>>) -> Stage {
+    // The page that says why a link was not followed stands over the page of the device.
+    let astray = |why, device| Stage::Astray(why, Box::new(resume(device)));
     let link = match link {
         None => return resume(device),
         Some(Err(Broken)) => return astray(Astray::Broken, device),
@@ -262,27 +240,14 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
     };
     match (link, device) {
         (Link::Invite { shared, inviter }, Device::Empty(Fresh { key, .. })) => {
-            let whom = Whom::Inviter(inviter.clone());
-            let after = None;
-            let seat = Seat {
-                key,
-                shared,
-                whom,
-                after,
-            };
-            let talk = seat.talk(&inviter);
-            answering(seat, inviter, talk)
+            seated(Seat::new(key, shared, Whom::Inviter(inviter)), Vec::new())
         }
-        (Link::Invite { shared, .. }, Device::Talk(seat, things)) => {
-            // The invite of the talk that is here, opened again, is no news.
-            let here = shared == seat.shared;
-            let device = Device::Talk(seat, things);
-            if here {
-                resume(device)
-            } else {
-                astray(Astray::Busy, device)
-            }
-        }
+        // The invite of the talk that is here, opened again, is no news.
+        (Link::Invite { shared, .. }, device @ Device::Talk(..)) => match &device {
+            Device::Talk(seat, _) if shared == seat.shared => resume(device),
+            Device::Talk(..) | Device::Empty(_) => astray(Astray::Busy, device),
+        },
+        (Link::Answer { .. }, device @ Device::Empty(_)) => astray(Astray::NotMine, device),
         (
             Link::Answer {
                 genesis,
@@ -293,193 +258,274 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> (Stage, Vec<Effec
         ) => {
             let here = genesis == *seat.shared.genesis();
             match &seat.whom {
-                Whom::Awaited if here => {
-                    let how = How::Sight(shown.read_by(seat.key.public()));
-                    let (seat, them) = (*seat, answerer);
-                    (Stage::Answered { seat, them, how }, Vec::new())
-                }
-                Whom::Took(them, _) if here && *them == answerer => {
-                    resume(Device::Talk(seat, things))
-                }
+                Whom::Awaited if here => Stage::Answered {
+                    how: How::Sight(shown.read_by(seat.key.public())),
+                    them: answerer,
+                    room: Box::new(Room::enter(*seat, things)),
+                },
+                Whom::Took(them, _) if here && *them == answerer => seated(*seat, things),
                 Whom::Awaited | Whom::Took(..) | Whom::Inviter(_) | Whom::TakenBy(_) => {
                     astray(Astray::NotMine, Device::Talk(seat, things))
                 }
             }
         }
-        (Link::Answer { .. }, device @ Device::Empty(_)) => astray(Astray::NotMine, device),
     }
 }
 
 impl Stage {
-    fn seat(&self) -> Option<&Seat> {
+    /// The seat and its talk, on each page that has one. What was left is not taken up again.
+    #[must_use]
+    pub fn room(&self) -> Option<&Room> {
         match self {
-            Stage::Nobody(_) | Stage::Left(_) => None,
-            Stage::Inviting { seat, .. }
-            | Stage::Answered { seat, .. }
-            | Stage::Answering { seat, .. }
-            | Stage::Asked { seat, .. }
-            | Stage::Late { seat, .. } => Some(seat),
-            Stage::Talking(chat) => Some(&chat.seat),
-            Stage::Astray(_, next) => next.seat(),
+            Self::Nobody(_) | Self::Left(_) => None,
+            Self::Seated(room) | Self::Answered { room, .. } => Some(room),
+            Self::Astray(_, next) => next.room(),
         }
     }
 
-    fn talk(&self) -> Option<&Talk> {
+    fn room_mut(&mut self) -> Option<&mut Room> {
         match self {
-            Stage::Nobody(_) | Stage::Left(_) | Stage::Inviting { .. } | Stage::Answered { .. } => {
-                None
-            }
-            Stage::Answering { talk, .. }
-            | Stage::Asked { talk, .. }
-            | Stage::Late { talk, .. } => Some(talk),
-            Stage::Talking(chat) => Some(&chat.talk),
-            Stage::Astray(_, next) => next.talk(),
+            Self::Nobody(_) | Self::Left(_) => None,
+            Self::Seated(room) | Self::Answered { room, .. } => Some(room),
+            Self::Astray(_, next) => next.room_mut(),
         }
+    }
+
+    fn seat(&self) -> Option<Kept> {
+        self.room().map(|room| Kept::from(&room.seat))
     }
 }
 
 impl Model {
-    /// What the device has not said that it keeps.
-    fn unkept(&self) -> Vec<Thing> {
-        let seat = self.stage.seat().map(Kept::from);
-        let seat = seat.filter(|seat| Some(seat) > self.seat.as_ref());
-        let seat = seat.map(|seat| Fact::Seat(seat).into());
-        let talk = self.stage.talk().map(Talk::unkept);
-        seat.into_iter().chain(talk.unwrap_or_default()).collect()
-    }
-
-    /// The write of `things`, all of it or nothing. A seat among them takes the place of the older states of it: the one
-    /// that the device has, and `was`, the one that the page had a step ago.
-    fn keep(&self, whose: Whose, was: Option<Kept>, things: Vec<Thing>) -> Option<Effect> {
-        let now = self.stage.seat().map(Kept::from);
-        let older = [was, self.seat.clone()].into_iter().flatten();
-        let older = older.filter(|old| Some(old) < now.as_ref());
-        let instead = older.map(|old| Thing::from(Fact::Seat(old)).name());
-        (!things.is_empty()).then(|| Effect::Keep {
-            ask: Ask::Keep,
-            whose,
-            instead: instead.collect(),
-            roots: things.into_iter().map(Root::from).collect(),
-        })
-    }
-
-    /// What `answer` of the device means now: nothing, when it has everything already.
-    fn settled(&self, answer: Keeping) -> Keeping {
-        if self.unkept().is_empty() {
-            Keeping::Kept
-        } else {
-            answer
-        }
-    }
-
-    /// Joins what the device keeps now. A seat that this page does not have was taken on another one, and this page
-    /// starts again from it.
-    fn join(&mut self, held: Held) -> Vec<Effect> {
-        // What this page has left is not taken up again.
-        if let Stage::Left(_) = self.stage {
-            return Vec::new();
-        }
-        if held.seat > self.stage.seat().map(Kept::from) {
-            let href = self.address.clone();
-            return vec![Effect::Leave { href }];
-        }
-        self.seat = self.seat.take().max(held.seat);
-        let effects = match &mut self.stage {
-            Stage::Talking(chat) => {
-                chat.talk.join(&held.talk);
-                Vec::new()
-            }
-            Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                talk.join(&held.talk);
-                let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
-                self.stage = stage;
-                effects
-            }
-            Stage::Nobody(_)
-            | Stage::Left(_)
-            | Stage::Inviting { .. }
-            | Stage::Answered { .. }
-            | Stage::Late { .. }
-            | Stage::Astray(..) => Vec::new(),
-        };
-        self.keeping = self.settled(self.keeping);
-        effects
-    }
-
     /// The link that this page shows as a code.
     #[must_use]
     pub fn link(&self) -> Option<String> {
-        let link = match &self.stage {
-            Stage::Inviting { seat, .. } => Link::Invite {
-                shared: seat.shared.clone(),
-                inviter: seat.key.public().clone(),
+        let Stage::Seated(room) = &self.stage else {
+            return None;
+        };
+        let (shared, key) = (&room.seat.shared, &room.seat.key);
+        let link = match room.stands() {
+            Stands::Inviting { .. } => Link::Invite {
+                shared: shared.clone(),
+                inviter: key.public().clone(),
             },
-            Stage::Answering { seat, .. } => Link::Answer {
-                genesis: seat.shared.genesis().clone(),
-                answerer: seat.key.public().clone(),
-                shown: seat.key.shown(&name_of(seat.shared.genesis())),
+            Stands::Answering(_) => Link::Answer {
+                genesis: shared.genesis().clone(),
+                answerer: key.public().clone(),
+                shown: key.shown(&name_of(shared.genesis())),
             },
-            Stage::Nobody(_)
-            | Stage::Left(_)
-            | Stage::Answered { .. }
-            | Stage::Asked { .. }
-            | Stage::Late { .. }
-            | Stage::Talking(_)
-            | Stage::Astray(..) => return None,
+            Stands::Asked(_) | Stands::Late | Stands::Talking(_) | Stands::Broke(_) => {
+                return None;
+            }
         };
         Some(format!("{}#{link}", self.address))
     }
 
-    fn chat(&mut self, act: impl FnOnce(&mut Chat) -> Vec<Effect>) -> Vec<Effect> {
-        if let Stage::Talking(chat) = &mut self.stage {
-            act(chat)
-        } else {
-            Vec::new()
+    /// Takes the owner of `them` as the other person of the talk that this page invited to.
+    fn take(&mut self, them: PublicKey, how: How) {
+        if let Some(room) = self.stage.room() {
+            self.stage = Stage::Seated(Box::new(room.take(them, how)));
+            self.fold = None;
         }
-    }
-
-    /// Takes the owner of `them` as the other person of the talk that `seat` invited to.
-    fn take(&mut self, seat: Seat, them: &PublicKey, how: How) -> Vec<Effect> {
-        let seat = seat.with(Whom::Took(them.clone(), how));
-        let mut talk = seat.talk(them);
-        let told = talk.tell();
-        let effects = posts(&seat.line(), &told, talk.going());
-        (self.stage, self.fold) = (Stage::Talking(Chat::open(seat, talk)), None);
-        effects
-    }
-
-    fn type_numbers(&mut self, words: String) -> Vec<Effect> {
-        if let Stage::Inviting { typed, .. } = &mut self.stage {
-            *typed = words;
-        }
-        let mut effects = self.compare();
-        if let Stage::Inviting { typed, .. } = &self.stage
-            && Numbers::read(typed).is_some()
-        {
-            // What is said about these numbers stands under the box, and the fold for stopping under that.
-            effects.push(show_field(view::LEAVE.to_owned()));
-        }
-        effects
     }
 
     /// Takes the one who offered whose numbers were typed, when there is one.
-    fn compare(&mut self) -> Vec<Effect> {
-        let Stage::Inviting {
-            seat,
-            offers,
-            typed,
-        } = &self.stage
-        else {
+    fn compare(&mut self) {
+        if let Stage::Seated(room) = &self.stage
+            && let Whom::Awaited = room.seat.whom
+            && let Some(them) = room.same()
+        {
+            self.take(them, How::Voice);
+        }
+    }
+
+    /// The device would not keep something. The person is told once.
+    fn refused(&mut self, why: Keeping) -> Vec<Effect> {
+        let told = std::mem::replace(&mut self.keeping, why) == why;
+        let words = view::unkept(why).filter(|_| !told);
+        let said = words.map(|words| Effect::Announce {
+            words: words.to_owned(),
+            politeness: Politeness::Assertive,
+        });
+        said.into_iter().collect()
+    }
+
+    /// The device answered the library's page. That page keeps the talk and not the seat, so a seat that was refused goes
+    /// again here, once there is room.
+    fn device(&mut self, heard: &Heard<Line>) -> Vec<Effect> {
+        match heard {
+            // Its answer does not say why. A browser that keeps nothing has said so of the seat.
+            Heard::Refused(_) if self.kept.is_some() => self.refused(Keeping::NoRoom),
+            Heard::Took(Line::Took { .. }) if self.keeping != Keeping::Kept => {
+                if self.kept == self.stage.seat() {
+                    self.keeping = Keeping::Kept;
+                }
+                let seat = self.stage.room().map(|room| &room.seat);
+                let seat = seat.filter(|_| self.keeping != Keeping::Kept);
+                seat.map(keep).into_iter().collect()
+            }
+            Heard::Took(_) | Heard::Refused(_) | Heard::Unreached | Heard::Online => Vec::new(),
+        }
+    }
+
+    fn hear(&mut self, holder: Holder, heard: Heard<Line>) -> Vec<Effect> {
+        let effects = match holder {
+            Holder::Device => self.device(&heard),
+            Holder::Other(_) => {
+                self.network = self.network.after(&heard);
+                Vec::new()
+            }
+        };
+        if let Some(room) = self.stage.room_mut() {
+            room.hear(holder, heard);
+        }
+        self.compare();
+        effects
+    }
+
+    /// A seat that this page does not have was taken on another one, and this page starts again from it.
+    fn added(&mut self, held: Held) -> Vec<Effect> {
+        if let Stage::Left(_) = self.stage {
+            return Vec::new();
+        }
+        if held.seat > self.stage.seat() {
+            let href = self.address.clone();
+            return vec![Effect::Leave { href }];
+        }
+        self.kept = self.kept.take().max(held.seat);
+        Vec::new()
+    }
+
+    /// Keeps how far the mailbox was read, but not past a letter that the device had no room for.
+    fn delivered(&mut self, Delivered { read, unopened }: Delivered) -> Vec<Effect> {
+        let Some(room) = self.stage.room_mut() else {
             return Vec::new();
         };
-        let typed = Numbers::read(typed);
-        let same = |them: &&PublicKey| {
-            typed == Some(Numbers::of(seat.shared.genesis(), seat.key.public(), them))
+        room.unopened += unopened;
+        let read = (self.keeping == Keeping::Kept).then(|| Effect::Keep {
+            ask: Ask::Read,
+            whose: Whose::Outside,
+            instead: Vec::new(),
+            roots: vec![Thing::from(Fact::Read(read)).into()],
+        });
+        read.into_iter().collect()
+    }
+
+    /// The words leave the box once they are said, and the caret stays in it.
+    fn send(&mut self, pressed: Moment) -> Vec<Effect> {
+        let Some(room) = self.stage.room_mut() else {
+            return Vec::new();
         };
-        match offers.iter().find(same).cloned() {
-            Some(them) => self.take(seat.clone(), &them, How::Voice),
-            None => Vec::new(),
+        let Ok(words) = room.words() else {
+            return Vec::new();
+        };
+        let focus = Effect::Focus {
+            field: view::DRAFT.to_owned(),
+        };
+        if room.say(words, pressed) {
+            return vec![focus];
         }
+        let no_clock = Effect::Toast {
+            words: view::NO_CLOCK.to_owned(),
+            kind: ToastKind::Error,
+        };
+        vec![no_clock, focus]
+    }
+
+    fn step(&mut self, msg: Msg) -> Vec<Effect> {
+        match msg {
+            Msg::Invite => {
+                if let Stage::Nobody(Fresh { key, shared }) = self.stage.clone() {
+                    self.stage = seated(Seat::new(key, shared, Whom::Awaited), Vec::new());
+                }
+            }
+            Msg::Copy => {
+                let link = self.link();
+                return link.map(|text| Effect::Copy { text }).into_iter().collect();
+            }
+            Msg::Fold(fold) => self.fold = (self.fold != Some(fold)).then_some(fold),
+            Msg::Typed(words) => {
+                if let Some(room) = self.stage.room_mut() {
+                    room.typed = words;
+                }
+                self.compare();
+                if let Some(room) = self.stage.room()
+                    && let Whom::Awaited = room.seat.whom
+                    && Numbers::read(&room.typed).is_some()
+                {
+                    // What is said about these numbers stands under the box, and the fold for stopping under that.
+                    return vec![show_field(view::LEAVE)];
+                }
+            }
+            Msg::Take => {
+                if let Stage::Answered { them, how, .. } = &self.stage {
+                    self.take(them.clone(), *how);
+                }
+            }
+            Msg::TheirsOpened => {
+                if let Some(room) = self.stage.room_mut() {
+                    room.believe();
+                    self.fold = None;
+                }
+            }
+            Msg::Decline => {
+                if let Stage::Answered { room, .. } = &self.stage {
+                    self.stage = Stage::Seated(room.clone());
+                    self.fold = Some(Fold::Elsewhere);
+                }
+            }
+            Msg::GoOn => {
+                if let Stage::Astray(_, next) = self.stage.clone() {
+                    self.stage = *next;
+                }
+            }
+            Msg::Leave => {
+                self.stage = Stage::Left(Box::new(self.stage.clone()));
+                self.fold = None;
+                return vec![Effect::Forget { ask: Ask::Forget }];
+            }
+            Msg::Send(pressed) => return self.send(pressed),
+            Msg::WhatNow => {
+                self.fold = Some(Fold::Leave);
+                return vec![show_field(view::LEAVE)];
+            }
+            Msg::LeftOut => {
+                if let Some(room) = self.stage.room_mut() {
+                    room.unopened = 0;
+                }
+            }
+            Msg::TryNow => {
+                self.network = Network::Trying;
+                if let Some(room) = self.stage.room_mut() {
+                    room.look();
+                }
+            }
+            Msg::Answered(Ask::Seat, Keeping::Kept) => self.keeping = Keeping::Kept,
+            Msg::Answered(Ask::Seat, why) => return self.refused(why),
+            // A device that has forgotten starts the page again itself, so only a refusal is left to show.
+            Msg::Answered(Ask::Forget, Keeping::NoRoom | Keeping::Barred) => {
+                if let Stage::Left(left) = &self.stage {
+                    self.stage = (**left).clone();
+                    let words = view::NOT_REMOVED.to_owned();
+                    let kind = ToastKind::Error;
+                    return vec![Effect::Toast { words, kind }];
+                }
+            }
+            // A letter whose place was not kept is read again.
+            Msg::Answered(Ask::Forget, Keeping::Kept) | Msg::Answered(Ask::Read, _) => {}
+            Msg::Added(held) => return self.added(held),
+            Msg::Delivered(delivered) => return self.delivered(delivered),
+            Msg::Talk(holder, heard) => return self.hear(holder, heard),
+        }
+        Vec::new()
+    }
+
+    /// Steps the page, and keeps the seat when it is another one than `was`.
+    fn sat(&self, was: Option<&Kept>, effects: Vec<Effect>) -> Vec<Effect> {
+        let room = self.stage.room();
+        let sits = room.filter(|room| Some(&Kept::from(&room.seat)) != was);
+        let kept = sits.map(|room| keep(&room.seat));
+        kept.into_iter().chain(effects).collect()
     }
 }
 
@@ -491,321 +537,121 @@ impl Program for Lalia {
     type Effect = Effect;
     type Flags = Flags;
     type Slot = Slot;
-    type Sub = prosopon::Sub<Never, Never, Line>;
+    type Sub = Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
-        let seat = match &flags.device {
+        let kept = match &flags.device {
             Device::Empty(_) => None,
             Device::Talk(seat, _) => Some(Kept::from(&**seat)),
         };
-        let (stage, effects) = open(flags.device, flags.link);
         let model = Model {
             address: flags.address,
             network: Network::Here,
             fold: None,
-            stage,
-            seat,
+            stage: open(flags.device, flags.link),
+            kept: kept.clone(),
             keeping: Keeping::Kept,
         };
-        let kept = model.keep(Whose::Person, None, model.unkept());
-        (model, kept.into_iter().chain(effects).collect())
+        let effects = model.sat(kept.as_ref(), Vec::new());
+        (model, effects)
     }
 
-    /// Steps the page, and keeps what the device lacks when the step made more of it.
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
-        let whose = if matches!(msg, Msg::Heard(_) | Msg::Added(_)) {
-            Whose::Outside
-        } else {
-            Whose::Person
-        };
-        // Where no talk is open, a letter is not kept, so it is read again.
-        let read = if let Msg::Heard(delivery) = &msg {
-            model.stage.talk().map(|_| delivery.read.clone())
-        } else {
-            None
-        };
-        let was = model.stage.seat().map(Kept::from);
-        let before: BTreeSet<Thing> = model.unkept().into_iter().collect();
+        let was = model.stage.seat();
         let effects = model.step(msg);
-        let mut things = model.unkept();
-        if things.iter().all(|thing| before.contains(thing)) && read.is_none() {
-            return effects;
-        }
-        things.extend(read.map(|read| Fact::Read(read).into()));
-        let kept = model.keep(whose, was, things);
-        kept.into_iter().chain(effects).collect()
+        model.sat(was.as_ref(), effects)
     }
 
     fn view(model: &Model) -> Node<Msg> {
         view::page(model)
     }
 
-    /// My messages that have not arrived and were not refused. A letter that says that one has arrived answers me, and so
-    /// does the relay that refuses one, so neither is held back as news that would move the page.
+    /// My messages that have not arrived, while the relay takes them. A letter that says that one has arrived answers me,
+    /// and so does the relay that refuses one, so neither is held back as news that would move the page.
     fn unanswered(model: &Model) -> BTreeSet<ObjectKey> {
-        let Stage::Talking(chat) = &model.stage else {
-            return BTreeSet::new();
-        };
-        let going = chat.talk.going().iter();
-        let going = going.filter(|place| !chat.refused(place));
-        going.map(|place| ObjectKey(place.name.to_hex())).collect()
+        let room = model.stage.room();
+        let room = room.filter(|_| model.network != Network::Refused);
+        room.map(Room::going).unwrap_or_default()
     }
 
-    fn subscriptions(model: &Model) -> Subs<Slot, Self::Sub> {
-        let letters = |line: &Line| prosopon::stream(Stream::Letters, line.clone());
-        let sources = match &model.stage {
-            // What is still being kept belongs to the talk that was left.
-            Stage::Left(_) => return Subs::default(),
-            Stage::Nobody(_) | Stage::Answered { .. } | Stage::Late { .. } | Stage::Astray(..) => {
-                Vec::new()
-            }
-            Stage::Inviting { seat, .. }
-            | Stage::Answering { seat, .. }
-            | Stage::Asked { seat, .. } => vec![letters(&seat.line())],
-            Stage::Talking(chat) => vec![letters(&chat.seat.line())],
-        };
-        let device = prosopon::device(Stream::Device);
-        sources.into_iter().chain([device]).collect()
-    }
-}
-
-impl Model {
-    fn step(&mut self, msg: Msg) -> Vec<Effect> {
-        match msg {
-            Msg::Invite => {
-                let Stage::Nobody(Fresh { key, shared }) = self.stage.clone() else {
-                    return Vec::new();
-                };
-                let whom = Whom::Awaited;
-                let after = None;
-                let seat = Seat {
-                    key,
-                    shared,
-                    whom,
-                    after,
-                };
-                self.stage = inviting(seat);
-                Vec::new()
-            }
-            Msg::Copy => {
-                let link = self.link();
-                link.map(|text| Effect::Copy { text }).into_iter().collect()
-            }
-            Msg::Fold(fold) => {
-                self.fold = (self.fold != Some(fold)).then_some(fold);
-                Vec::new()
-            }
-            Msg::Numbers(words) => self.type_numbers(words),
-            Msg::Take => {
-                let Stage::Answered { seat, them, how } = self.stage.clone() else {
-                    return Vec::new();
-                };
-                self.take(seat, &them, how)
-            }
-            Msg::TheirsOpened => {
-                let Stage::Asked { seat, them, talk } = self.stage.clone() else {
-                    return Vec::new();
-                };
-                let (stage, effects) = meet(seat, them, talk);
-                (self.stage, self.fold) = (stage, None);
-                effects
-            }
-            Msg::Decline => {
-                if let Stage::Answered { seat, .. } = &self.stage {
-                    self.stage = inviting(seat.clone());
-                    self.fold = Some(Fold::Elsewhere);
-                }
-                Vec::new()
-            }
-            Msg::GoOn => {
-                let Stage::Astray(_, next) = self.stage.clone() else {
-                    return Vec::new();
-                };
-                self.stage = *next;
-                Vec::new()
-            }
-            Msg::Leave => {
-                let left = Box::new(self.stage.clone());
-                (self.stage, self.fold) = (Stage::Left(left), None);
-                vec![Effect::Forget { ask: Ask::Forget }]
-            }
-            Msg::Forgot(answer) => self.forgot(answer),
-            Msg::Kept(answer) => {
-                self.keeping = self.settled(answer);
-                let said = view::unkept(self.keeping).map(|words| Effect::Announce {
-                    words: words.to_owned(),
-                    politeness: Politeness::Assertive,
-                });
-                said.into_iter().collect()
-            }
-            Msg::Added(held) => self.join(held),
-            Msg::Typed(draft) => self.chat(|chat| {
-                chat.draft = draft;
-                Vec::new()
-            }),
-            Msg::Send(pressed) => self.chat(|chat| chat.send(pressed)),
-            Msg::WhatNow => {
-                self.fold = Some(Fold::Leave);
-                vec![show_field(view::LEAVE.to_owned())]
-            }
-            Msg::LeftOut => self.chat(|chat| {
-                chat.unopened = 0;
-                Vec::new()
-            }),
-            Msg::Heard(delivery) => self.hear(delivery),
-            Msg::Opened => {
-                self.network = Network::Here;
-                self.tell()
-            }
-            Msg::TryNow => {
-                self.network = Network::Trying;
-                self.tell()
-            }
-            Msg::Network(network) => {
-                self.network = network;
-                Vec::new()
-            }
-            Msg::Posted(carried, answer) => self.posted(&carried, &answer),
+    fn subscriptions(model: &Model) -> Subs<Slot, Sub> {
+        // What is still being kept belongs to the talk that was left.
+        if let Stage::Left(_) = model.stage {
+            return Subs::default();
         }
-    }
-
-    /// Any answer of the relay, a refusal too, says that it is reached.
-    fn posted(&mut self, carried: &BTreeSet<Place>, answer: &Answer) -> Vec<Effect> {
-        self.network = match answer {
-            Answer::Done { .. } | Answer::Refused { .. } => Network::Here,
-            Answer::Unreached => Network::Away,
-        };
-        self.chat(|chat| {
-            chat.posted(carried, answer);
-            Vec::new()
-        })
-    }
-
-    /// A device that has forgotten starts the page again itself, so only a refusal is left to show.
-    fn forgot(&mut self, answer: Keeping) -> Vec<Effect> {
-        if let Stage::Left(left) = &self.stage
-            && answer != Keeping::Kept
+        let (slot, device) = prosopon::device(Stream::Device);
+        let mut subs = Subs::new().with(Slot::Own(slot), Sub::Own(device));
+        if let Some(room) = model.stage.room()
+            && let Some(talk) = room.talk()
         {
-            self.stage = (**left).clone();
-            return vec![Effect::Toast {
-                words: view::NOT_REMOVED.to_owned(),
-                kind: ToastKind::Error,
-            }];
+            for (slot, source) in Paged::<Talk>::subscriptions(talk).iter() {
+                let (mail, source) = (room.seat.mail(), source.clone());
+                subs = subs.with(Slot::Talk(slot.clone()), Sub::Talk { mail, source });
+            }
         }
-        Vec::new()
-    }
-
-    /// Tells the other program what this one holds and what it seems to lack.
-    fn tell(&mut self) -> Vec<Effect> {
-        match &mut self.stage {
-            Stage::Inviting { seat, .. } => {
-                let letters = waiting(seat.shared.genesis(), &seat.key);
-                posts(&seat.line(), &letters, &BTreeSet::new())
-            }
-            Stage::Answering { seat, talk, .. } | Stage::Asked { seat, talk, .. } => {
-                let letters = talk.tell();
-                posts(&seat.line(), &letters, talk.going())
-            }
-            Stage::Talking(chat) => chat.tell(),
-            Stage::Nobody(_)
-            | Stage::Left(_)
-            | Stage::Answered { .. }
-            | Stage::Late { .. }
-            | Stage::Astray(..) => Vec::new(),
-        }
-    }
-
-    fn hear(&mut self, delivery: Delivery) -> Vec<Effect> {
-        match &mut self.stage {
-            Stage::Inviting { seat, offers, .. } => {
-                offers.extend(offered(delivery.letters));
-                offers.remove(seat.key.public());
-                self.compare()
-            }
-            Stage::Answering { seat, them, talk } | Stage::Asked { seat, them, talk } => {
-                let answers = talk.hear(delivery.letters);
-                let answers = posts(&seat.line(), &answers, talk.going());
-                let (stage, effects) = answering(seat.clone(), them.clone(), talk.clone());
-                self.stage = stage;
-                answers.into_iter().chain(effects).collect()
-            }
-            Stage::Talking(chat) => chat.hear(delivery),
-            Stage::Nobody(_)
-            | Stage::Left(_)
-            | Stage::Answered { .. }
-            | Stage::Late { .. }
-            | Stage::Astray(..) => Vec::new(),
-        }
+        subs
     }
 }
 
-/// What the page says, read once. What cannot be read is not heard.
-fn heard(input: Input<viewtree::Text>) -> Option<Msg> {
+type Input<A, S> = prosopon::Input<Delivered, Never, A, S, Beside>;
+
+/// What the page says, read once. What this program did not ask for is not heard.
+fn heard(input: Input<Ask, Stream>) -> Option<Msg> {
     match input {
-        Input::Heard {
-            ask: Stream::Letters,
-            frame,
-            id,
-            ..
-        } => Delivery::read(&frame, id).map(Msg::Heard),
-        Input::Changed { things, .. } => Some(Msg::Added(Held::read(&things))),
-        Input::Kept {
-            ask: Ask::Keep,
-            keeping,
-        } => Some(Msg::Kept(keeping)),
-        Input::Kept {
-            ask: Ask::Forget,
-            keeping,
-        } => Some(Msg::Forgot(keeping)),
-        Input::Opened {
-            ask: Stream::Letters,
-        } => Some(Msg::Opened),
-        Input::Lost {
-            ask: Stream::Letters,
-        } => Some(Msg::Network(Network::Away)),
-        Input::Answered {
-            ask: Ask::Post(carried),
-            answer,
-        } => Some(Msg::Posted(carried, answer)),
-        Input::Answered {
-            ask: Ask::Keep | Ask::Forget,
-            ..
+        prosopon::Input::Context(delivered) => Some(Msg::Delivered(delivered)),
+        prosopon::Input::Changed { things, .. } => Some(Msg::Added(Held::read(&things))),
+        prosopon::Input::Kept { ask, keeping } => Some(Msg::Answered(ask, keeping)),
+        _ => None,
+    }
+}
+
+/// What a line of the talk said. The source of a holder starts anew with each letter to it, and the host takes the first
+/// that a source says for the page's load. A line says what is new, also first, so a message that it brings is news.
+pub struct Spoken(page::Reply<viewtree::node::Never>);
+
+impl FromJson for Spoken {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        at.read().map(Self)
+    }
+}
+
+impl Frontier for Spoken {
+    fn at(&self) -> ReadAt {
+        match self.0.at() {
+            ReadAt::Unsaid => ReadAt::News,
+            said @ (ReadAt::Unread | ReadAt::Own | ReadAt::News | ReadAt::State { .. }) => said,
         }
-        | Input::Kept {
-            ask: Ask::Post(_), ..
-        }
-        | Input::Heard {
-            ask: Stream::Device,
-            ..
-        }
-        | Input::Opened {
-            ask: Stream::Device,
-        }
-        | Input::Lost {
-            ask: Stream::Device,
-        }
-        | Input::Moved { .. } => None,
-        Input::Context(never) => match never {},
     }
 }
 
 impl Hosted for Lalia {
-    type Told = prosopon::Effect<Handle, Parcel, Never>;
-    fn told(effect: Effect, ask: impl FnMut(Slot) -> Handle) -> Self::Told {
-        prosopon::told(effect, ask)
+    type Told = prosopon::Effect<Handle, Never, Never>;
+    fn told(effect: Effect, mut ask: impl FnMut(Slot) -> Handle) -> Self::Told {
+        prosopon::told(effect, |slot| ask(Slot::Own(slot)))
     }
 
-    type Input = prosopon::Input<Never, Handle, Handle, Handle, Beside>;
+    type Input = page::Input<prosopon::Input<Delivered, Handle, Handle, Handle, Beside>>;
     fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
-        input.resolve(ask).and_then(|input| heard(input.bare()))
+        match input {
+            page::Input::Unreached(handle) => ask(handle)?.heard(Heard::Unreached),
+            page::Input::Refused(handle, words) => ask(handle)?.heard(Heard::Refused(words)),
+            page::Input::Online(handle) => ask(handle)?.heard(Heard::Online),
+            page::Input::Page(input) => heard(input.resolve(|handle| ask(handle)?.own())?),
+        }
     }
 
-    type Reply = Reply<Handle, Handle>;
+    type Reply = Spoken;
     fn reply(
-        reply: Self::Reply,
+        Spoken(reply): Spoken,
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {
-        reply.resolve(ask).and_then(|reply| heard(reply.with(text)))
+        match reply {
+            page::Reply::Store(handle, ..) => {
+                let line = prodrome_json::from_slice(&text);
+                ask(handle)?.heard(line.map_or(Heard::Unreached, Heard::Took))
+            }
+            page::Reply::Page(never) => match never {},
+        }
     }
 }

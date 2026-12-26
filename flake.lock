@@ -56,17 +56,17 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1798250319,
-        "narHash": "sha256-ryxSZVwGERwjEh3HEAtINunPCWiM2LonO8BUCcv6qMw=",
+        "lastModified": 1798317010,
+        "narHash": "sha256-ZXB3aBn3qbw8vhXO9fW988YOSymijX3XO1Pis/iYYk4=",
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "6d734ac3442e1065ea7727a129f2af66874abd0d",
+        "rev": "7c6a5786c49fbaa160cc9ce5202528d6970a734b",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "6d734ac3442e1065ea7727a129f2af66874abd0d",
+        "rev": "7c6a5786c49fbaa160cc9ce5202528d6970a734b",
         "type": "github"
       }
     },

@@ -2,9 +2,11 @@
 // browser's database as what it keeps.
 
 import device from "../prosopon/device"
+import line from "../prosopon/line"
 import plain from "../prosopon/plain"
-import type { Sub } from "../wire/generated/prosopon"
-import type { Handle } from "../wire/generated/viewtree"
+import sources from "../prosopon/sources"
+import type { Root, Sub } from "../wire/generated/prosopon"
+import type { Holder, Source } from "../wire/generated/viewtree"
 import init, { LaliaPage } from "./lalia.js"
 import mail from "./mail"
 
@@ -18,36 +20,36 @@ const opened = (): string => {
 
 const relay = document.querySelector<HTMLMetaElement>("meta[name=relay]")?.content
 if (relay === undefined) throw new Error("the page names no relay")
-// A page has one line until it starts again, so what is posted and what is heard are of one connection.
-let line: mail.T | undefined
-const mailOf = (of: mail.Line): mail.T => (line ??= mail.of(relay, of))
-
 const random = (): string => [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, "0")).join("")
 
 const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: new URL("./lalia_bg.wasm", import.meta.url) })])
 // A link opened in this same page starts the program again.
 addEventListener("hashchange", () => location.reload())
-plain.mount<never, Sub<never, never, mail.Line>>({
+
+// One reader of the mailbox, for whoever this person writes to by it.
+let relayed: line.Carrier | undefined
+const holders = new Map<string, sources.Holds<readonly Root[]>>()
+const device_ = line.kept(kept)
+
+// `Sub` of `crates/lalia/src/app.rs`.
+type Talk = Source<readonly Root[]> & { readonly mail: mail.Mail }
+plain.mount<sources.Stored | sources.Undone, Sub<never, never> | Talk, mail.Delivered>({
   page: "talk",
   flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: random(), shared: random() }, device: kept.held }),
   make: flags => new LaliaPage(flags),
-  ports: { post: (_, parcel) => {
-    // `Parcel` of `crates/lalia/src/app.rs`.
-    const { line, letter } = parcel as { readonly line: mail.Line; readonly letter: string }
-    return mailOf(line).post(letter)
-  } },
   handlers: {
     Leave: ({ href }) => location.assign(href),
   },
   device: kept,
-  listen: (ask: Handle, source, send) => {
-    if (source.type === "Device") return kept.listen(ask, send)
-    if (source.type === "Stream")
-      return mailOf(source.from).listen({
-        opened: () => send({ type: "Opened", ask }),
-        lost: () => send({ type: "Lost", ask }),
-        arrived: (frame, id) => send({ type: "Heard", ask, frame, id, at: null, whose: "Outside" }),
-      })
-    return () => {}
+  listen: (ask, source, send, at) => {
+    if (!("mail" in source)) return source.type === "Device" ? kept.listen(ask, send) : () => {}
+    const carrier = (relayed ??= mail.of(relay, source.mail, delivered => send({ type: "Context", ...delivered })))
+    const holds = (holder: Holder): sources.Holds<readonly Root[]> => {
+      if (holder === "Device") return device_
+      const held = holders.get(holder.Other) ?? line.of(carrier)
+      holders.set(holder.Other, held)
+      return held
+    }
+    return sources.holders(holds, plain.toast)(ask, source, send, at)
   },
 })
