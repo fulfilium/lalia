@@ -1,43 +1,31 @@
-//! A talk, as one of its two people holds it.
+//! The talk of one seat, as a page of shared state.
 //!
-//! A talk is one set of objects and one reading for each person: the messages that person's root key proves. Two
-//! programs that hold the same set read the same talk. An exchange joins the two sets.
+//! A talk is one set of signed objects, and each device and each program holds a part of it. The library's page keeps
+//! what the device lacks, sends what the other program lacks, and says of each write who has it. What is here is what
+//! the objects mean, read under one key at a time: with two in one list each could speak for the other.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
-use chrono::{DateTime, TimeDelta};
-use prodrome::dag::Dag;
-use prodrome::event::{Envelope, Hash, seal_hash};
-use prodrome::fpl::{Instant, datetime_of, instant_of};
+use prodrome::event::{Actor, Envelope, Hash, canonical, seal_hash};
+use prodrome::fpl::{Instant, instant_of};
 use prodrome::genesis::Genesis;
-use prodrome::literal::{Datetime, ProdromeError};
+use prodrome::literal::Datetime;
 use prodrome::schema::Schema as _;
 use prodrome::schema::headed::Constructors;
 use prodrome::sign::PublicKey;
-use prosopon::Thing;
-use prosopon_store::signed::{self, Holder, Letters, Shelf};
+use prosopon::{Line, Thing};
+use prosopon_store::shelf::Recorded;
+use prosopon_store::signed::{Shelf, Writer, added};
+use viewtree::page::{Expresses, Writing};
+use viewtree::replica::{Computes, Folds, Store as _};
+use viewtree::state::{Holder, Part, Set, Writers};
+use viewtree::{Parts, view};
 
-use crate::key::Key;
-use crate::letter::Letter;
-use crate::meeting::How;
+use crate::meeting::{How, Seat, Whom};
 use crate::said::{Event, Says, Words};
 
 /// How many bytes of prints one letter carries: under half of what the relay takes, because quoting and padding add to them.
 const PRINTS: usize = 100 << 10;
-
-/// What the other person has signed about whom they took. A person who was invited reads it. The greatest of all that
-/// was signed holds, so the order in which the objects came does not matter.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Taken {
-    /// Nobody yet, as far as is known here.
-    Nobody,
-    Another,
-    /// Me, by the numbers that they typed. Whoever changed the invite on its way can say this too.
-    MeByVoice,
-    /// Me, and their camera read my phone, so they are the person who stood before it.
-    MeBySight,
-}
 
 /// A message's place in the talk, the same for both people: the time its writer states, its name, and the root key
 /// that it is read under.
@@ -56,18 +44,112 @@ impl Place {
     }
 }
 
-/// One person's side of a talk: the shelf that holds it, and what the shelf's words say.
-#[derive(Clone)]
+/// What the objects of a talk say.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Read {
+    /// The messages, in the one order that both people see.
+    pub said: BTreeMap<Place, Words>,
+    /// Whom the other person has said that they took.
+    pub took: Vec<Says>,
+    /// Every key that registered itself. Each is only a claim to be the other person.
+    pub keys: BTreeSet<PublicKey>,
+}
+
+/// The shared part: what the two people write.
+pub struct Said;
+
+impl Part for Said {
+    type Value = Read;
+    type Event = Says;
+    type Key = ();
+    const WRITERS: Writers = Writers::Commute;
+    /// The shelf is read whole, with the names and the keys that an event alone does not have.
+    fn apply(_: &mut Read, _: &Says) {}
+    fn key(_: &Says) {}
+}
+
+impl Recorded for Said {
+    type Kind = Event;
+
+    fn vocabulary() -> Result<Constructors<Says>, String> {
+        Ok(Constructors::default())
+    }
+
+    /// One key writes one message at one instant, so the two name it. Whom it took it says once.
+    fn print(says: &Says, at: Datetime, actor: &str) -> Result<String, String> {
+        let message = match says {
+            Says::Said { .. } => instant_of(at).and_utc().timestamp_micros().to_string(),
+            Says::TookBySight { .. } | Says::TookByVoice { .. } => "took".to_owned(),
+        };
+        let writer = Actor::new(actor).map_err(|refused| refused.to_string())?;
+        let event = Event::of(format!("{actor}-{message}"), at, writer, says.clone());
+        Ok(canonical(&event))
+    }
+
+    fn event(recorded: &Event) -> Option<Says> {
+        Some(recorded.body().clone())
+    }
+}
+
+impl Folds<Said> for Shelf<Said> {
+    fn fold(&self) -> Result<Read, String> {
+        let mut read = Read::default();
+        for object in self.held().objects().values() {
+            if let Envelope::KeyAdded(added) = object {
+                read.keys.insert(added.key.clone());
+            }
+        }
+        for root in self.roots() {
+            for write in self.by(root).map_err(|refused| refused.to_string())? {
+                match write.event.body() {
+                    Says::Said { text } => {
+                        let (at, name) = (instant_of(write.event.at()), write.name);
+                        let root = root.clone();
+                        read.said.insert(Place { at, name, root }, text.clone());
+                    }
+                    took if root != self.root() => read.took.push(took.clone()),
+                    Says::TookBySight { .. } | Says::TookByVoice { .. } => {}
+                }
+            }
+        }
+        Ok(read)
+    }
+}
+
+/// The page's state: what both write, and the instant of the last press.
+#[derive(Parts)]
+#[store(Shelf<Said>)]
+#[expect(dead_code, reason = "a struct of parts is never a value")]
 pub struct Talk {
-    genesis: Hash,
-    me: Key,
-    /// The other person's root key, which a meeting gave. No object can change it.
-    them: PublicKey,
-    shelf: Rc<Shelf<Event>>,
-    said: Rc<BTreeMap<Place, Words>>,
-    /// My messages that the other person's program has not said that it has, in the talk's order.
-    going: Rc<BTreeSet<Place>>,
-    taken: Taken,
+    #[place(shared = "talk")]
+    said: Said,
+    #[place(view)]
+    now: Set<u64>,
+}
+
+/// What a person writes, at the instant of their press, in ms since 1970.
+#[derive(Clone)]
+pub struct Write(pub Says, pub u64);
+
+impl Expresses for Talk {
+    type State = Talk;
+    type Act = Write;
+    type Effect = ();
+    type Flags = Shelf<Said>;
+
+    fn page() -> Writing<Talk, Write, (), Shelf<Said>> {
+        Writing {
+            init: |_| (Vec::new(), Vec::new()),
+            act: |_, Write(says, at)| (Talk::now(at).then(Talk::said(says)), Vec::new()),
+            // The program that holds this page draws it, with what it knows of the seat.
+            view: |_| view! { Div [] },
+            replica: |shelf| TalkReplica {
+                store: shelf.clone(),
+                said: Computes::tab(),
+            },
+            now: |known| known.now.value,
+        }
+    }
 }
 
 /// The name of the talk that `genesis` begins.
@@ -76,227 +158,38 @@ pub fn name_of(genesis: &Genesis) -> Hash {
     seal_hash(&Envelope::<Event>::Genesis(genesis.clone()))
 }
 
-/// What a person tells who waits for an answer to their invite. They know nobody who could read their report yet, so it is
-/// for their own key, and the other program takes the objects alone.
-#[must_use]
-pub fn waiting(genesis: &Genesis, me: &Key) -> Vec<Letter> {
-    Talk::enter(genesis, me.clone(), me.public().clone()).tell()
-}
-
-/// The keys that the writers of letters register: who offers to be the other person of a talk that has none yet.
-#[must_use]
-pub fn offered(letters: Vec<Letter>) -> BTreeSet<PublicKey> {
-    let texts = letters.into_iter().flat_map(|letter| letter.prints);
-    let objects: Dag<Event> = Dag::from_texts(&Constructors::default(), texts);
-    registered(&objects).collect()
-}
-
-fn registered(objects: &Dag<Event>) -> impl Iterator<Item = PublicKey> {
-    objects.objects().values().filter_map(|object| {
-        let Envelope::KeyAdded(added) = object else {
-            return None;
-        };
-        Some(added.key.clone())
-    })
-}
-
-/// What a shelf answers. It refuses only an object that rests on itself, and no text holds its own hash.
-fn answered<T: Default>(answer: Result<T, ProdromeError>) -> T {
-    answer.unwrap_or_default()
-}
-
-impl Talk {
-    /// The talk that `genesis` names, entered by the person of `me`, who was given the other's root key.
-    #[must_use]
-    pub fn enter(genesis: &Genesis, me: Key, them: PublicKey) -> Self {
-        let name = name_of(genesis);
-        let first = signed::added(
-            genesis,
-            &me.secret(),
-            &[(me.actor().clone(), me.public().clone())],
-        );
-        let shelf = Shelf::new(
-            Constructors::default(),
-            genesis.clone(),
-            me.secret(),
-            [me.public().clone(), them.clone()],
-            first,
-            [them.clone()],
-        );
-        Self {
-            genesis: name,
-            me,
-            them,
-            shelf: Rc::new(shelf),
-            said: Rc::default(),
-            going: Rc::default(),
-            taken: Taken::Nobody,
-        }
-    }
-
-    /// The talk of a person who took the other one, and says so in it.
-    #[must_use]
-    pub fn taking(genesis: &Genesis, me: Key, them: PublicKey, how: How) -> Self {
-        let root = them.clone();
-        let says = match how {
+/// The talk that `seat` begins, with what the device holds of it. A person who took the other one says so in it, at no
+/// time of its own, so each program of theirs writes the same object.
+///
+/// # Errors
+/// Those of the library's shelf.
+pub fn begin(seat: &Seat, things: Vec<Thing>) -> Result<Shelf<Said>, String> {
+    let (genesis, me) = (seat.shared.genesis(), &seat.key);
+    let them = seat.reader();
+    let writer = Writer {
+        actor: me.actor().clone(),
+        secret: me.secret(),
+        root: me.public().clone(),
+        epoch: 0,
+        letter: PRINTS,
+    };
+    let mine = [(me.actor().clone(), me.public().clone())];
+    let first = added(genesis, &me.secret(), &mine);
+    let mut shelf = Shelf::new(
+        writer,
+        genesis.clone(),
+        first,
+        [them.clone()],
+        [them.clone()],
+    )?;
+    if let Whom::Took(root, how) = &seat.whom {
+        let root = root.clone();
+        let took = match *how {
             How::Sight(sight) => Says::TookBySight { root, sight },
             How::Voice => Says::TookByVoice { root },
         };
-        let actor = me.actor().clone();
-        // Nobody asks when it was, and a time of its own would make each program of mine write another object.
-        let event = Event::of(format!("{actor}-took"), Datetime::EPOCH, actor, says);
-        let mut talk = Self::enter(genesis, me, them);
-        answered(Rc::make_mut(&mut talk.shelf).seal(event).map(|_| ()));
-        talk
+        shelf.seal(&took, 0)?;
     }
-
-    /// Joins what the device has of this talk, which this page or another one kept.
-    pub fn join(&mut self, things: &[Thing]) {
-        let asked = self.shelf.unkept();
-        Rc::make_mut(&mut self.shelf).join(things);
-        // What this page asked the device to keep is read already.
-        if things.iter().any(|thing| !asked.contains(thing)) {
-            self.read();
-        }
-    }
-
-    /// What the device has not said that it keeps.
-    #[must_use]
-    pub fn unkept(&self) -> Vec<Thing> {
-        self.shelf.unkept()
-    }
-
-    /// The messages, in the one order that both people see.
-    #[must_use]
-    pub fn said(&self) -> &BTreeMap<Place, Words> {
-        &self.said
-    }
-
-    /// My messages that have not arrived.
-    #[must_use]
-    pub fn going(&self) -> &BTreeSet<Place> {
-        &self.going
-    }
-
-    /// Whether my message at `place` has arrived, and all that I wrote before it. Only that can be said under one message
-    /// for all before it.
-    #[must_use]
-    pub fn arrived_through(&self, place: &Place) -> bool {
-        self.going.first().is_none_or(|missing| place < missing)
-    }
-
-    #[must_use]
-    pub fn me(&self) -> &PublicKey {
-        self.me.public()
-    }
-
-    /// Whom the other person has said that they took. Who else has registered in the talk does not matter.
-    #[must_use]
-    pub fn taken(&self) -> Taken {
-        self.taken
-    }
-
-    /// Whether a phone of neither person has registered itself in the talk.
-    #[must_use]
-    pub fn has_another(&self) -> bool {
-        registered(self.shelf.held()).any(|key| key != *self.me.public() && key != self.them)
-    }
-
-    /// Writes `words` at `now`, or a moment after my last message when the clock went back, and tells the other program the
-    /// new message alone. Its next report shows whether an earlier one is missing.
-    pub fn say(
-        &mut self,
-        words: &Words,
-        now: DateTime<chrono::Utc>,
-    ) -> Result<Vec<Letter>, ProdromeError> {
-        let me = self.me.public();
-        let last = self
-            .said
-            .keys()
-            .rev()
-            .find(|place| place.root == *me)
-            .map(|place| place.at + TimeDelta::milliseconds(1));
-        let at = datetime_of(last.map_or(now.naive_utc(), |last| last.max(now.naive_utc())))?;
-        let actor = self.me.actor().clone();
-        // One key writes one message at one instant, so the two name it.
-        let message = format!("{actor}-{}", instant_of(at).and_utc().timestamp_micros());
-        let text = words.clone();
-        let event = Event::of(message, at, actor, Says::Said { text });
-        let held = Rc::make_mut(&mut self.shelf);
-        let written = held.seal(event)?;
-        let letters = held.tell(&written)?;
-        // What `read` would add, without its walk over the whole talk (entry 51).
-        let place = Place {
-            at: instant_of(at),
-            name: written[0],
-            root: self.me.public().clone(),
-        };
-        Rc::make_mut(&mut self.going).insert(place.clone());
-        Rc::make_mut(&mut self.said).insert(place, words.clone());
-        Ok(letters.into_values().collect())
-    }
-
-    /// What to tell the other program when the two can reach each other, owed or not.
-    pub fn tell(&mut self) -> Vec<Letter> {
-        self.exchange(|shelf| shelf.greet(PRINTS))
-    }
-
-    /// Joins letters, and answers those who wrote them. Whoever is not the other person is answered by their own report
-    /// alone, and nothing is kept of it: it is how another phone learns whom I took.
-    pub fn hear(&mut self, letters: Vec<Letter>) -> Vec<Letter> {
-        let before = self.shelf.unkept();
-        let answers = self.exchange(|shelf| shelf.exchange(letters, PRINTS));
-        if self.shelf.unkept() != before {
-            self.read();
-        }
-        answers
-    }
-
-    fn exchange(
-        &mut self,
-        letters: impl FnOnce(&mut Shelf<Event>) -> Result<Letters, ProdromeError>,
-    ) -> Vec<Letter> {
-        let letters = letters(Rc::make_mut(&mut self.shelf));
-        answered(letters).into_values().collect()
-    }
-
-    /// Reads the shelf again: one root key at a time, because with both in one list each could speak for the other.
-    fn read(&mut self) {
-        let (me, them) = (self.me.public(), &self.them);
-        let arrived = Holder::Key(them.clone());
-        let (mut said, mut going) = (BTreeMap::new(), BTreeSet::new());
-        for write in answered(self.shelf.by(me)) {
-            let Some(message) = message(write.name, write.event, me) else {
-                continue;
-            };
-            if !write.with.contains(&arrived) {
-                going.insert(message.0.clone());
-            }
-            said.extend([message]);
-        }
-        let sight_of_me = self.me.shown(&self.genesis).read_by(them);
-        let mut taken = Taken::Nobody;
-        for write in answered(self.shelf.by(them)) {
-            let says = match write.event.body() {
-                Says::Said { .. } => Taken::Nobody,
-                Says::TookBySight { root, .. } | Says::TookByVoice { root } if *root != *me => {
-                    Taken::Another
-                }
-                Says::TookBySight { sight, .. } if *sight == sight_of_me => Taken::MeBySight,
-                Says::TookBySight { .. } | Says::TookByVoice { .. } => Taken::MeByVoice,
-            };
-            taken = taken.max(says);
-            said.extend(message(write.name, write.event, them));
-        }
-        (self.said, self.going, self.taken) = (Rc::new(said), Rc::new(going), taken);
-    }
-}
-
-/// The message that `event` is, when it is one.
-fn message(name: Hash, event: &Event, root: &PublicKey) -> Option<(Place, Words)> {
-    let Says::Said { text } = event.body() else {
-        return None;
-    };
-    let (at, root) = (instant_of(event.at()), root.clone());
-    Some((Place { at, name, root }, text.clone()))
+    shelf.join(&Holder::Device, &Line::Opened { things })?;
+    Ok(shelf)
 }

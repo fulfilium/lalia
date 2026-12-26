@@ -2,12 +2,11 @@
 //! the middle.
 
 pub mod app;
-pub mod chat;
 pub mod device;
 pub mod flags;
 pub mod key;
-pub mod letter;
 pub mod meeting;
+pub mod room;
 pub mod said;
 pub mod talk;
 mod view;

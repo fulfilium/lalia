@@ -7,18 +7,18 @@ use components::{
     Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Reached, Tone, Write,
     button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
+use prodrome::sign::PublicKey;
 use prosopon::Keeping;
 use viewtree::Attr::{Class, Data};
-use viewtree::gap::Mark;
 use viewtree::node::Handler;
-use viewtree::optic::Optic;
+use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
-use crate::chat::{Chat, DRAFT};
 use crate::meeting::Numbers;
+use crate::room::{Room, Stands, key_of};
 use crate::said::{Unfit, Words};
-use crate::talk::{Place, Talk};
+use crate::talk::{Place, Read};
 
 const AWAY: &str = "No connection. What you write is kept here and goes when it is back.";
 const AWAY_UNKEPT: &str =
@@ -27,7 +27,7 @@ const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
-/// Said under a message that the relay would not take.
+/// Said at the foot of the talk while the relay would not take what waits.
 const NOT_SENT: &str = "Not sent.";
 
 /// Said under the last message that the other person's program holds with all before it.
@@ -45,6 +45,12 @@ const NO_ROOM: &str =
 const BARRED: &str =
     "This browser does not let the page keep anything. This talk is gone when you close the page.";
 
+pub(crate) const NO_CLOCK: &str =
+    "Not sent: the clock of this device is not set. Set it, then send again.";
+
+/// The box that a message is written in.
+pub(crate) const DRAFT: &str = "draft";
+
 /// The fold that says what leaving means.
 pub(crate) const LEAVE: &str = "leave";
 
@@ -54,10 +60,6 @@ const LINES: NonZeroU8 = NonZeroU8::MIN.saturating_add(3);
 type Page = Node<Msg>;
 
 pub fn page(model: &Model) -> Page {
-    let shown = || {
-        let link = model.link().and_then(|link| Code::of(&link).ok());
-        link.map(|link| code(&link, "A code for a camera"))
-    };
     match &model.stage {
         // It is gone at once. The page takes a moment to start again, and the press needs an answer until then.
         Stage::Left(_) => frame(
@@ -71,27 +73,34 @@ pub fn page(model: &Model) -> Page {
             "Invite someone",
             Msg::Invite,
         ),
-        Stage::Inviting { offers, typed, .. } => meeting(
-            model,
-            inviting(model.fold, shown(), !offers.is_empty(), typed),
-        ),
         Stage::Answered { .. } => answered(model.fold),
-        Stage::Answering { seat, them, .. } => {
-            let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
-            meeting(model, answering(model.fold, shown(), numbers))
+        Stage::Astray(why, _) => astray(*why),
+        Stage::Seated(room) => seated(model, room),
+    }
+}
+
+/// The page of a person who has a seat.
+fn seated(model: &Model, room: &Room) -> Page {
+    let (seat, fold) = (&room.seat, model.fold);
+    let shown = || {
+        let link = model.link().and_then(|link| Code::of(&link).ok());
+        link.map(|link| code(&link, "A code for a camera"))
+    };
+    let numbers = |them| Numbers::of(seat.shared.genesis(), them, seat.key.public());
+    match room.stands() {
+        Stands::Inviting { offered } => {
+            meeting(model, inviting(fold, shown(), offered, &room.typed))
         }
-        Stage::Asked { seat, them, .. } => {
-            let numbers = Numbers::of(seat.shared.genesis(), them, seat.key.public());
-            meeting(model, asked(model.fold, numbers))
-        }
-        Stage::Late { .. } => told(
+        Stands::Answering(them) => meeting(model, answering(fold, shown(), numbers(them))),
+        Stands::Asked(them) => meeting(model, asked(fold, numbers(them))),
+        Stands::Late => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
             "Go on",
             Msg::Leave,
         ),
-        Stage::Astray(why, _) => astray(*why),
-        Stage::Talking(chat) => talking(model, chat),
+        Stands::Talking(read) => talking(model, room, read),
+        Stands::Broke(words) => frame("Talk", Back::Nowhere, label(words)),
     }
 }
 
@@ -108,8 +117,8 @@ fn inviting(open: Option<Fold>, code: Option<Page>, offered: bool, typed: &str) 
         .said(said);
     let kept = typed.to_owned();
     let heard = move |heard| match heard {
-        Heard::Typed(Typed(typed)) => Msg::Numbers(typed),
-        Heard::Enter | Heard::Escape => Msg::Numbers(kept.clone()),
+        Heard::Typed(Typed(typed)) => Msg::Typed(typed),
+        Heard::Enter | Heard::Escape => Msg::Typed(kept.clone()),
     };
     let elsewhere = Layout::empty()
         .with("how", label("Send them this link. Then call them. Their phone shows numbers: type them here as they read them to you."))
@@ -253,32 +262,37 @@ fn astray(why: Astray) -> Page {
     told(title, words, on, Msg::GoOn)
 }
 
-fn talking(model: &Model, chat: &Chat) -> Page {
+fn talking(model: &Model, room: &Room, read: &Read) -> Page {
     let leave = Layout::empty()
         .with("here", label("Every message is removed from this phone, and you cannot come back to this talk. To write to them again, invite them again."))
         .with("there", label("The other person keeps everything that has arrived."))
         .with("leave", leaves("Leave"));
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
+    let (me, going) = (room.seat.key.public(), room.going());
+    let mine = read.said.keys().filter(|place| place.root == *me);
+    // Most often none is going, and then no name has to be made.
+    let mut mine = mine.filter(|_| !going.is_empty());
+    let first = mine.find(|place| going.contains(&key_of(place)));
     let messages = talk(
-        &Messages,
-        chat,
+        &All::new(),
+        &read.said,
         Answered::In,
         0,
         "Say the first word.",
-        &chat.talk,
+        &(me, first),
         message,
         Place::row,
-        // "Try again" tells the other program anew, which sends the oldest of what has not arrived, as far as one letter goes.
+        // No message is refused: the relay answers for a letter, and the foot says so.
         |_, ()| Msg::TryNow,
     );
-    let another = chat.talk.has_another().then(|| {
+    let another = room.has_another(read).then(|| {
         line(
             "Another phone has opened this invite. It can read this talk.",
             [button("What now?", Go::Act(Msg::WhatNow))],
         )
     });
     let unopened =
-        (chat.unopened > 0).then(|| line(UNOPENED, [button("All right", Go::Act(Msg::LeftOut))]));
+        (room.unopened > 0).then(|| line(UNOPENED, [button("All right", Go::Act(Msg::LeftOut))]));
     let keeping = model.keeping;
     let words = match keeping {
         Keeping::Kept => AWAY,
@@ -289,9 +303,10 @@ fn talking(model: &Model, chat: &Chat) -> Page {
         unopened,
         loss(keeping),
         away(model.network, words),
+        refused(model.network, first),
     ]);
     let body = view! { Div [leave, messages] };
-    let body = Body::Writing(body, write(chat));
+    let body = Body::Writing(body, write(room));
     view! { Div [frame("Talk", Back::Nowhere, body), foot] }
 }
 
@@ -310,10 +325,17 @@ fn loss(keeping: Keeping) -> Option<Page> {
 
 fn away(network: Network, words: &str) -> Option<Page> {
     match network {
-        Network::Here => None,
+        // `refused` speaks for what a person wrote, and a meeting has nothing of theirs.
+        Network::Here | Network::Refused => None,
         Network::Trying => Some(line("Trying…", [])),
         Network::Away => Some(line(words, [button("Try now", Go::Act(Msg::TryNow))])),
     }
+}
+
+/// The relay would not take the last letter, and a message of mine waits.
+fn refused(network: Network, waits: Option<&Place>) -> Option<Page> {
+    let waits = waits.filter(|_| network == Network::Refused);
+    waits.map(|_| line(NOT_SENT, [button("Try now", Go::Act(Msg::TryNow))]))
 }
 
 /// A page of the first meeting, which needs the network.
@@ -323,14 +345,14 @@ fn meeting(model: &Model, page: Page) -> Page {
 }
 
 /// The box to write in and the one way to send.
-fn write(chat: &Chat) -> Write<Msg> {
+fn write(room: &Room) -> Write<Msg> {
     let field = Field::new(
         DRAFT,
         "Message",
         Unkeyed::Lines { most: LINES },
-        &*chat.draft,
+        &*room.typed,
     );
-    let send = match chat.words() {
+    let send = match room.words() {
         Ok(_) => Ok(Go::Press(
             When::Release,
             Handler::new((), |(), at| Msg::Send(at)),
@@ -341,34 +363,12 @@ fn write(chat: &Chat) -> Write<Msg> {
     Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
 }
 
-/// The messages of the open talk, each marked when the relay refused it.
-struct Messages;
-
-impl Optic<Chat> for Messages {
-    type Key = Place;
-    type Focus = Words;
-
-    fn keys(&self, chat: &Chat) -> Vec<Place> {
-        chat.talk.said().keys().cloned().collect()
-    }
-
-    fn at<'a>(&self, chat: &'a Chat, place: &Place) -> Option<&'a Words> {
-        chat.talk.said().get(place)
-    }
-
-    fn mark<'a>(&self, chat: &'a Chat, place: &Place, _now: u64) -> Mark<'a> {
-        if chat.refused(place) {
-            Mark::Refused { words: NOT_SENT }
-        } else {
-            Mark::Quiet
-        }
-    }
-}
-
-fn message(place: &Place, words: &Words, talk: &Talk) -> Message {
-    let by = if place.root != *talk.me() {
+/// The message at `place`, to the owner of `me`. "Arrived" speaks for all that they wrote before it too, so none from
+/// `first` on says it, the first of theirs that has not arrived.
+fn message(place: &Place, words: &Words, (me, first): &(&PublicKey, Option<&Place>)) -> Message {
+    let by = if place.root != **me {
         By::Other("Them".to_owned())
-    } else if talk.arrived_through(place) {
+    } else if first.is_none_or(|first| place < first) {
         By::Me(Reached::Further(ARRIVED.to_owned()))
     } else {
         By::Me(Reached::Saved)

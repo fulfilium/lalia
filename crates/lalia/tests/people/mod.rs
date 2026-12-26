@@ -1,12 +1,24 @@
-//! Ada and bo, who write to each other in the tests.
+//! Ada and bo, their phones, and what goes between the phones and to the device.
 
-use chrono::{DateTime, TimeDelta, Utc};
+#![allow(dead_code, reason = "each test uses a part")]
+
+use lalia::app::{Lalia, Msg, Stage, Sub};
+use lalia::device::Held;
+use lalia::flags::{Device, Flags};
 use lalia::key::Key;
-use lalia::letter::{Delivery, Letter};
-use lalia::meeting::Shared;
+use lalia::meeting::{Link, Seat, Shared, Whom};
+use lalia::room::{Room, Stands};
 use lalia::said::Words;
-use lalia::talk::Talk;
 use prodrome::genesis::Genesis;
+use prosopon::{Effect, Line, Thing};
+use prosopon_store::signed::person;
+use viewtree::page::{Heard, Source, Syncing, Telling};
+use viewtree::program::Hearing;
+use viewtree::state::Holder;
+use viewtree::{Covered, Moment, Program, Runtime};
+
+pub type Phone = Runtime<Lalia>;
+pub type Effects = Vec<<Lalia as Program>::Effect>;
 
 pub fn shared() -> Shared {
     Shared::read("0".repeat(64)).expect("64 digits")
@@ -28,38 +40,152 @@ pub fn bo() -> Key {
     key("b")
 }
 
-pub fn two() -> [Talk; 2] {
-    [
-        Talk::enter(&genesis(), ada(), bo().public().clone()),
-        Talk::enter(&genesis(), bo(), ada().public().clone()),
-    ]
+pub fn started(device: Device, link: Option<&str>) -> (Phone, Effects) {
+    let link = link.map(Link::read);
+    let address = String::new();
+    let (mut phone, first) = Runtime::start(Flags {
+        address,
+        link,
+        device,
+    });
+    see_all(&mut phone);
+    (phone, first.effects)
 }
 
-pub fn at(second: i64) -> DateTime<Utc> {
-    DateTime::UNIX_EPOCH + TimeDelta::seconds(second)
+/// Every element painted is in view.
+pub fn see_all(phone: &mut Phone) {
+    phone.look(None, &(1..1000).collect::<Vec<_>>());
+}
+
+pub fn seated(key: Key, whom: Whom, things: Vec<Thing>) -> Device {
+    Device::Talk(Box::new(Seat::new(key, shared(), whom)), things)
+}
+
+/// Ada and bo, who have met.
+pub fn two() -> [Phone; 2] {
+    [(ada(), bo()), (bo(), ada())].map(|(me, them)| {
+        let whom = Whom::TakenBy(them.public().clone());
+        started(seated(me, whom, Vec::new()), None).0
+    })
+}
+
+pub fn room(phone: &Phone) -> &Room {
+    phone.model().stage.room().expect("a seat")
+}
+
+pub fn is_talking(phone: &Phone) -> bool {
+    matches!(&phone.model().stage, Stage::Seated(room) if matches!(room.stands(), Stands::Talking(_)))
+}
+
+pub fn is_late(phone: &Phone) -> bool {
+    matches!(room(phone).stands(), Stands::Late)
+}
+
+/// The messages in `stage`.
+pub fn said(stage: &Stage) -> Vec<String> {
+    let Some(Stands::Talking(read)) = stage.room().map(Room::stands) else {
+        panic!("no talk is open");
+    };
+    let said = read.said.values();
+    said.map(|words| words.as_str().to_owned()).collect()
 }
 
 pub fn words(text: &str) -> Words {
     Words::try_from(text.to_owned()).expect("words")
 }
 
-/// What arrives when `texts` were sealed.
-pub fn arrived(texts: &[String]) -> Delivery {
-    let letters = serde_json::to_string(texts).expect("texts print");
-    let frame = format!(r#"{{"letters":{letters},"unopened":0}}"#);
-    Delivery::read(&frame, "the last".to_owned()).expect("a delivery")
+/// The person writes `text`, and presses "Send" at `second`.
+pub fn writes(phone: &mut Phone, text: &str, second: i64) -> Effects {
+    phone.own(Msg::Typed(text.to_owned()));
+    phone.own(Msg::Send(Moment(second * 1000))).effects
 }
 
-pub fn delivered(letters: &[Letter]) -> Delivery {
-    arrived(&letters.iter().map(Letter::print).collect::<Vec<_>>())
+fn told(phone: &Phone, to: &Holder) -> Vec<Thing> {
+    let subs = Lalia::subscriptions(phone.model());
+    let letters = subs.iter().filter_map(|(_, sub)| match sub {
+        Sub::Talk {
+            source: Source::Store(Telling { holder, syncing }),
+            ..
+        } if holder == to => match syncing {
+            Syncing::Send { letter, .. } => Some(letter.iter().map(|root| root.thing.clone())),
+            Syncing::Wait => None,
+        },
+        Sub::Talk { .. } | Sub::Own(_) => None,
+    });
+    letters.flatten().collect()
 }
 
-/// A letter as it arrives.
-pub fn carried(letter: Letter) -> Letter {
-    delivered(&[letter]).letters.remove(0)
+pub fn relay(phone: &Phone) -> Holder {
+    person(room(phone).seat.reader())
 }
 
-/// What `talk` would tell now, with nothing sent.
-pub fn told(talk: &Talk) -> Letter {
-    talk.clone().tell().remove(0)
+/// The line to `holder` says `line`.
+pub fn line(phone: &mut Phone, holder: Holder, line: Line) -> Effects {
+    let msg = Msg::Talk(holder, Heard::Took(line));
+    let heard = phone.hear(msg, Hearing::Reading, &Covered::default());
+    heard.0.effects
+}
+
+/// The line to the relay opens.
+pub fn opens(phone: &mut Phone) {
+    let things = Vec::new();
+    line(phone, relay(phone), Line::Opened { things });
+}
+
+/// What the phone leaves on the relay.
+pub fn posts(phone: &mut Phone) -> Vec<Thing> {
+    let to = relay(phone);
+    let things = told(phone, &to);
+    let took = things.clone();
+    line(phone, to, Line::Took { things: took });
+    things
+}
+
+pub fn hears(phone: &mut Phone, things: Vec<Thing>) -> Effects {
+    line(phone, relay(phone), Line::Heard { things })
+}
+
+/// Both lines open, and what each phone posts the other hears, until neither has more to say. The answer is all the
+/// letters.
+pub fn meet(one: &mut Phone, other: &mut Phone) -> Vec<Thing> {
+    opens(one);
+    opens(other);
+    let mut letters = Vec::new();
+    for _ in 0..20 {
+        let ones = posts(one);
+        hears(other, ones.clone());
+        let others = posts(other);
+        hears(one, others.clone());
+        if ones.is_empty() && others.is_empty() {
+            return letters;
+        }
+        letters.extend(ones.into_iter().chain(others));
+    }
+    panic!("the exchange did not end");
+}
+
+/// The device does `effects`.
+pub fn does(device: &mut Vec<Thing>, effects: &Effects) {
+    for effect in effects {
+        if let Effect::Keep { roots, instead, .. } = effect {
+            device.retain(|thing| !instead.contains(&thing.name()));
+            device.extend(roots.iter().map(|root| root.thing.clone()));
+        }
+    }
+}
+
+/// The device does `effects` and says so, and then keeps what the talk asks it to.
+pub fn keeps(phone: &mut Phone, device: &mut Vec<Thing>, effects: &Effects) {
+    does(device, effects);
+    let then = phone.own(Msg::Added(Held::read(device))).effects;
+    does(device, &then);
+    let things = asks(phone);
+    device.extend(things.clone());
+    let then = line(phone, Holder::Device, Line::Took { things });
+    does(device, &then);
+}
+
+/// What the talk asks the device to keep.
+pub fn asks(phone: &Phone) -> Vec<Thing> {
+    told(phone, &Holder::Device)
 }

@@ -19,7 +19,7 @@ pub struct Flags {
 pub enum Device {
     /// No talk, and what a first one is made of.
     Empty(Fresh),
-    /// The seat, and the things of its talk.
+    /// The seat, and all that the device holds. The talk drops what is not of it.
     Talk(Box<Seat>, Vec<Thing>),
 }
 
@@ -63,12 +63,13 @@ impl FromJson for Fresh {
 impl FromJson for Flags {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let wire = Wire::read(at)?;
-        let held = Held::read(wire.device.things());
+        let things = wire.device.things();
+        let held = Held::read(things);
         let device = match held.seat {
             None => Device::Empty(wire.fresh),
             Some(seat) => {
                 let seat = seat.read(held.read).ok_or_else(|| bad("seat"))?;
-                Device::Talk(Box::new(seat), held.talk)
+                Device::Talk(Box::new(seat), things.to_vec())
             }
         };
         Ok(Self {

@@ -124,9 +124,6 @@ const anew = async (): Promise<void> => {
 // Two people in one room, on two new phones.
 const meet = async (): Promise<void> => {
   await anew()
-  await meetNow()
-}
-const meetNow = async (): Promise<void> => {
   await act(ada, "Invite someone")
   await opens(bo, await link(ada))
   await says(bo, "One more step")
@@ -186,8 +183,10 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   const adas = ["mine: Good night", "theirs: Sleep well", "mine: Are you awake", "theirs: I wrote this offline"]
   const both = ["theirs: Good night", "mine: Sleep well", "theirs: Are you awake", "mine: I wrote this offline"]
   await reads(ada, adas)
-  // Ada's message belongs before the one that bo wrote after it. The letter that brings it also says that bo's arrived, so
-  // it answers him, and all of it is shown.
+  // Ada's message belongs before the one that bo wrote after it, so it waits for a press. Where it comes in one letter with
+  // the word that bo's arrived, it answers him and does not wait. Which it is depends on whose line opens first.
+  await bo.waitFor(`${line("1 new")} || JSON.stringify(${talk}) === ${JSON.stringify(JSON.stringify(both))}`)
+  if (await bo.evaluate(line("1 new"))) await act(bo, "Show")
   await reads(bo, both)
   await arrived(bo)
   await picture("both-back", bo)
@@ -215,15 +214,10 @@ scene("two people write to each other, one goes away, the relay is emptied, and 
   await picture("not-mine", bo)
 })
 
-// The streams that a page has asked the relay for.
-const streams = (wire: () => readonly { readonly url: string }[]): number => wire().filter(({ url }) => url.includes("?after=")).length
-
-scene("the relay loses one answer, and the talk heals with no second connection", async () => {
-  await anew()
-  const wires = [await ada.wire(), await bo.wire()]
-  await meetNow()
-  const open = wires.map(streams)
-  // Bo's answer to what Ada writes is taken from him and reaches nobody.
+scene("one answer is never heard of again, and the talk heals", async () => {
+  await meet()
+  // Bo's answer to what Ada writes is taken from him and reaches nobody, and nobody says so. His phone waits a while for
+  // word of it, and then goes on without.
   await bo.holdRequests([RELAY])
   await write(ada, "Are you there")
   await reads(bo, ["theirs: Are you there"])
@@ -234,7 +228,6 @@ scene("the relay loses one answer, and the talk heals with no second connection"
   await write(bo, "Yes")
   await arrived(ada)
   await reads(ada, ["mine: Are you there", "theirs: Yes"])
-  assert.deepEqual(wires.map(streams), open)
 })
 
 scene("\"Send\" takes the next message while the last one is on its way, and each arrives once", async () => {
@@ -245,7 +238,7 @@ scene("\"Send\" takes the next message while the last one is on its way, and eac
   await write(ada, "One")
   await write(ada, "Two")
   await reads(ada, ["mine: One", "mine: Two"])
-  await ada.untilHeld(2)
+  await ada.untilHeld(1)
   await stands(ada, ["", ""])
   await picture("two-on-their-way", ada)
   await release()
@@ -256,24 +249,27 @@ scene("\"Send\" takes the next message while the last one is on its way, and eac
   await arrived(ada)
 })
 
-const refused = `[...document.querySelectorAll(".prosopon-said .prosopon-message")].map(it => it.querySelector(".prosopon-under").textContent.startsWith("Not sent."))`
-const refusals = (who: Page, marks: readonly boolean[]): Promise<void> => shows(who, refused, marks)
-
-scene("a message that the relay will not take says so under it, and \"Try again\" sends it", async () => {
+scene("the relay will not take a message, the foot of the talk says so, and \"Try now\" sends it", async () => {
   await meet()
+  await write(ada, "Good morning")
+  await arrived(ada)
+  // The relay takes this one, and nobody is there to hear it.
   await bo.navigate("about:blank")
-  await ada.refuseRequests([RELAY], "the relay will not take it")
   await write(ada, "Are you there")
+  await stands(ada, ["Arrived", ""])
+  await quiet(ada, "Not sent.")
+  await ada.refuseRequests([RELAY], "the relay will not take it")
   await write(ada, "Good night")
-  await reads(ada, ["mine: Are you there", "mine: Good night"])
-  await refusals(ada, [true, true])
+  await says(ada, "Not sent.")
+  await reads(ada, ["mine: Good morning", "mine: Are you there", "mine: Good night"])
+  await stands(ada, ["Arrived", "", ""])
   await quiet(ada, AWAY)
   await picture("refused", ada)
   await ada.resumeRequests()
-  await act(ada, "Try again")
-  await refusals(ada, [false, false])
+  await act(ada, "Try now")
+  await quiet(ada, "Not sent.")
   await bo.navigate(address)
-  await reads(bo, ["theirs: Are you there", "theirs: Good night"])
+  await reads(bo, ["theirs: Good morning", "theirs: Are you there", "theirs: Good night"])
   await arrived(ada)
 })
 

@@ -8,9 +8,8 @@ use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
 use serde::{Serialize, Serializer};
 
+use crate::device::Position;
 use crate::key::{Key, Shown};
-use crate::letter::Position;
-use crate::talk::Talk;
 
 /// What the invite gives to both people and to nobody else: 32 random bytes. The talk is named by it, and the page derives
 /// from it where letters go and how they are sealed.
@@ -58,7 +57,7 @@ impl fmt::Debug for Shared {
 /// Where a person's letters go and where those for them come from. The page derives the mailboxes and the keys from it, and
 /// it goes no further than the page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Line {
+pub struct Mail {
     writer: Writer,
     shared: Shared,
     /// The letter that is read on from.
@@ -106,28 +105,50 @@ pub struct Seat {
 }
 
 impl Seat {
+    /// A seat that no letter was read for.
     #[must_use]
-    pub fn line(&self) -> Line {
+    pub fn new(key: Key, shared: Shared, whom: Whom) -> Self {
+        let after = None;
+        Self {
+            key,
+            shared,
+            whom,
+            after,
+        }
+    }
+
+    #[must_use]
+    pub fn mail(&self) -> Mail {
         let writer = match &self.whom {
             Whom::Awaited | Whom::Took(..) => Writer::Inviter,
             Whom::Inviter(_) | Whom::TakenBy(_) => Writer::Answerer,
         };
-        Line {
+        Mail {
             writer,
             shared: self.shared.clone(),
             after: self.after.clone(),
         }
     }
 
-    /// The talk of this person with the owner of `them`, with nothing said. A person who took them says so in it, so
-    /// this word is as certain as the seat.
+    /// Whom this person's letters are for. One who took nobody yet knows no reader, and writes to their own key: the other
+    /// program takes the objects alone.
     #[must_use]
-    pub fn talk(&self, them: &PublicKey) -> Talk {
-        let (genesis, me, them) = (self.shared.genesis(), self.key.clone(), them.clone());
-        match self.whom {
-            Whom::Took(_, how) => Talk::taking(genesis, me, them, how),
-            Whom::Awaited | Whom::Inviter(_) | Whom::TakenBy(_) => Talk::enter(genesis, me, them),
+    pub fn reader(&self) -> &PublicKey {
+        match &self.whom {
+            Whom::Awaited => self.key.public(),
+            Whom::Took(them, _) | Whom::Inviter(them) | Whom::TakenBy(them) => them,
         }
+    }
+
+    /// The state that this one takes the place of, when there is one.
+    #[must_use]
+    pub fn before(&self) -> Option<Self> {
+        let whom = match &self.whom {
+            Whom::Awaited | Whom::Inviter(_) => return None,
+            Whom::Took(..) => Whom::Awaited,
+            Whom::TakenBy(them) => Whom::Inviter(them.clone()),
+        };
+        Some(self.clone().with(whom))
     }
 
     #[must_use]
