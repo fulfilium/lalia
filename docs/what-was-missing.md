@@ -823,8 +823,9 @@ reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
 
 ### 61. The head of a writing page hides the top of a fold's ring
 
-*Served in part by [prosopon#186](https://github.com/fulfilium/prosopon/pull/186): the ring is clear of the fold's words
-and mark, where before it was drawn over both. On the talk's page its top side is hidden.*
+*Served by [prosopon#186](https://github.com/fulfilium/prosopon/pull/186) and
+[prosopon#187](https://github.com/fulfilium/prosopon/pull/187): the ring has all its sides, and is clear of the fold's
+words and mark.*
 
 - **Cost:** "Leave this talk" with the keyboard has a ring with no top.
 - **Wanted:** a ring round the fold, with all its sides, that touches neither its words nor its mark.
