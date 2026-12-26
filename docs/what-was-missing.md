@@ -259,6 +259,48 @@ scene sends a second message while the first is held.*
 - **Did:** nothing. The page shows what the library does.
 - **Would serve:** an effect that the press does not wait for, such as a post that a program says is nobody's to await.
 
+### 63. A page of shared state cannot stand inside another program
+
+- **Cost:** 137 lines, most of what the chat still has of its own syncing.
+- **Wanted:** a program whose state is a sum, with the library's page of the talk in the case that has a seat. A talk begins
+  while the program runs, and a `Paged` begins with its store.
+- **Looked:** `viewtree::page`. `Model::known` and `Paged::update` are public. What reads an input into its message is not
+  (`Input::heard`, `Reply::stored`, `holder`), and neither is a map over `Subs`.
+- **Did:** `app.rs` has a slot and a source of two cases, reads each input again, and hands the messages on. `talk.rs` has a
+  view that nothing draws, because a page must have one.
+- **Would serve:** a value `page::Inner<Talk>` with `start(store)`, `step(msg)` and `known()`, for a page without a view;
+  `Subs::map(slot, source)`; and one function that reads an input into the inner page's message or hands it back. Its law:
+  the page inside the sum does what it does alone.
+
+### 64. A page does not say what it knows of its holders
+
+- **Cost:** 91 lines that listen beside the page.
+- **Wanted:** "No connection", "Not sent." and "This phone could not keep that", in the chat's words.
+- **Looked:** `KnownPart::reach` is one word for all holders. `Running::unkept` is private, and has the host's words where
+  `Keeping` had the kind. `Paged::view` always draws the library's own line at the foot.
+- **Did:** `Network::after` and `Model::device` read the same answers a second time, and the chat draws the page itself.
+- **Would serve:** for each holder `Here`, `Away` or `Refused { words }`, the kind of a refused keep, and a page that may draw
+  its own foot.
+
+### 65. A page's own facts have no place beside its store
+
+- **Cost:** 86 lines.
+- **Wanted:** the seat and the place in the mailbox kept in one write with what a letter brought, and asked for again when the
+  device refused them, as the talk's objects are.
+- **Looked:** `line.kept` keeps what the shelf says and nothing else, and replaces nothing.
+- **Did:** `Effect::Keep` for the two, and `Model::device` asks for the seat again once the device takes something.
+- **Would serve:** things of the page's own in the device's letter, one of which can take the place of another.
+
+### 67. What a line says first after each letter is not news
+
+- **Cost:** a wrapper of 19 lines. Without it a message from the other person moved the page while its reader was further up,
+  and nothing told of it. Two browser scenes found that.
+- **Wanted:** a message that is told as "1 new".
+- **Looked:** the source of a holder starts again when its letter changes, and the host takes the first thing that a source says
+  for the page's load.
+- **Did:** `Spoken` in `app.rs` says that what a line brings is news. It goes when the library says so.
+- **Would serve:** that a line's later words are news, also when its source has started again. The library is making this.
+
 ## What cost a file
 
 A piece that names nothing of this chat, and that the next application would write again.
@@ -533,6 +575,38 @@ it for `//?again` to see it.*
   `try`, and the process ends.
 - **Did:** corrected the address in the scene.
 - **Would serve:** the parse inside the `try`, answered with 400.
+
+### 66. A line waits for each letter, and does not say which was refused
+
+- **Cost:** a limit of time in `mail.ts`, and "Not sent." under more messages than the relay refused.
+- **Wanted:** a message that leaves while an earlier request hangs, and a refusal that names its letter.
+- **Looked:** `line.ts`. It posts one letter at a time with no limit. A refusal comes without its things, and closes the stream,
+  so a phone whose letters are refused hears nothing until the line opens again.
+- **Did:** gives a request up after 5 seconds, and later for a large letter.
+- **Would serve:** a line that posts what is new while a letter is under way, a stream that a refusal leaves open, and
+  `Line::Refused { things, words }`.
+
+### 68. A page breaks where a write has no time, and a shelf can fail to begin
+
+- **Cost:** a check of the press's instant that the library makes again, and a page for a talk that could not begin.
+- **Wanted:** an instant past the calendar refused, with the words still in the box.
+- **Looked:** `Running::update` ends the page for good when `seal` fails. `Shelf::new` fails where a vocabulary is refused, and
+  this one cannot be.
+- **Did:** `Room::say` checks first, and `Stands::Broke` shows the library's words.
+- **Would serve:** an act that is refused and leaves the page as it was, and a `Shelf::new` without a `Result` for a vocabulary
+  that is always admitted.
+
+### 69. Each answer of a holder costs a copy of the talk
+
+- **Cost:** time. At 1,000 messages the shelf's copy takes 3.6 ms, its letters 1.6 ms, its own writes 1.0 ms and this
+  program's reading 0.6 ms (native, release build, middle of nine). One message that comes now makes three steps: it is heard,
+  the device took it, the relay took the answer. I have not measured it in a browser.
+- **Wanted:** a step that costs what it changes.
+- **Looked:** `Paged::update` copies the replica before each answer, so that a failed one leaves it as it was. Then it reads
+  every part and makes every letter again.
+- **Did:** the box is no part of the page, so a typed character asks the store for nothing.
+- **Would serve:** an answer that changes nothing until it is known to be good, and letters that are made again only for the
+  holder that the answer touched.
 
 ## What cost some lines
 

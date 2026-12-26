@@ -39,8 +39,8 @@ Four of four parts: two people meet, write to each other over a relay, and each 
   they are within those sizes, which two mailboxes belong to one address on the network, and that address. It can also keep
   a message back, or lose it.
 - **Nobody can lose a message for you without a sign.** The page says "Arrived" under a message when the other
-  person's program has signed that it holds that one and all that you wrote before it. Until then your program sends it again when either of the two
-  connects or writes.
+  person's program has signed that it holds that one and all that you wrote before it. Until then your program sends it
+  again each time that one of the two connects.
 - **Nobody can stand between you two without a sign.** When you are in one room, each camera reads the other phone, and
   that is enough. When you are not, the invite could be changed on its way. So the person who invited types the numbers
   that the other reads aloud, and the other says whether the talk opened. Each talk stays shut until its own person has
