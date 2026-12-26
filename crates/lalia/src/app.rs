@@ -90,7 +90,9 @@ pub struct Model {
     pub stage: Stage,
     /// The greatest state of the seat that the device has.
     kept: Option<Kept>,
-    /// What the device last said of a keep.
+    /// How far the mailbox was read, until the device has all that the letters brought.
+    read: Option<Position>,
+    /// Whether the device has everything, or why it refused the last keep.
     pub keeping: Keeping,
 }
 
@@ -350,28 +352,12 @@ impl Model {
         said.into_iter().collect()
     }
 
-    /// The device answered the library's page. That page keeps the talk and not the seat, so a seat that was refused goes
-    /// again here, once there is room.
-    fn device(&mut self, heard: &Heard<Line>) -> Vec<Effect> {
-        match heard {
-            // Its answer does not say why. A browser that keeps nothing has said so of the seat.
-            Heard::Refused(_) if self.kept.is_some() => self.refused(Keeping::NoRoom),
-            Heard::Took(Line::Took { .. }) if self.keeping != Keeping::Kept => {
-                if self.kept == self.stage.seat() {
-                    self.keeping = Keeping::Kept;
-                }
-                let seat = self.stage.room().map(|room| &room.seat);
-                let seat = seat.filter(|_| self.keeping != Keeping::Kept);
-                seat.map(keep).into_iter().collect()
-            }
-            Heard::Took(_) | Heard::Refused(_) | Heard::Unreached | Heard::Online => Vec::new(),
-        }
-    }
-
     fn hear(&mut self, holder: Holder, heard: Heard<Line>) -> Vec<Effect> {
-        let effects = match holder {
-            Holder::Device => self.device(&heard),
-            Holder::Other(_) => {
+        let effects = match (&holder, &heard) {
+            // Its words do not name a kind. A browser that keeps nothing has said so of the seat, which goes first.
+            (Holder::Device, Heard::Refused(_)) => self.refused(Keeping::NoRoom),
+            (Holder::Device, Heard::Took(_) | Heard::Unreached | Heard::Online) => Vec::new(),
+            (Holder::Other(_), _) => {
                 self.network = self.network.after(&heard);
                 Vec::new()
             }
@@ -396,27 +382,12 @@ impl Model {
         Vec::new()
     }
 
-    /// Keeps how far the mailbox was read, but not past a letter that the device had no room for.
-    fn delivered(&mut self, Delivered { read, unopened }: Delivered) -> Vec<Effect> {
-        let Some(room) = self.stage.room_mut() else {
-            return Vec::new();
-        };
-        room.unopened += unopened;
-        let read = (self.keeping == Keeping::Kept).then(|| Effect::Keep {
-            ask: Ask::Read,
-            whose: Whose::Outside,
-            instead: Vec::new(),
-            roots: vec![Thing::from(Fact::Read(read)).into()],
-        });
-        read.into_iter().collect()
-    }
-
     /// The words leave the box once they are said, and the caret stays in it.
     fn send(&mut self, pressed: Moment) -> Vec<Effect> {
         let Some(room) = self.stage.room_mut() else {
             return Vec::new();
         };
-        let Ok(words) = room.words() else {
+        let (Stands::Talking(_), Ok(words)) = (room.stands(), room.words()) else {
             return Vec::new();
         };
         let focus = Effect::Focus {
@@ -500,8 +471,9 @@ impl Model {
                     room.look();
                 }
             }
-            Msg::Answered(Ask::Seat, Keeping::Kept) => self.keeping = Keeping::Kept,
-            Msg::Answered(Ask::Seat, why) => return self.refused(why),
+            Msg::Answered(Ask::Seat, why @ (Keeping::NoRoom | Keeping::Barred)) => {
+                return self.refused(why);
+            }
             // A device that has forgotten starts the page again itself, so only a refusal is left to show.
             Msg::Answered(Ask::Forget, Keeping::NoRoom | Keeping::Barred) => {
                 if let Stage::Left(left) = &self.stage {
@@ -511,21 +483,46 @@ impl Model {
                     return vec![Effect::Toast { words, kind }];
                 }
             }
-            // A letter whose place was not kept is read again.
-            Msg::Answered(Ask::Forget, Keeping::Kept) | Msg::Answered(Ask::Read, _) => {}
+            // What the device has comes as `Added`. A letter whose place was not kept is read again.
+            Msg::Answered(Ask::Seat | Ask::Forget, Keeping::Kept) | Msg::Answered(Ask::Read, _) => {
+            }
             Msg::Added(held) => return self.added(held),
-            Msg::Delivered(delivered) => return self.delivered(delivered),
+            Msg::Delivered(Delivered { read, unopened }) => {
+                if let Some(room) = self.stage.room_mut() {
+                    room.missed(unopened);
+                    self.read = Some(read);
+                }
+            }
             Msg::Talk(holder, heard) => return self.hear(holder, heard),
         }
         Vec::new()
     }
 
-    /// Steps the page, and keeps the seat when it is another one than `was`.
-    fn sat(&self, was: Option<&Kept>, effects: Vec<Effect>) -> Vec<Effect> {
-        let room = self.stage.room();
-        let sits = room.filter(|room| Some(&Kept::from(&room.seat)) != was);
-        let kept = sits.map(|room| keep(&room.seat));
-        kept.into_iter().chain(effects).collect()
+    /// Whether the device has the seat that stands. Until then the talk is not kept, so no device has a talk with no seat.
+    fn sits(&self) -> bool {
+        self.kept == self.stage.seat()
+    }
+
+    /// Keeps what this program keeps itself: the seat, when `asks` says that it goes now, and how far the mailbox was read,
+    /// once the device has all that the letters brought.
+    fn keeps(&mut self, asks: bool) -> Vec<Effect> {
+        let Some(room) = self.stage.room() else {
+            return Vec::new();
+        };
+        if !self.sits() {
+            return asks.then(|| keep(&room.seat)).into_iter().collect();
+        }
+        if !room.is_kept() {
+            return Vec::new();
+        }
+        self.keeping = Keeping::Kept;
+        let read = self.read.take().map(|read| Effect::Keep {
+            ask: Ask::Read,
+            whose: Whose::Outside,
+            instead: Vec::new(),
+            roots: vec![Thing::from(Fact::Read(read)).into()],
+        });
+        read.into_iter().collect()
     }
 }
 
@@ -544,34 +541,35 @@ impl Program for Lalia {
             Device::Empty(_) => None,
             Device::Talk(seat, _) => Some(Kept::from(&**seat)),
         };
-        let model = Model {
+        let mut model = Model {
             address: flags.address,
             network: Network::Here,
             fold: None,
             stage: open(flags.device, flags.link),
-            kept: kept.clone(),
+            kept,
+            read: None,
             keeping: Keeping::Kept,
         };
-        let effects = model.sat(kept.as_ref(), Vec::new());
+        let effects = model.keeps(true);
         (model, effects)
     }
 
     fn update(model: &mut Model, msg: Msg) -> Vec<Effect> {
-        let was = model.stage.seat();
+        // A seat goes when it is new, and one that was refused goes again with the next message.
+        let (was, sends) = (model.stage.seat(), matches!(msg, Msg::Send(_)));
         let effects = model.step(msg);
-        model.sat(was.as_ref(), effects)
+        let kept = model.keeps(sends || was != model.stage.seat());
+        kept.into_iter().chain(effects).collect()
     }
 
     fn view(model: &Model) -> Node<Msg> {
         view::page(model)
     }
 
-    /// My messages that have not arrived, while the relay takes them. A letter that says that one has arrived answers me,
-    /// and so does the relay that refuses one, so neither is held back as news that would move the page.
+    /// What I wrote that has not arrived. A letter that says that something has arrived answers me, so it is not held back as
+    /// news that would move the page.
     fn unanswered(model: &Model) -> BTreeSet<ObjectKey> {
-        let room = model.stage.room();
-        let room = room.filter(|_| model.network != Network::Refused);
-        room.map(Room::going).unwrap_or_default()
+        model.stage.room().map(Room::going).unwrap_or_default()
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Sub> {
@@ -584,7 +582,12 @@ impl Program for Lalia {
         if let Some(room) = model.stage.room()
             && let Some(talk) = room.talk()
         {
-            for (slot, source) in Paged::<Talk>::subscriptions(talk).iter() {
+            let talk = Paged::<Talk>::subscriptions(talk);
+            let sits = model.sits();
+            let lines = talk.iter();
+            let lines =
+                lines.filter(|(slot, _)| sits || **slot != page::Slot::Store(Holder::Device));
+            for (slot, source) in lines {
                 let (mail, source) = (room.seat.mail(), source.clone());
                 subs = subs.with(Slot::Talk(slot.clone()), Sub::Talk { mail, source });
             }

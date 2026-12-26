@@ -278,7 +278,8 @@ scene sends a second message while the first is held.*
 - **Wanted:** "No connection", "Not sent." and "This phone could not keep that", in the chat's words.
 - **Looked:** `KnownPart::reach` is one word for all holders. `Running::unkept` is private, and has the host's words where
   `Keeping` had the kind. `Paged::view` always draws the library's own line at the foot.
-- **Did:** `Network::after` and `Model::device` read the same answers a second time, and the chat draws the page itself.
+- **Did:** `Network::after` and `Model::hear` read the same answers a second time, and the chat draws the page itself. A
+  refusal of the device is told as "no room", because its words do not name the kind.
 - **Would serve:** for each holder `Here`, `Away` or `Refused { words }`, the kind of a refused keep, and a page that may draw
   its own foot.
 
@@ -288,8 +289,22 @@ scene sends a second message while the first is held.*
 - **Wanted:** the seat and the place in the mailbox kept in one write with what a letter brought, and asked for again when the
   device refused them, as the talk's objects are.
 - **Looked:** `line.kept` keeps what the shelf says and nothing else, and replaces nothing.
-- **Did:** `Effect::Keep` for the two, and `Model::device` asks for the seat again once the device takes something.
-- **Would serve:** things of the page's own in the device's letter, one of which can take the place of another.
+- **Did:** `Effect::Keep` for the two, in an order: the seat, then the talk, whose line to the device starts only then, and
+  the place once the device has everything. My first order lost an offer, and a seat, when the page closed in between.
+- **Would serve:** things of the page's own in the device's letter, one of which can take the place of another. What I would
+  have liked to write, and nothing else for the seat and the place:
+
+  ```rust
+  /// What this page keeps beside its store. The library keeps what the device lacks of it, in one write with the store's.
+  fn beside(room: &Room) -> Vec<Root> {
+      let mut facts = vec![Fact::Seat(Kept::from(&room.seat)).instead_of(room.seat.before())];
+      facts.extend(room.read.clone().map(Fact::Read).map(Root::from));
+      facts
+  }
+  ```
+
+  `Model::kept`, `Model::read`, `keep`, `keeps`, `sits` and the asks `Seat` and `Read` would go. The law: what the
+  device has is what the page has, less what it has refused, for both kinds of things alike.
 
 ### 67. What a line says first after each letter is not news
 
@@ -578,7 +593,7 @@ it for `//?again` to see it.*
 
 ### 66. A line waits for each letter, and does not say which was refused
 
-- **Cost:** a limit of time in `mail.ts`, and "Not sent." under more messages than the relay refused.
+- **Cost:** a limit of time in `mail.ts`, and "Not sent." that can no longer stand under the message that it is about.
 - **Wanted:** a message that leaves while an earlier request hangs, and a refusal that names its letter.
 - **Looked:** `line.ts`. It posts one letter at a time with no limit. A refusal comes without its things, and closes the stream,
   so a phone whose letters are refused hears nothing until the line opens again.
@@ -592,7 +607,8 @@ it for `//?again` to see it.*
 - **Wanted:** an instant past the calendar refused, with the words still in the box.
 - **Looked:** `Running::update` ends the page for good when `seal` fails. `Shelf::new` fails where a vocabulary is refused, and
   this one cannot be.
-- **Did:** `Room::say` checks first, and `Stands::Broke` shows the library's words.
+- **Did:** `Room::say` checks first, and `Stands::Broke` shows the library's words. It cannot check the instant that the shelf
+  makes a millisecond after the last message, so a message at the end of the year 9999 still ends the page at the next.
 - **Would serve:** an act that is refused and leaves the page as it was, and a `Shelf::new` without a `Result` for a vocabulary
   that is always admitted.
 
@@ -799,8 +815,8 @@ talk for each root. `Shelf::by` for some names alone, those that `seal` answers,
 
 ### 52. A talk asks what "Try again" does where nobody refuses
 
-*Overtaken: the relay can refuse a letter, and the chat had not heard it, because the page read each status below 500 as
-taken. A message of a refused letter now says "Not sent.", and "Try again" sends it.*
+*Open again: the relay refuses a letter and not one message, so the foot of the talk says "Not sent." once, and no message
+is marked. The argument is asked for all the same.*
 
 - **Cost:** a message that is never sent, and a comment that says so.
 - **Wanted:** `talk` for messages that nobody judges.

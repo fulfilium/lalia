@@ -127,9 +127,9 @@ nothing moves at the first letter.
 | Just tapped | The message stands in the talk, the box is empty with the caret in it, and the talk shows its end. |
 | On its way | The message stands as it did, with nothing under it. "Send" takes the next one at once, and it leaves when the relay has answered for this one. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
-| Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The line goes when a later message was kept, because all that waits is kept with it. |
+| Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
-| Refused by the relay | Under each message that has not arrived: "Not sent.", and "Try again", which sends the oldest of them, as far as one letter goes. The marks go at the press, and come back if the relay refuses again. The page also tries again by itself, and the marks go when the relay takes a letter. |
+| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". The line goes at the press, and comes back if the relay refuses again. The page also tries again by itself, and the line goes when the relay takes a letter. |
 | Refused by this phone | When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
 | Done | "Arrived" under the last message that got there with all that was written before it. No later one says "Arrived" while an earlier one has not. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
@@ -184,8 +184,8 @@ device   = a set of things: each state that the seat had, how far the mailbox wa
   secret and their root. No letter can write it. Only a link that a person opened, or numbers that a person typed, can
   take a root, and a root that was taken is never replaced.
 - **An answer needs no message of its own.** The program that answers registers its key in the talk, as every writer
-  does, and tells its letter. The program that invited reads the roots that offer themselves out of that letter. It
-  keeps none of them until one is taken.
+  does, and tells its letter. The program that invited reads the roots that offer themselves out of that letter. Each is a claim, and
+  changes nobody's seat.
 - **Being taken is a word that the inviter signs.** It names the root that they took, and how they knew it. "I was taken"
   and "this invite was already used" both follow from that one object, so whoever else registers decides nothing. The
   object is made from the seat, and the same seat makes the same object, so nothing about it is stored beside the seat.
@@ -244,8 +244,7 @@ one letter typed in the box. "A slow phone" is the same machine with the browser
 Half a second is felt, so three things changed here. The module is built for speed and not for size (1,013 KB, where
 it was 739 KB, before the server's compression). The list of messages was one `lazy` part of the page, so a letter
 typed does not draw it again. And a message that I wrote was added to the reading by hand. The library's `Proof::grow`
-then proved the new objects alone, for my message and for a letter, so that shortcut went. It is back since the talk stands
-on the library's shelf (entry 51). The shelf now keeps its proofs, and the shortcut saves less than a millisecond. Since the library keeps
+then proved the new objects alone, for my message and for a letter, so that shortcut went. Since the library keeps
 the talk in the browser's database, opening this talk takes 0.6 s where it took 0.4 s on the same machine, and 1.7 s
 where it took 1.3 s on a slow phone. Writing takes as long as before. Without the shortcut writing one more message
 took 165 ms on a slow phone, where it took 135 ms, and otherwise about 35 ms, as before. Since a press carries its
@@ -486,10 +485,9 @@ of what that holder is not known to have, and its line posts one letter at a tim
   again when either of the two connects.
 - After that a letter brings only what is new. A letter that the relay took and lost waits until a line opens.
 - A line that was refused, or not reached, opens again after about 5 seconds, or when the browser is online, or when the
-  person presses "Try now" or "Try again".
+  person presses "Try now".
 - A request that nobody answers is given up after 5 seconds, and later for a large letter (`web/page/mail.ts`).
-- After a refusal "Not sent." stands under each message that has not arrived, until the relay takes a letter or the person
-  presses. The line does not say which letter was refused.
+- The relay refuses a letter and not one message, so "Not sent." is said once, at the foot, while a message of mine waits.
 
 **Who else writes.** A report is signed for one reader. One that is for me and not from the person I took is answered from
 that report alone, and nothing of it is kept. That is how another phone learns that the invite was used. A report
@@ -507,8 +505,9 @@ keeps what the device lacks, sends what the other program lacks, and says of eac
   are for their own key. When somebody is taken, a new talk begins from the new seat, and fetches from the other program
   what it lacks.
 - **This program keeps two things itself:** the seat, and the place in the mailbox. Neither is an object of the talk. The
-  place is kept after the letters were handed to the talk, and not while the device refuses. It can be kept where a letter
-  was not, when the page closes in between; the other program then sends that again at the next opening.
+  seat goes first, and the talk is not kept before the device has it, so no device has a talk with no seat. The place goes
+  last, once the device has all that the letters brought, because what a phone has once said that it has is not sent to it
+  again by itself. A page that closes in between reads some letters twice, which changes nothing.
 - **What the device keeps has the form it had.** A talk that an older build kept opens as it was.
 - **Time.** In a talk of 1,000 messages a typed character takes 5 ms, my own message 16 ms, a letter that brings one 32 ms,
   and each answer of the device or the relay about 27 ms (native, release build, middle of nine, one run). The build

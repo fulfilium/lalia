@@ -12,8 +12,8 @@ use prosopon::{Effect, Thing};
 
 mod people;
 use people::{
-    Phone, ada, bo, genesis, hears, is_late, is_talking, keeps, key, meet, posts, room, said,
-    seated, shared, started, writes,
+    Phone, ada, asks, bo, does, genesis, hears, is_late, is_talking, keeps, key, meet, posts, room,
+    said, seated, shared, started, writes,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -60,20 +60,40 @@ fn the_device_holds_one_state_of_a_seat() {
         let mut device = Vec::new();
         let mut ada = phone(empty(ada()), None);
         let invites = ada.own(Msg::Invite).effects;
-        keeps(&mut ada, &mut device, &invites);
+        does(&mut device, &invites);
         if heard {
             ada.own(Msg::Added(Held::read(&device)));
         }
         let mut bo = phone(empty(bo()), Some(&shows(&ada)));
         ada.own(Msg::Typed(numbers_of(&people::bo())));
         let taken = hears(&mut ada, posts(&mut bo));
-        keeps(&mut ada, &mut device, &taken);
+        does(&mut device, &taken);
         assert!(is_talking(&ada));
         let seats = device
             .iter()
             .filter(|thing| Held::read(std::slice::from_ref(thing)).seat.is_some());
         assert_eq!(seats.count(), 1);
     }
+}
+
+/// The seat goes first, so no device has a talk with no seat. The place in the mailbox goes last, so none is kept past a
+/// letter that the device lacks: what a phone has once said that it has is not sent to it again by itself.
+#[test]
+fn the_device_has_the_seat_before_the_talk_and_the_letters_before_their_place() {
+    let mut device = Vec::new();
+    let mut ada = phone(empty(ada()), None);
+    let invites = ada.own(Msg::Invite).effects;
+    assert_eq!(asks(&ada).len(), 0);
+    does(&mut device, &invites);
+    ada.own(Msg::Added(Held::read(&device)));
+    let mut bo = phone(empty(bo()), Some(&shows(&ada)));
+    hears(&mut ada, posts(&mut bo));
+    let place = r#"{"read":"1001-a","unopened":0}"#;
+    let place = prodrome_json::from_str(place).expect("a delivery");
+    assert_eq!(ada.own(Msg::Delivered(place)).effects, []);
+    keeps(&mut ada, &mut device, &Vec::new());
+    assert!(Held::read(&device).read.is_some());
+    assert_eq!(asks(&ada).len(), 0);
 }
 
 #[test]
@@ -220,9 +240,12 @@ fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
     let (_, mut bo) = invited();
     let mut ada = phone(seated(ada(), took_by_sight(), Vec::new()), None);
     meet(&mut ada, &mut bo);
-    let mut device = Vec::new();
+    let (inviter, taker) = (Whom::Inviter, Whom::TakenBy);
+    let [inviter, taker] = [inviter, taker].map(|whom| whom(people::ada().public().clone()));
+    let sat = Fact::Seat(Kept::from(&Seat::new(people::bo(), shared(), taker)));
+    let mut device = vec![sat.into()];
     keeps(&mut bo, &mut device, &Vec::new());
-    let inviter = Whom::Inviter(people::ada().public().clone());
+    device.remove(0);
     let (page, first) = started(seated(people::bo(), inviter, device), None);
     assert!(is_talking(&page));
     assert!(matches!(first[..], [Effect::Keep { .. }]));

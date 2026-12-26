@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "each test uses a part")]
 
 use lalia::app::{Lalia, Msg, Stage, Sub};
+use lalia::device::Held;
 use lalia::flags::{Device, Flags};
 use lalia::key::Key;
 use lalia::meeting::{Link, Seat, Shared, Whom};
@@ -163,15 +164,28 @@ pub fn meet(one: &mut Phone, other: &mut Phone) -> Vec<Thing> {
     panic!("the exchange did not end");
 }
 
-/// The device does `effects`, and keeps what the talk asks it to.
-pub fn keeps(phone: &mut Phone, device: &mut Vec<Thing>, effects: &Effects) {
+/// The device does `effects`.
+pub fn does(device: &mut Vec<Thing>, effects: &Effects) {
     for effect in effects {
         if let Effect::Keep { roots, instead, .. } = effect {
             device.retain(|thing| !instead.contains(&thing.name()));
             device.extend(roots.iter().map(|root| root.thing.clone()));
         }
     }
-    let things = told(phone, &Holder::Device);
+}
+
+/// The device does `effects` and says so, and then keeps what the talk asks it to.
+pub fn keeps(phone: &mut Phone, device: &mut Vec<Thing>, effects: &Effects) {
+    does(device, effects);
+    let then = phone.own(Msg::Added(Held::read(device))).effects;
+    does(device, &then);
+    let things = asks(phone);
     device.extend(things.clone());
-    line(phone, Holder::Device, Line::Took { things });
+    let then = line(phone, Holder::Device, Line::Took { things });
+    does(device, &then);
+}
+
+/// What the talk asks the device to keep.
+pub fn asks(phone: &Phone) -> Vec<Thing> {
+    told(phone, &Holder::Device)
 }

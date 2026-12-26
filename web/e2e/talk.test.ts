@@ -249,24 +249,27 @@ scene("\"Send\" takes the next message while the last one is on its way, and eac
   await arrived(ada)
 })
 
-const refused = `[...document.querySelectorAll(".prosopon-said .prosopon-message")].map(it => it.querySelector(".prosopon-under").textContent.startsWith("Not sent."))`
-const refusals = (who: Page, marks: readonly boolean[]): Promise<void> => shows(who, refused, marks)
-
-scene("a message that the relay will not take says so under it, and \"Try again\" sends it", async () => {
+scene("the relay will not take a message, the foot of the talk says so, and \"Try now\" sends it", async () => {
   await meet()
+  await write(ada, "Good morning")
+  await arrived(ada)
+  // The relay takes this one, and nobody is there to hear it.
   await bo.navigate("about:blank")
-  await ada.refuseRequests([RELAY], "the relay will not take it")
   await write(ada, "Are you there")
+  await stands(ada, ["Arrived", ""])
+  await quiet(ada, "Not sent.")
+  await ada.refuseRequests([RELAY], "the relay will not take it")
   await write(ada, "Good night")
-  await reads(ada, ["mine: Are you there", "mine: Good night"])
-  await refusals(ada, [true, true])
+  await says(ada, "Not sent.")
+  await reads(ada, ["mine: Good morning", "mine: Are you there", "mine: Good night"])
+  await stands(ada, ["Arrived", "", ""])
   await quiet(ada, AWAY)
   await picture("refused", ada)
   await ada.resumeRequests()
-  await act(ada, "Try again")
-  await refusals(ada, [false, false])
+  await act(ada, "Try now")
+  await quiet(ada, "Not sent.")
   await bo.navigate(address)
-  await reads(bo, ["theirs: Are you there", "theirs: Good night"])
+  await reads(bo, ["theirs: Good morning", "theirs: Are you there", "theirs: Good night"])
   await arrived(ada)
 })
 

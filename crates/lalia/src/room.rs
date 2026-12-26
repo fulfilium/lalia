@@ -8,7 +8,7 @@ use prodrome::fpl::datetime_of;
 use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
 use prosopon_store::signed::person;
-use viewtree::page::{Heard, Model, Msg, Paged};
+use viewtree::page::{Heard, Model, Msg, Paged, Slot, Source, Syncing, Telling};
 use viewtree::state::{Holder, ObjectKey};
 use viewtree::{Moment, Program as _};
 
@@ -160,10 +160,27 @@ impl Room {
     pub fn hear(&mut self, holder: Holder, heard: Heard<Line>) {
         if let (Holder::Other(_), Heard::Took(Line::Heard { things })) = (&holder, &heard) {
             let reads = |thing: &Thing| thing.text().is_ok_and(|it| Letter::parse(it).is_ok());
-            self.unopened += things.iter().filter(|thing| !reads(thing)).count();
+            self.missed(things.iter().filter(|thing| !reads(thing)).count());
         }
         self.step(Msg::Store(holder, heard));
         self.sit();
+    }
+
+    /// So many letters could not be opened. Before the talk there is no message to miss.
+    pub fn missed(&mut self, letters: usize) {
+        if let Stands::Talking(_) = self.stands() {
+            self.unopened += letters;
+        }
+    }
+
+    /// Whether the device has said that it has all of the talk.
+    #[must_use]
+    pub fn is_kept(&self) -> bool {
+        let lines = self.talk().map(Paged::<Talk>::subscriptions);
+        let device = lines
+            .as_ref()
+            .and_then(|lines| lines.get(&Slot::Store(Holder::Device)));
+        matches!(device, Some(Source::Store(Telling { syncing: Syncing::Send { letter, .. }, .. })) if letter.is_empty())
     }
 
     /// Looks for the network now.

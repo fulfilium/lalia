@@ -1,6 +1,5 @@
 //! What a person sees.
 
-use std::collections::BTreeSet;
 use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
@@ -11,9 +10,8 @@ use components::{
 use prodrome::sign::PublicKey;
 use prosopon::Keeping;
 use viewtree::Attr::{Class, Data};
-use viewtree::gap::Mark;
 use viewtree::node::Handler;
-use viewtree::optic::Optic;
+use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
@@ -29,7 +27,7 @@ const AWAY_FIRST: &str = "No connection. The talk opens when it is back.";
 const UNOPENED: &str = "Something arrived that could not be opened, so it was left out. If you miss a message, ask for it.";
 const WRONG: &str = "These are not the numbers of the phone that answered. Ask for them again. If they are still wrong, someone else has answered: stop, and invite again.";
 
-/// Said under a message that the relay would not take.
+/// Said at the foot of the talk while the relay would not take what waits.
 const NOT_SENT: &str = "Not sent.";
 
 /// Said under the last message that the other person's program holds with all before it.
@@ -272,23 +270,19 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
     let (me, going) = (room.seat.key.public(), room.going());
     let mine = read.said.keys().filter(|place| place.root == *me);
-    let going: BTreeSet<&Place> = mine
-        .filter(|place| !going.is_empty() && going.contains(&key_of(place)))
-        .collect();
-    let (first, refused) = (going.first().copied(), model.network == Network::Refused);
+    // Most often none is going, and then no name has to be made.
+    let mut mine = mine.filter(|_| !going.is_empty());
+    let first = mine.find(|place| going.contains(&key_of(place)));
     let messages = talk(
-        &Messages,
-        &Shown {
-            read,
-            refused: if refused { going } else { BTreeSet::new() },
-        },
+        &All::new(),
+        &read.said,
         Answered::In,
         0,
         "Say the first word.",
         &(me, first),
         message,
         Place::row,
-        // "Try again" looks for the relay, and the oldest of what has not arrived goes again, as far as one letter goes.
+        // No message is refused: the relay answers for a letter, and the foot says so.
         |_, ()| Msg::TryNow,
     );
     let another = room.has_another(read).then(|| {
@@ -309,6 +303,7 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
         unopened,
         loss(keeping),
         away(model.network, words),
+        refused(model.network, first),
     ]);
     let body = view! { Div [leave, messages] };
     let body = Body::Writing(body, write(room));
@@ -330,11 +325,17 @@ fn loss(keeping: Keeping) -> Option<Page> {
 
 fn away(network: Network, words: &str) -> Option<Page> {
     match network {
-        // What it refused says so itself.
+        // `refused` speaks for what a person wrote, and a meeting has nothing of theirs.
         Network::Here | Network::Refused => None,
         Network::Trying => Some(line("Trying…", [])),
         Network::Away => Some(line(words, [button("Try now", Go::Act(Msg::TryNow))])),
     }
+}
+
+/// The relay would not take the last letter, and a message of mine waits.
+fn refused(network: Network, waits: Option<&Place>) -> Option<Page> {
+    let waits = waits.filter(|_| network == Network::Refused);
+    waits.map(|_| line(NOT_SENT, [button("Try now", Go::Act(Msg::TryNow))]))
 }
 
 /// A page of the first meeting, which needs the network.
@@ -360,35 +361,6 @@ fn write(room: &Room) -> Write<Msg> {
         Err(Unfit::TooLong) => Err(TOO_LONG.to_owned()),
     };
     Write::new(&field, |Typed(words)| Msg::Typed(words), "Send", send)
-}
-
-/// The messages of the open talk, and those that the relay refused.
-struct Shown<'a> {
-    read: &'a Read,
-    refused: BTreeSet<&'a Place>,
-}
-
-struct Messages;
-
-impl Optic<Shown<'_>> for Messages {
-    type Key = Place;
-    type Focus = Words;
-
-    fn keys(&self, shown: &Shown<'_>) -> Vec<Place> {
-        shown.read.said.keys().cloned().collect()
-    }
-
-    fn at<'a>(&self, shown: &'a Shown<'_>, place: &Place) -> Option<&'a Words> {
-        shown.read.said.get(place)
-    }
-
-    fn mark<'a>(&self, shown: &'a Shown<'_>, place: &Place, _now: u64) -> Mark<'a> {
-        if shown.refused.contains(place) {
-            Mark::Refused { words: NOT_SENT }
-        } else {
-            Mark::Quiet
-        }
-    }
 }
 
 /// The message at `place`, to the owner of `me`. "Arrived" speaks for all that they wrote before it too, so none from

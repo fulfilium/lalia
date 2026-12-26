@@ -8,7 +8,9 @@ use viewtree::state::Holder;
 use viewtree::{Covered, Moment, News, Program};
 
 mod people;
-use people::{Phone, hears, line, meet, opens, posts, relay, room, said, see_all, two, writes};
+use people::{
+    Phone, asks, hears, line, meet, opens, posts, relay, room, said, see_all, two, writes,
+};
 
 /// The messages on the page, which may wait behind those of the talk.
 fn shown(page: &Phone) -> Vec<String> {
@@ -170,7 +172,10 @@ fn the_notice_goes_when_nothing_is_unkept() {
     // Nobody is told twice.
     let again = Msg::Talk(Holder::Device, Heard::Refused(String::new()));
     assert_eq!(page.own(again).effects, []);
-    let things = Vec::new();
+    writes(&mut page, "two", 2);
+    says(&mut page, Holder::Device, Heard::Online);
+    assert_eq!(page.model().keeping, Keeping::NoRoom);
+    let things = asks(&page);
     line(&mut page, Holder::Device, Line::Took { things });
     assert_eq!(page.model().keeping, Keeping::Kept);
     // The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
