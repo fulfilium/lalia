@@ -128,8 +128,9 @@ nothing moves at the first letter.
 | On its way | The message stands as it did, with nothing under it. "Send" takes the next one at once, and it leaves when the relay has answered for this one. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
+| Not kept here, because the browser stopped keeping things after the talk began | The same, and "This browser has stopped keeping things. What is new here is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
-| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". The line goes at the press, and comes back if the relay refuses again. The page also tries again by itself, and the line goes when the relay takes a letter. |
+| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". What the other person writes still comes in. The line goes at the press, and comes back if the relay refuses again. It also goes when there is a new letter, which is sent at once. The page also tries again by itself, and the line goes when the relay takes a letter. |
 | Refused by this phone | When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
 | Done | "Arrived" under the last message that got there with all that was written before it. No later one says "Arrived" while an earlier one has not. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
