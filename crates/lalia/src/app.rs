@@ -4,15 +4,13 @@ use std::collections::BTreeSet;
 use std::convert::Infallible;
 
 use prodrome::sign::PublicKey;
-use prodrome_json::{At, FromJson, Refused};
+use prodrome_json::FromJson;
 use prosopon::{Keeping, Line, Never, Politeness, Root, Thing, ToastKind};
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::page::{self, Heard, Paged};
 use viewtree::state::{Holder, ObjectKey};
-use viewtree::{
-    Beside, Frontier, Handle, Kinded, Moment, Node, Program, ReadAt, Scroll, Subs, Whose,
-};
+use viewtree::{Beside, Handle, Kinded, Moment, Node, Program, Scroll, Subs, Whose};
 
 use crate::device::{Fact, Held, Position};
 use crate::flags::{Device, Flags, Fresh};
@@ -608,25 +606,6 @@ fn heard(input: Input<Ask, Stream>) -> Option<Msg> {
     }
 }
 
-/// What a line of the talk said. The source of a holder starts anew with each letter to it, and the host takes the first
-/// that a source says for the page's load. A line says what is new, also first, so a message that it brings is news.
-pub struct Spoken(page::Reply<viewtree::node::Never>);
-
-impl FromJson for Spoken {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        at.read().map(Self)
-    }
-}
-
-impl Frontier for Spoken {
-    fn at(&self) -> ReadAt {
-        match self.0.at() {
-            ReadAt::Unsaid => ReadAt::News,
-            said @ (ReadAt::Unread | ReadAt::Own | ReadAt::News | ReadAt::State { .. }) => said,
-        }
-    }
-}
-
 impl Hosted for Lalia {
     type Told = prosopon::Effect<Handle, Never, Never>;
     fn told(effect: Effect, mut ask: impl FnMut(Slot) -> Handle) -> Self::Told {
@@ -643,9 +622,9 @@ impl Hosted for Lalia {
         }
     }
 
-    type Reply = Spoken;
+    type Reply = page::Reply<viewtree::node::Never>;
     fn reply(
-        Spoken(reply): Spoken,
+        reply: Self::Reply,
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {

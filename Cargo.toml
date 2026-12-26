@@ -10,12 +10,12 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # One revision of Prosopon, the one `flake.nix` pins. The Prodrome is the one that it is built with.
-components = { git = "https://github.com/fulfilium/prosopon", rev = "7c6a5786c49fbaa160cc9ce5202528d6970a734b" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "7c6a5786c49fbaa160cc9ce5202528d6970a734b" }
-prosopon_store = { package = "prosopon-store", git = "https://github.com/fulfilium/prosopon", rev = "7c6a5786c49fbaa160cc9ce5202528d6970a734b" }
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "7c6a5786c49fbaa160cc9ce5202528d6970a734b", features = ["host"] }
-prodrome = { package = "prosopon-prodrome", git = "https://github.com/fulfilium/prosopon", rev = "7c6a5786c49fbaa160cc9ce5202528d6970a734b" }
-prodrome_json = { package = "prosopon-prodrome-json", git = "https://github.com/fulfilium/prosopon", rev = "7c6a5786c49fbaa160cc9ce5202528d6970a734b" }
+components = { git = "https://github.com/fulfilium/prosopon", rev = "a794a69094d14b40de59d1b08c766fbf745c258b" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "a794a69094d14b40de59d1b08c766fbf745c258b" }
+prosopon_store = { package = "prosopon-store", git = "https://github.com/fulfilium/prosopon", rev = "a794a69094d14b40de59d1b08c766fbf745c258b" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "a794a69094d14b40de59d1b08c766fbf745c258b", features = ["host"] }
+prodrome = { package = "prosopon-prodrome", git = "https://github.com/fulfilium/prosopon", rev = "a794a69094d14b40de59d1b08c766fbf745c258b" }
+prodrome_json = { package = "prosopon-prodrome-json", git = "https://github.com/fulfilium/prosopon", rev = "a794a69094d14b40de59d1b08c766fbf745c258b" }
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }

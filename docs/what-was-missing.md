@@ -308,13 +308,16 @@ scene sends a second message while the first is held.*
 
 ### 67. What a line says first after each letter is not news
 
-- **Cost:** a wrapper of 19 lines. Without it a message from the other person moved the page while its reader was further up,
-  and nothing told of it. Two browser scenes found that.
+*Served by [prosopon#196](https://github.com/fulfilium/prosopon/pull/196) at `a794a69`: what a holder says after its first
+answer is news, also after a letter. The chat's wrapper of 19 lines is gone.*
+
+- **Cost:** that wrapper. Without it a message from the other person moved the page while its reader was further up, and
+  nothing told of it. Two browser scenes found that.
 - **Wanted:** a message that is told as "1 new".
-- **Looked:** the source of a holder starts again when its letter changes, and the host takes the first thing that a source says
+- **Looked:** the source of a holder starts again when its letter changes, and the host took the first thing that a source says
   for the page's load.
-- **Did:** `Spoken` in `app.rs` says that what a line brings is news. It goes when the library says so.
-- **Would serve:** that a line's later words are news, also when its source has started again. The library is making this.
+- **Did:** said at the edge that what a line brings is news.
+- **Would serve:** that a line's later words are news, also when its source has started again.
 
 ## What cost a file
 
@@ -614,14 +617,17 @@ it for `//?again` to see it.*
 
 ### 69. Each answer of a holder costs a copy of the talk
 
+*Served in part by [prosopon#196](https://github.com/fulfilium/prosopon/pull/196) at `a794a69`: the store is no longer copied.
+An answer of the device takes 18 ms where it took 25 ms. The build before the page took 5 ms.*
+
 - **Cost:** time. At 1,000 messages the shelf's copy takes 3.6 ms, its letters 1.6 ms, its own writes 1.0 ms and this
   program's reading 0.6 ms (native, release build, middle of nine). One message that comes now makes three steps: it is heard,
   the device took it, the relay took the answer. I have not measured it in a browser.
 - **Wanted:** a step that costs what it changes.
-- **Looked:** `Paged::update` copies the replica before each answer, so that a failed one leaves it as it was. Then it reads
+- **Looked:** `Paged::update` copied the replica before each answer, so that a failed one left it as it was. Then it reads
   every part and makes every letter again.
 - **Did:** the box is no part of the page, so a typed character asks the store for nothing.
-- **Would serve:** an answer that changes nothing until it is known to be good, and letters that are made again only for the
+- **Would serve:** letters that are made again only for the
   holder that the answer touched.
 
 ## What cost some lines

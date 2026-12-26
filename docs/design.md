@@ -498,7 +498,7 @@ prints alone (entry 46). A key serves one talk, so a report needs no name of the
 
 ### The talk stands on the library's page of shared state
 
-Since Prosopon `7c6a578` the talk is a page of the library (`viewtree::page`) whose store is the signed shelf. The page
+Since Prosopon `a794a69` the talk is a page of the library (`viewtree::page`) whose store is the signed shelf. The page
 keeps what the device lacks, sends what the other program lacks, and says of each write who has it.
 
 - **Each page that has a seat holds one.** While nobody is taken it holds the keys that register, and the person's letters
@@ -509,9 +509,9 @@ keeps what the device lacks, sends what the other program lacks, and says of eac
   last, once the device has all that the letters brought, because what a phone has once said that it has is not sent to it
   again by itself. A page that closes in between reads some letters twice, which changes nothing.
 - **What the device keeps has the form it had.** A talk that an older build kept opens as it was.
-- **Time.** In a talk of 1,000 messages a typed character takes 5 ms, my own message 16 ms, a letter that brings one 32 ms,
-  and each answer of the device or the relay about 27 ms (native, release build, middle of nine, one run). The build
-  before took 2, 9, 17 and 5 ms (entry 69). The table in part 2 is of an older program.
+- **Time.** In a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,
+  and each answer of the device or the relay about 17 ms (native, release build, middle of nine, the slower of two runs).
+  The build before took 2, 9, 17 and 5 ms (entry 69). The table in part 2 is of an older program.
 
 ### What stays open
 
