@@ -825,7 +825,8 @@ reads it. The scene refuses with `refuseRequests`, and its own `fetch` is gone.*
 
 *Served by [prosopon#186](https://github.com/fulfilium/prosopon/pull/186) and
 [prosopon#187](https://github.com/fulfilium/prosopon/pull/187): with the page at its top, the ring has all its sides,
-and is clear of the fold's words and mark.*
+and is clear of the fold's words and mark. And by [prosopon#188](https://github.com/fulfilium/prosopon/pull/188): in a
+talk that is scrolled, Shift+Tab to the fold brings all of it below the head.*
 
 - **Cost:** "Leave this talk" with the keyboard has a ring with no top.
 - **Wanted:** a ring round the fold, with all its sides, that touches neither its words nor its mark.
