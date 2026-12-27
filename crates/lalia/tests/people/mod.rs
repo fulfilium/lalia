@@ -83,10 +83,6 @@ pub fn talking(stage: &Stage) -> bool {
     matches!(stage, Stage::Seated(room) if matches!(room.stands(), Stands::Talking(_)))
 }
 
-pub fn is_late(phone: &Phone) -> bool {
-    matches!(room(phone).stands(), Stands::Late)
-}
-
 /// The messages in `stage`.
 pub fn said(stage: &Stage) -> Vec<String> {
     let Some(Stands::Talking(read)) = stage.room().map(Room::stands) else {

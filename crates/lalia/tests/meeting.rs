@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use lalia::app::{Ask, Astray, Lalia, Msg, Stage};
+use lalia::app::{Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Position};
 use lalia::flags::{Device, Fresh};
 use lalia::key::Key;
@@ -10,17 +10,19 @@ use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
 use lalia::room::Stands;
 use lalia::talk::name_of;
 use proptest::prelude::*;
-use prosopon::{Effect, Keeping, Thing};
+use prosopon::{Effect, Thing};
 use serde_json::{Value, json};
+use simulator::System;
 use viewtree::Program;
-use viewtree::gap::Unkept;
 use viewtree::host::Host;
 use viewtree::node::On;
 
 mod people;
+use people::world::names::*;
+use people::world::{Code, Relay, Who, open, talks};
 use people::{
-    Phone, ada, asks, bo, does, genesis, hears, is_late, is_talking, keeps, key, meet, posts, room,
-    said, seated, shared, started, writes,
+    Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, posts, room, said,
+    seated, shared, started,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -103,95 +105,123 @@ fn the_device_has_the_seat_before_the_talk_and_the_letters_before_their_place() 
     assert_eq!(asks(&ada).len(), 0);
 }
 
+/// The relay, with every page closed and nothing on any device.
+fn new() -> System<Relay> {
+    System::new(Relay::default())
+}
+
+/// Ada invites, bo opens the invite, and all of it arrives.
+fn offered() -> System<Relay> {
+    new()
+        .run([Open(Ada), Act(Ada, Invites), Open(BoScans(AdasInvite))])
+        .settle()
+}
+
+fn stands(system: &System<Relay>, who: Who) -> Stands<'_> {
+    let room = system.model(who).stage.room().expect("a seat");
+    room.stands()
+}
+
+fn late(system: &System<Relay>, who: Who) -> bool {
+    matches!(stands(system, who), Stands::Late)
+}
+
+/// What the page of `who` says.
+fn page(system: &System<Relay>, who: Who) -> String {
+    Lalia::view(system.model(who)).words()
+}
+
 #[test]
 fn the_camera_reads_the_answer_and_both_are_in_the_talk() {
-    let (_, mut bo) = invited();
-    let awaited = seated(ada(), Whom::Awaited, Vec::new());
-    let mut ada = phone(awaited, Some(&shows(&bo)));
+    let system = offered();
+    // Each code of this test is the one that a page shows.
+    let shown = |code: Code| Some(format!("#{}", code.link()));
+    assert_eq!(system.model(Ada).link(), shown(AdasInvite));
+    assert_eq!(system.model(BoScans(AdasInvite)).link(), shown(BosAnswer));
+    let answered = AdaScans(BosAnswer);
+    let system = system.run([Open(answered)]);
     assert!(
-        matches!(ada.model().stage, Stage::Answered { .. }),
+        matches!(system.model(answered).stage, Stage::Answered { .. }),
         "it waits for a yes"
     );
-    ada.own(Msg::Take);
-    meet(&mut ada, &mut bo);
-    assert!(is_talking(&ada) && is_talking(&bo));
+    let system = system.run([Act(answered, SaysYes)]).settle();
+    assert!(talks(&system, answered) && talks(&system, BoScans(AdasInvite)));
 }
 
 #[test]
 fn the_numbers_open_the_talk_when_they_are_those_of_the_phone_that_answered() {
-    let (mut ada, mut bo) = invited();
     // A stranger who saw the invite answers it too, and first.
-    let mut stranger = phone(empty(key("c")), Some(&shows(&ada)));
-    meet(&mut ada, &mut stranger);
-    ada.own(Msg::Typed(numbers_of(&people::bo())));
-    assert!(!is_talking(&ada), "bo has not answered yet");
-    meet(&mut ada, &mut bo);
-    assert!(is_talking(&ada));
-    meet(&mut ada, &mut bo);
-    assert!(!is_talking(&bo), "the page asks him first");
-    bo.own(Msg::TheirsOpened);
-    assert!(is_talking(&bo));
+    let system = new()
+        .run([Open(Ada), Act(Ada, Invites), Open(CyScans(AdasInvite))])
+        .settle()
+        .run([Act(Ada, TypesTheNumbersOf(Bo))]);
+    assert!(!talks(&system, Ada), "bo has not answered yet");
+    let bo = BoScans(AdasInvite);
+    let system = system.run([Open(bo)]).settle();
+    assert!(talks(&system, Ada));
+    assert!(!talks(&system, bo), "the page asks him first");
+    assert!(talks(&system.run([Act(bo, SaysTheirsOpened)]), bo));
 }
 
 #[test]
 fn an_offer_alone_takes_nobody() {
-    let (mut ada, mut bo) = invited();
-    meet(&mut ada, &mut bo);
+    let system = offered();
     assert!(matches!(
-        room(&ada).stands(),
+        stands(&system, Ada),
         Stands::Inviting { offered: true }
     ));
-    assert!(matches!(room(&bo).stands(), Stands::Answering(_)));
+    assert!(matches!(
+        stands(&system, BoScans(AdasInvite)),
+        Stands::Answering(_)
+    ));
 }
 
 /// The word that another was taken is kept, so the page says it after a reload too.
 #[test]
 fn a_second_phone_finds_the_invite_used_and_the_first_two_are_told() {
-    let (mut ada, mut bo) = invited();
-    let invite = shows(&ada);
-    meet(&mut ada, &mut bo);
-    ada.own(Msg::Typed(numbers_of(&people::bo())));
-    meet(&mut ada, &mut bo);
-    let (mut third, first) = started(empty(key("c")), Some(&invite));
-    meet(&mut ada, &mut third);
-    assert!(is_late(&third));
-    let Stands::Talking(read) = room(&ada).stands() else {
+    let third = CyScans(AdasInvite);
+    let system = offered()
+        .run([Act(Ada, TypesTheNumbersOf(Bo))])
+        .settle()
+        .run([Open(third)])
+        .settle();
+    assert!(late(&system, third));
+    let Stands::Talking(read) = stands(&system, Ada) else {
         panic!("ada is in the talk")
     };
-    assert!(room(&ada).has_another(read));
-    let mut device = Vec::new();
-    keeps(&mut third, &mut device, &first);
-    let held = Held::read(&device);
-    let seat = held.seat.and_then(|seat| seat.read(held.read));
-    let seat = Box::new(seat.expect("a seat"));
-    assert!(is_late(&phone(Device::Talk(seat, device), None)));
+    let room = system.model(Ada).stage.room().expect("a seat");
+    assert!(room.has_another(read));
+    assert!(late(&system.run([Close(third), Open(Cy)]), Cy));
 }
 
 /// Someone in between sends bo their own invite in place of ada's, and takes him at once.
 #[test]
 fn a_changed_invite_opens_no_talk_before_its_reader_says_so() {
-    let mut between = phone(empty(key("c")), None);
-    between.own(Msg::Invite);
-    let mut bo = phone(empty(bo()), Some(&shows(&between)));
-    let numbers = Numbers::of(&genesis(), key("c").public(), people::bo().public());
-    between.own(Msg::Typed(numbers.to_string()));
-    meet(&mut between, &mut bo);
-    meet(&mut between, &mut bo);
-    assert!(is_talking(&between));
-    assert!(matches!(room(&bo).stands(), Stands::Asked(_)));
+    let bo = BoScans(CysInvite);
+    let system = new()
+        .run([Open(Cy), Act(Cy, Invites), Open(bo)])
+        .settle()
+        .run([Act(Cy, TypesTheNumbersOf(Bo))])
+        .settle();
+    assert!(talks(&system, Cy));
+    assert!(matches!(stands(&system, bo), Stands::Asked(_)));
 }
 
 /// The value that only the code of the answer shows is in no letter of either phone, from the invite to the talk.
 #[test]
 fn no_letter_holds_what_the_code_of_the_answer_shows() {
-    let (_, mut bo) = invited();
+    let answered = AdaScans(BosAnswer);
+    let system = offered()
+        .run([Open(answered), Act(answered, SaysYes)])
+        .settle();
+    assert!(talks(&system, BoScans(AdasInvite)));
     let shown = people::bo().shown(&name_of(&genesis())).to_string();
-    assert!(shows(&bo).ends_with(&shown));
-    let mut ada = phone(seated(ada(), took_by_sight(), Vec::new()), None);
-    let letters = meet(&mut ada, &mut bo);
-    assert!(is_talking(&bo) && !letters.is_empty());
+    assert!(BosAnswer.link().to_string().ends_with(&shown));
+    let letters = &system.world().letters;
+    assert!(!letters.is_empty());
     for letter in letters {
-        assert!(!letter.text().expect("a text").contains(&shown));
+        let text = letter.sealed.as_ref().expect("a letter").text();
+        assert!(!text.expect("a text").contains(&shown));
     }
 }
 
@@ -354,42 +384,46 @@ proptest! {
         steps in prop::collection::vec(0..3_usize, 0..8),
         by_sight in any::<bool>(),
     ) {
-        let whom = if by_sight { took_by_sight() } else { took_by_voice() };
-        let mut inviter = phone(seated(ada(), whom, Vec::new()), None);
-        let mut guests = ["b", "c", "d"].map(|digit| {
-            let whom = Whom::Inviter(ada().public().clone());
-            phone(seated(key(digit), whom, Vec::new()), None)
-        });
+        let guests = [BoScans(AdasInvite), CyScans(AdasInvite), DeeScans(AdasInvite)];
+        let take = if by_sight {
+            let answered = AdaScans(BosAnswer);
+            vec![Close(Ada), Open(answered), Act(answered, SaysYes)]
+        } else {
+            vec![Act(Ada, TypesTheNumbersOf(Bo))]
+        };
+        let mut system = offered().run(take).settle();
         for guest in steps.into_iter().chain(0..3) {
-            meet(&mut inviter, &mut guests[guest]);
-            prop_assert!(!is_late(&guests[0]));
-            for other in &guests[1..] {
-                prop_assert!(matches!(room(other).stands(), Stands::Answering(_) | Stands::Late));
+            system = system.run([Open(guests[guest])]).settle();
+            prop_assert!(!late(&system, guests[0]));
+            for &other in guests[1..].iter().filter(|&&other| open(&system, other)) {
+                prop_assert!(matches!(stands(&system, other), Stands::Answering(_) | Stands::Late));
             }
         }
-        prop_assert_eq!(is_talking(&guests[0]), by_sight);
-        prop_assert_eq!(matches!(room(&guests[0]).stands(), Stands::Asked(_)), !by_sight);
-        prop_assert!(is_late(&guests[1]) && is_late(&guests[2]));
+        prop_assert_eq!(talks(&system, guests[0]), by_sight);
+        prop_assert_eq!(matches!(stands(&system, guests[0]), Stands::Asked(_)), !by_sight);
+        prop_assert!(late(&system, guests[1]) && late(&system, guests[2]));
     }
 
     /// Whatever link a person opens and whatever anybody writes, the one who was taken stays the other person.
     #[test]
-    fn nobody_takes_the_place_of_the_one_who_was_taken(who in 0..3_usize, answers in any::<bool>()) {
-        let root = [ada(), bo(), key("c")][who].public().clone();
-        let genesis = genesis();
-        let link = if answers { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } } else { Link::Invite { shared: shared(), inviter: root } };
-        let mut page = phone(seated(ada(), took_by_voice(), Vec::new()), Some(&link.to_string()));
-        page.own(Msg::Take);
-        page.own(Msg::Typed(numbers_of(&key("c"))));
-        page.own(Msg::GoOn);
-        for (other, text) in [(bo(), "bo's"), (key("c"), "a stranger's")] {
-            let whom = Whom::TakenBy(ada().public().clone());
-            let mut other = phone(seated(other, whom, Vec::new()), None);
-            writes(&mut other, text, 1);
-            meet(&mut page, &mut other);
+    fn nobody_takes_the_place_of_the_one_who_was_taken(
+        code in prop::sample::select(&[AdasInvite, BosInvite, CysInvite, AdasAnswer, BosAnswer, CysAnswer][..]),
+    ) {
+        let (bo, stranger, opened) = (BoScans(AdasInvite), CyScans(AdasInvite), AdaScans(code));
+        let system = offered()
+            .run([Act(Ada, TypesTheNumbersOf(Bo))])
+            .settle()
+            .run([Act(bo, SaysTheirsOpened)])
+            .settle()
+            .run([Open(opened), Act(opened, SaysYes), Act(opened, TypesTheNumbersOf(Cy)), Act(opened, GoesOn)])
+            .run([Act(bo, Writes(1, "bo's")), Open(stranger)])
+            .settle()
+            // A stranger's program says that theirs opened, whatever its page shows.
+            .run([Act(stranger, SaysTheirsOpened), Act(stranger, Writes(1, "a stranger's"))])
+            .settle();
+        for page in [Ada, opened] {
+            prop_assert_eq!(said(&system.model(page).stage), ["bo's"]);
         }
-        page.apply();
-        prop_assert_eq!(said(&page.model().stage), ["bo's"]);
     }
 }
 
@@ -451,15 +485,19 @@ fn a_talk_is_named_by_whom_it_is_with() {
 /// A browser that keeps nothing loses the talk. One that kept a seat, and refuses the next one, loses what is new.
 #[test]
 fn a_browser_that_bars_the_page_says_what_is_lost() {
-    let barred = |mut page: Phone| {
-        page.own(Msg::Answered(Ask::Seat, Keeping::Unkept(Unkept::Barred)));
-        Lalia::view(page.model()).words()
-    };
-    let (ada_invites, mut bo) = invited();
-    assert!(barred(ada_invites).contains("This talk is gone"));
-    let mut ada = phone(seated(ada(), Whom::Awaited, Vec::new()), None);
-    ada.own(Msg::Typed(numbers_of(&people::bo())));
-    hears(&mut ada, posts(&mut bo));
-    assert!(is_talking(&ada));
-    assert!(barred(ada).contains("What is new here is gone"));
+    let bars = Device(Ada, Unkept(Barred));
+    let system = new().run([Open(Ada), bars.clone(), Act(Ada, Invites)]);
+    assert!(page(&system, Ada).contains("This talk is gone"));
+    let system = new()
+        .run([
+            Open(Ada),
+            Act(Ada, Invites),
+            bars,
+            Open(BoScans(AdasInvite)),
+        ])
+        .settle()
+        .run([Act(Ada, TypesTheNumbersOf(Bo))])
+        .settle();
+    assert!(talks(&system, Ada));
+    assert!(page(&system, Ada).contains("What is new here is gone"));
 }
