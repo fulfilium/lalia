@@ -176,6 +176,54 @@ proptest! {
     }
 }
 
+/// What `who`'s page has read of what the other person wrote.
+fn from_the_other(system: &System<Relay>, who: Who) -> BTreeSet<String> {
+    let me = who.key().public().clone();
+    // A page that its device was barred to has no seat, and has read nothing.
+    let Some(room) = system.model(who).stage.room() else {
+        return BTreeSet::new();
+    };
+    let read = &room.talk().known().expect("the talk goes on").said.value;
+    let said = read.said.iter().filter(|(place, _)| place.root != me);
+    said.map(|(_, words)| words.as_str().to_owned()).collect()
+}
+
+/// The person writes some words at a second of their clock.
+fn writing() -> impl Strategy<Value = Move<Who, Action, Happens>> {
+    let who = prop::sample::select(&[Who::Ada, Who::Bo] as &'static [_]);
+    let words = prop::sample::select(&["Hi", "Tea?", "At five"] as &'static [_]);
+    (who, 0..50_i64, words)
+        .prop_map(|(who, second, words)| Move::Act(who, Action::Writes(second, words)))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// A device keeps no place past a letter that it lacks: what a page had read of the other person, it reads when it
+    /// opens again and the other person never comes back. The other laws judge what stands once both are back, and then
+    /// the other program sends again what a page lacks.
+    #[test]
+    fn what_a_page_read_it_reads_with_the_other_gone(
+        turns in schedules(&[Who::Ada, Who::Bo], writing(), 40),
+    ) {
+        for (who, other) in [(Who::Ada, Who::Bo), (Who::Bo, Who::Ada)] {
+            let system = System::new(Relay::default()).run(met()).run(turns.clone());
+            if !open(&system, who) {
+                continue;
+            }
+            let had = from_the_other(&system, who);
+            let lost = std::iter::repeat_n(Move::Lose(Parcel::Keep(who)), 8);
+            let alone = [Move::Close(other), Move::Close(who)]
+                .into_iter()
+                .chain(lost)
+                .chain([Move::Back(who), Move::Device(who, Keeping::Kept), Move::Open(who)]);
+            let after = system.run(alone).settle();
+            let has = from_the_other(&after, who);
+            prop_assert!(had.is_subset(&has), "{:?} had {:?} and has {:?}", who, had, has);
+        }
+    }
+}
+
 /// A letter fits in what the relay takes, however its words are printed.
 #[test]
 fn a_talk_that_fits_in_no_letter_crosses_in_many() {

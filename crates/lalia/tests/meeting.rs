@@ -118,7 +118,8 @@ fn a_page_that_closes_between_two_writes_of_an_offer_has_it_when_it_opens_again(
             .run(unwritten(&[Ada, bo], Ada))
             .run(closes_after(written, Ada));
         seats_are_kept(&system);
-        let system = system.run([Open(Ada)]).settle();
+        // The phone that answered is gone, so the offer is on the device or still to be read.
+        let system = system.run([Close(bo), Open(Ada)]).settle();
         assert!(
             matches!(stands(&system, Ada), Stands::Inviting { offered: true }),
             "after {written} writes"
