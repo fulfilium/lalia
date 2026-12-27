@@ -180,6 +180,8 @@ fn a_talk_that_begins_is_not_told_the_place_of_a_letter_that_it_never_heard() {
     let before = room(&ada).seat.id();
     delivers(&mut ada, &before, "1001-a");
     assert_eq!(heard(&ada), std::slice::from_ref(&before));
+    let mut device = Vec::new();
+    keeps(&mut ada, &mut device);
     ada.own(Msg::Typed(numbers_of(&people::bo())));
     hears(&mut ada, posts(&mut bo));
     assert!(is_talking(&ada));
@@ -188,6 +190,9 @@ fn a_talk_that_begins_is_not_told_the_place_of_a_letter_that_it_never_heard() {
     assert_eq!(json!(room(&ada).mail)["after"], Value::Null);
     let talk = room(&ada).seat.id();
     assert!(!heard(&ada).contains(&talk));
+    // The page that opens on the device has the place of the talk before, and reads this talk's mailbox from the start.
+    keeps(&mut ada, &mut device);
+    assert_eq!(json!(room(&reopened(&device)).mail)["after"], Value::Null);
     delivers(&mut ada, &talk, "1003-a");
     assert!(heard(&ada).contains(&talk));
 }
