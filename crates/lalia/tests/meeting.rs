@@ -454,35 +454,49 @@ fn seats_are_kept(system: &System<Relay>) {
     }
 }
 
+/// The steps of a meeting, with what happens before, between and after them.
+fn a_meeting() -> impl Strategy<Value = (bool, Schedule)> {
+    let bad = prop::array::uniform5(between());
+    (any::<bool>(), bad).prop_map(|(by_sight, bad)| {
+        let steps = meets(by_sight).into_iter().chain([Vec::new()]);
+        let so_far = bad.into_iter().zip(steps);
+        (
+            by_sight,
+            so_far
+                .flat_map(|(bad, step)| [bad, step].concat())
+                .collect(),
+        )
+    })
+}
+
+/// After `so_far`, whoever has the invite's link and both devices does the steps of the meeting again, and gets in.
+/// Each page's device has the seat that the page shows after every move, and nothing that a page had is lost.
+fn still_gets_in(by_sight: bool, mut so_far: Schedule) {
+    so_far.extend(TABS.iter().map(|&who| Back(who)));
+    for step in meets(by_sight) {
+        so_far.extend(step.into_iter().chain(arrives(TABS, 6)));
+    }
+    so_far.extend([Open(Ada), Open(Bo)].into_iter().chain(arrives(TABS, 6)));
+    let end = so_far.iter().cloned().fold(new(), |system, happens| {
+        let system = system.run([happens]);
+        seats_are_kept(&system);
+        system
+    });
+    let end = end.settle();
+    assert!(
+        talks(&end, Ada) && talks(&end, Bo),
+        "they are not in the talk"
+    );
+    laws::keeps(&Relay::default(), &so_far);
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// Wherever a page closes on the way from the invite to the talk, whoever has the invite's link and both devices
-    /// still gets in by doing the steps again, and nothing that a page had is lost.
+    /// A page can close anywhere on the way from the invite to the talk.
     #[test]
-    fn a_page_that_closes_at_any_point_loses_nothing(
-        by_sight in any::<bool>(),
-        bad in prop::array::uniform5(between()),
-    ) {
-        let steps = meets(by_sight);
-        let mut schedule = bad[0].clone();
-        for (step, then) in steps.iter().zip(&bad[1..]) {
-            schedule.extend(step.iter().chain(then).cloned());
-        }
-        schedule.extend(TABS.iter().map(|&who| Back(who)));
-        for step in &steps {
-            schedule.extend(step.iter().cloned().chain(arrives(TABS, 6)));
-        }
-        schedule.extend([Open(Ada), Open(Bo)].into_iter().chain(arrives(TABS, 6)));
-
-        let end = schedule.iter().cloned().fold(new(), |system, happens| {
-            let system = system.run([happens]);
-            seats_are_kept(&system);
-            system
-        });
-        let end = end.settle();
-        prop_assert!(talks(&end, Ada) && talks(&end, Bo), "they are not in the talk");
-        laws::keeps(&Relay::default(), &schedule);
+    fn a_page_that_closes_at_any_point_loses_nothing((by_sight, so_far) in a_meeting()) {
+        still_gets_in(by_sight, so_far);
     }
 }
 
