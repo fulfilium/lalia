@@ -75,7 +75,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
-    /// time (9 where a device refused), and no mark of a message comes back or stays.
+    /// time, and no mark of a message comes back or stays.
     #[test]
     fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
         let both = [Who::Ada, Who::Bo];
@@ -100,18 +100,16 @@ proptest! {
         }
 
         // A device that refuses loses what nobody else holds when its page reloads, as its page says. So after a reload
-        // each write is counted only where every device keeps. What any page holds at the end, both read
-        // (`laws::converges`).
+        // each write is counted only where every device keeps and no page went while its device wrote. What any page holds
+        // at the end, both read (`laws::converges`).
         let refuses = |happens: &_| matches!(happens, Move::Device(_, Keeping::Unkept(_)));
         let all_kept = !turns.iter().any(refuses);
-        let mut written = 0;
-        // A page that is closed before its device wrote loses what was written on it, so here the device writes first: what
-        // it was asked before, and then this.
-        let kept = turns.into_iter().flat_map(|happens| match happens {
-            Move::Act(who, _) => vec![happens, Move::Arrive(Parcel::Keep(who)), Move::Arrive(Parcel::Keep(who))],
-            _ => vec![happens],
-        });
-        for happens in kept {
+        // A page that goes while its device writes can take with it what nobody else had yet.
+        let (mut written, mut cut_short) = (0, false);
+        for happens in turns {
+            if let Move::Open(who) | Move::Close(who) = happens {
+                cut_short |= system.on_their_way().any(|it| it == Parcel::Keep(who));
+            }
             if let Move::Act(who, Action::Writes(..)) = happens
                 && open(&system, who)
             {
@@ -128,16 +126,16 @@ proptest! {
                 prop_assert!(going(&system, who).is_subset(&before), "a mark came back");
             }
         }
-        let system = system.run(anew);
+        // The last writes of the turns land before the pages open again.
+        let landed = both.map(|who| [(); 8].map(|()| Move::Arrive(Parcel::Keep(who))));
+        let system = system.run(landed.into_iter().flatten()).run(anew);
         let posted = system.world().posted;
         let system = system.settle();
         let letters = system.world().posted - posted;
-        // A page that reloads on a device that refused reads old letters again and owes what they bring (the Prodrome's
-        // law 279), which in a few schedules takes one letter more.
-        prop_assert!(letters <= 8 + usize::from(!all_kept), "{} letters", letters);
+        prop_assert!(letters <= 8, "{} letters", letters);
         for who in both {
             let read = said(&system.model(who).stage).len();
-            prop_assert!(read <= written && (!all_kept || read == written), "{} of {}", read, written);
+            prop_assert!(read <= written && (!all_kept || cut_short || read == written), "{} of {}", read, written);
             prop_assert!(going(&system, who).is_empty());
         }
     }
