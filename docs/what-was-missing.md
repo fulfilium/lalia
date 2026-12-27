@@ -983,11 +983,12 @@ clear of its ring.*
 
 ### 71. The simulator does not give what a page shows while something waits
 
-- **Cost:** four stories of what waits on a page stay on phones that the test plays itself, with the helpers for that.
+- **Cost:** four stories of what waits on a page stay on phones that the test plays itself, with the helpers for that. A
+  fifth, of a refusal, stays too: it also asks for a relay that refuses, and this one refuses only a letter too large.
 - **Wanted:** what stands on the page, and what is told as new, after a letter that came while the person was reading.
 - **Looked:** `System` gives `model(who)`. The page's host has `look` and `news`, and the system calls neither and keeps
   the host to itself.
-- **Did:** kept the four stories as they were.
+- **Did:** kept the stories as they were.
 - **Would serve:** `System::seen(who)` and `System::news(who)`, and a move `Looks(who, rows)` that says what is in view.
 
 ## How long the way was

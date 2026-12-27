@@ -14,7 +14,7 @@ use prosopon::Thing;
 use simulator::{Move, Parcel, System, laws, schedules};
 
 mod people;
-use people::world::{Action, Event as Happens, Relay, Who, going, met, open};
+use people::world::{Action, Event as Happens, Relay, Who, devices_keep, going, met, open};
 use people::{
     Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, shared, two, words, writes,
 };
@@ -53,12 +53,21 @@ fn harm(which: usize, target: Hash) -> Vec<String> {
     vec![canonical_envelope(&object), canonical_envelope(&signature)]
 }
 
-/// The person writes some words at a second of their clock.
-fn writing() -> impl Strategy<Value = Move<Who, Action, Happens>> {
+/// The person writes some words at a second of their clock, or the relay drops a letter, or one arrives torn.
+fn happens() -> impl Strategy<Value = Move<Who, Action, Happens>> {
     let who = prop::sample::select(&[Who::Ada, Who::Bo] as &'static [_]);
     let words = prop::sample::select(&["Hi", "Tea?", "At five"] as &'static [_]);
-    (who, 0..50_i64, words)
-        .prop_map(|(who, second, words)| Move::Act(who, Action::Writes(second, words)))
+    let writes = (who, 0..50_i64, words)
+        .prop_map(|(who, second, words)| Move::Act(who, Action::Writes(second, words)));
+    let drops = (0..64_usize).prop_map(|place| Move::Happens(Happens::Drops(place)));
+    let torn = (0..64_usize, 0..8_usize, any::<bool>()).prop_map(|(letter, print, short)| {
+        Move::Happens(Happens::ArrivesTorn {
+            letter,
+            print,
+            short,
+        })
+    });
+    prop_oneof![3 => writes, 1 => drops, 2 => torn]
 }
 
 proptest! {
@@ -67,13 +76,15 @@ proptest! {
     /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
     /// time, and no mark of a message comes back or stays.
     #[test]
-    fn both_read_the_same_talk(mut turns in schedules(&[Who::Ada, Who::Bo], writing(), 40)) {
-        turns.retain(|happens| !matches!(happens, Move::Device(..)));
-        let schedule = [met(), turns.clone()].concat();
+    fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
+        let turns = devices_keep(turns);
+        let both = [Who::Ada, Who::Bo];
+        // Both pages are open, and then each one's line opens anew. Without it nothing sends again what the relay dropped.
+        let anew = [both.map(Move::Open), both.map(Move::Cut)].concat();
+        let schedule = [met(), turns.clone(), anew.clone()].concat();
         laws::converges(&Relay::default(), &schedule);
         laws::keeps(&Relay::default(), &schedule);
 
-        let both = [Who::Ada, Who::Bo];
         let mut system = System::new(Relay::default()).run(met());
         let mut written = 0;
         for happens in turns {
@@ -93,9 +104,7 @@ proptest! {
                 prop_assert!(going(&system, who).is_subset(&before), "a mark came back");
             }
         }
-        // Both pages are open, and then each one's line opens anew.
-        let reopens = [both.map(Move::Open), both.map(Move::Cut)].concat();
-        let system = system.run(reopens);
+        let system = system.run(anew);
         let posted = system.world().posted;
         let system = system.settle();
         let letters = system.world().posted - posted;
@@ -135,39 +144,6 @@ proptest! {
             prop_assert_eq!(&mine, &before);
         }
         prop_assert_eq!(read(&ada), read(&bo));
-    }
-}
-
-/// A letter of which prints are cut out or cut short does no harm, and the whole one is read after it.
-#[test]
-fn a_letter_with_prints_cut_out_or_cut_short_does_no_harm() {
-    let [mut ada, _] = two();
-    for (text, second) in [("one", 1), ("two", 2)] {
-        writes(&mut ada, text, second);
-    }
-    opens(&mut ada);
-    let whole = posts(&mut ada).remove(0);
-    let text = whole.text().expect("a text");
-    let prints = Letter::parse(text).expect("a letter").prints.len();
-    for (first, second) in (0..prints).flat_map(|first| (0..=first).map(move |it| (first, it))) {
-        for short in [false, true] {
-            let mut letter = Letter::parse(text).expect("a letter");
-            // The later print first, so that the earlier one keeps its place.
-            for print in BTreeSet::from([first, second]).into_iter().rev() {
-                let cut = letter.prints.remove(print);
-                if short {
-                    letter.prints.insert(print, cut[..cut.len() / 2].to_owned());
-                }
-            }
-            let [_, mut bo] = two();
-            hears(&mut bo, vec![letter.print().into()]);
-            hears(&mut bo, vec![whole.clone()]);
-            assert_eq!(
-                read(&bo),
-                ["one", "two"],
-                "without {first} and {second}, {short}"
-            );
-        }
     }
 }
 

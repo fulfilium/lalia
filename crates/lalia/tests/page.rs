@@ -240,7 +240,7 @@ fn what_is_no_letter_is_left_out() {
         |system: &System<Relay>| system.model(Ada).stage.room().expect("a seat").unopened;
     assert_eq!(
         (said(&system.model(Ada).stage).len(), unopened(&system)),
-        (1, 2)
+        (1, 3)
     );
     assert_eq!(unopened(&system.run([Act(Ada, SaysAllRight)])), 0);
 }

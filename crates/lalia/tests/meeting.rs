@@ -19,7 +19,7 @@ use viewtree::node::On;
 
 mod people;
 use people::world::names::*;
-use people::world::{Code, Relay, Schedule, Who, arrives, open, talks};
+use people::world::{Code, Relay, Schedule, Who, arrives, devices_keep, meets, open, talks};
 use people::{
     Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, posts, room, said,
     seated, shared, started,
@@ -385,16 +385,17 @@ proptest! {
         by_sight in any::<bool>(),
     ) {
         let guests = [BoScans(AdasInvite), CyScans(AdasInvite), DeeScans(AdasInvite)];
+        // She takes bo before any phone has connected: by the camera, or by the numbers, which wait in her box for him.
         let take = if by_sight {
             let answered = AdaScans(BosAnswer);
             vec![Close(Ada), Open(answered), Act(answered, SaysYes)]
         } else {
             vec![Act(Ada, TypesTheNumbersOf(Bo))]
         };
-        let mut system = offered().run(take).settle();
+        let mut system = new().run([Open(Ada), Act(Ada, Invites)]).run(take).settle();
         for guest in steps.into_iter().chain(0..3) {
             system = system.run([Open(guests[guest])]).settle();
-            prop_assert!(!late(&system, guests[0]));
+            prop_assert!(!open(&system, guests[0]) || !late(&system, guests[0]));
             for &other in guests[1..].iter().filter(|&&other| open(&system, other)) {
                 prop_assert!(matches!(stands(&system, other), Stands::Answering(_) | Stands::Late));
             }
@@ -430,35 +431,13 @@ proptest! {
 /// The pages of the two while they meet: each person's own tab, and the one that their camera or a message opens.
 const TABS: &[Who] = &[Ada, Bo, AdaScans(BosAnswer), BoScans(AdasInvite)];
 
-/// What the two do to meet, each step a thing that one of them does.
-fn meets(by_sight: bool) -> [Schedule; 4] {
-    let (bo, answered) = (BoScans(AdasInvite), AdaScans(BosAnswer));
-    let [takes, then] = if by_sight {
-        [vec![Open(answered)], vec![Act(answered, SaysYes)]]
-    } else {
-        [
-            vec![Act(Ada, TypesTheNumbersOf(Bo))],
-            vec![Act(bo, SaysTheirsOpened)],
-        ]
-    };
-    [
-        vec![Open(Ada), Act(Ada, Invites)],
-        vec![Open(bo)],
-        takes,
-        then,
-    ]
-}
-
-/// What happens between two of those steps: the network is bad, a page closes or opens again, and whoever is in the
-/// talk writes. The devices keep what they are given.
+/// What happens between two steps of a meeting: the network is bad, a page closes or opens again, and whoever is in the
+/// talk writes.
 fn between() -> impl Strategy<Value = Schedule> {
     let words = prop::sample::select(&["Hi", "Tea?"][..]);
     let writes = (prop::sample::select(TABS), 0..10_i64, words)
         .prop_map(|(who, second, words)| Act(who, Writes(second, words)));
-    schedules(TABS, writes, 12).prop_map(|mut moves| {
-        moves.retain(|happens| !matches!(happens, Device(..)));
-        moves
-    })
+    schedules(TABS, writes, 12).prop_map(devices_keep)
 }
 
 /// Each page's device has the seat that the page stands on, or a later one. A page says so where it says nothing else.

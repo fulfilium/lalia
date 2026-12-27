@@ -10,16 +10,22 @@
 //! - A name has no random part. A letter is not sealed: it has the size of the sealed one, and only what another key
 //!   sealed does not open.
 //!
-//! What the pages leave out beside what the simulator does: a page that is told to start again (`Effect::Leave`) stays,
-//! and each talk of a page reads its mailbox from where its seat says, where `mail.ts` goes on with one reader.
+//! What the pages and the people do otherwise here than in a browser, beside what the simulator leaves out:
+//! - A page that is told to start again (`Effect::Leave`) stays.
+//! - Each talk of a page reads its mailbox from where its seat says, where `mail.ts` goes on with one reader.
+//! - A browser draws the same secrets for each of its pages, so a seat that was lost comes back the same. Every invite
+//!   holds one secret, so no page is told that there is room for one talk.
+//! - A code can be read before a page shows it, and an act can be done on a page that has no control for it.
+//! - Opening the tab of a code again reads the code again. A page that reloads has no link, as the person's own tab.
 
 use std::collections::BTreeSet;
 
 use lalia::app::{Lalia, Model, Msg, Sub};
 use lalia::key::Key;
 use lalia::meeting::{self, Link, Numbers};
-use lalia::room::Stands;
-use lalia::talk::name_of;
+use lalia::room::{Room, Stands};
+use lalia::talk::{Read, name_of};
+use prodrome::exchange::{self, SignedReport};
 use prosopon::{Device, Never, Root, Thing};
 use serde_json::json;
 use simulator::{
@@ -149,9 +155,20 @@ pub enum Action {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     /// Somebody who knows the mailbox that the inviter reads puts two letters in it: one that no key of the talk opens,
-    /// and one that opens and is no letter.
+    /// one that opens and is no text, and one that opens and is no letter.
     JunkForTheInviter,
+    /// The relay drops one of the letters that it holds, the one at this place when its places are counted round.
+    Drops(usize),
+    /// Who holds the invite posts a letter that the relay holds once more, with one of its prints cut out, or cut short.
+    /// Both numbers are counted round.
+    ArrivesTorn {
+        letter: usize,
+        print: usize,
+        short: bool,
+    },
 }
+
+type Letter = exchange::Letter<SignedReport>;
 
 /// The relay's sizes, and the envelope's (`relay.mjs`, `envelope.ts`).
 const SMALLEST: usize = 1 << 10;
@@ -235,6 +252,32 @@ impl Relay {
             answer: Answer::Done { body },
             pushed: Self::pushed(to, &frame).collect(),
         }
+    }
+
+    fn tears(
+        &mut self,
+        now: i64,
+        letter: usize,
+        print: usize,
+        short: bool,
+    ) -> Vec<Pushed<Who, String>> {
+        let Some(held) = self.letters.iter().cycle().nth(letter) else {
+            return Vec::new();
+        };
+        let (to, bytes) = (held.mailbox.clone(), held.bytes);
+        let text = held.sealed.as_ref().and_then(|thing| thing.text().ok());
+        let Some(Ok(mut torn)) = text.map(Letter::parse) else {
+            return Vec::new();
+        };
+        if !torn.prints.is_empty() {
+            let print = print % torn.prints.len();
+            let whole = torn.prints.swap_remove(print);
+            if short {
+                torn.prints.push(whole[..whole.len() / 2].to_owned());
+            }
+        }
+        let frame = self.append(now, &to, bytes, Some(torn.print().into()));
+        Self::pushed(&to, &frame).collect()
     }
 
     fn pushed(mailbox: &str, frame: &Frame) -> impl Iterator<Item = Pushed<Who, String>> {
@@ -358,14 +401,29 @@ impl World for Relay {
     }
 
     fn happens(&mut self, now: i64, event: Event) -> Vec<Pushed<Who, String>> {
-        let Event::JunkForTheInviter = event;
-        let to = mailbox(&shared().to_string(), "Answerer");
-        let no_key = self.append(now, &to, SMALLEST, None);
-        let no_letter = self.append(now, &to, SMALLEST, Some("{}".to_owned().into()));
-        let both = [no_key, no_letter];
-        both.iter()
-            .flat_map(|frame| Self::pushed(&to, frame))
-            .collect()
+        match event {
+            Event::JunkForTheInviter => {
+                let to = mailbox(&shared().to_string(), "Answerer");
+                let junk = [None, Some(vec![0xff].into()), Some("{}".to_owned().into())];
+                junk.into_iter()
+                    .map(|thing| self.append(now, &to, SMALLEST, thing))
+                    .collect::<Vec<_>>()
+                    .iter()
+                    .flat_map(|frame| Self::pushed(&to, frame))
+                    .collect()
+            }
+            Event::Drops(place) => {
+                if !self.letters.is_empty() {
+                    self.letters.remove(place % self.letters.len());
+                }
+                Vec::new()
+            }
+            Event::ArrivesTorn {
+                letter,
+                print,
+                short,
+            } => self.tears(now, letter, print, short),
+        }
     }
 
     fn missed(&self, _: Who, from: &String, after: &str) -> Vec<Frame> {
@@ -403,16 +461,27 @@ pub struct Said {
     words: String,
 }
 
+/// The talk of a page that has one open.
+fn talk(model: &Model) -> Option<(&Room, &Read)> {
+    let room = model.stage.room()?;
+    match room.stands() {
+        Stands::Talking(read) => Some((room, read)),
+        Stands::Inviting { .. }
+        | Stands::Answering(_)
+        | Stands::Asked(_)
+        | Stands::Late
+        | Stands::Broke(_) => None,
+    }
+}
+
 impl Reads for Relay {
     type Fact = Said;
     /// The messages, each with whether this person wrote it.
     type Reading = Vec<(bool, String)>;
 
     fn facts(&self, model: &Model) -> BTreeSet<Said> {
-        let Some(Stands::Talking(read)) = model.stage.room().map(|room| room.stands()) else {
-            return BTreeSet::new();
-        };
-        let said = read.said.iter().map(|(place, words)| Said {
+        let said = talk(model).into_iter().flat_map(|(_, read)| &read.said);
+        let said = said.map(|(place, words)| Said {
             at: place.at.and_utc().timestamp_micros(),
             name: place.name.to_hex(),
             root: place.root.as_str().to_owned(),
@@ -422,10 +491,7 @@ impl Reads for Relay {
     }
 
     fn reads(&self, model: &Model) -> Vec<(bool, String)> {
-        let Some(room) = model.stage.room() else {
-            return Vec::new();
-        };
-        let Stands::Talking(read) = room.stands() else {
+        let Some((room, read)) = talk(model) else {
             return Vec::new();
         };
         let me = room.seat.key.public();
@@ -483,29 +549,48 @@ pub fn arrives(whos: &[Who], rounds: usize) -> Schedule {
     (0..rounds).flat_map(round).collect()
 }
 
-/// Ada invites, bo opens the invite, her camera reads his answer, and both pages are closed and opened again.
-pub fn met() -> Schedule {
-    let (scans, answered) = (BoScans(AdasInvite), AdaScans(BosAnswer));
+/// What ada and bo do to meet, each step a thing that one of them does: by the camera, or by the numbers that she types.
+pub fn meets(by_sight: bool) -> [Schedule; 4] {
+    let (bo, answered) = (BoScans(AdasInvite), AdaScans(BosAnswer));
+    let [takes, then] = if by_sight {
+        [
+            vec![Move::Open(answered)],
+            vec![Move::Act(answered, Action::SaysYes)],
+        ]
+    } else {
+        [
+            vec![Move::Act(Ada, Action::TypesTheNumbersOf(Bo))],
+            vec![Move::Act(bo, Action::SaysTheirsOpened)],
+        ]
+    };
     [
-        vec![
-            Move::Open(Ada),
-            Move::Act(Ada, Action::Invites),
-            Move::Open(scans),
-        ],
-        arrives(&[Ada, scans], 4),
-        vec![
-            Move::Close(Ada),
-            Move::Open(answered),
-            Move::Act(answered, Action::SaysYes),
-        ],
-        arrives(&[answered, scans], 6),
-        vec![
-            Move::Close(answered),
-            Move::Close(scans),
-            Move::Open(Ada),
-            Move::Open(Bo),
-        ],
-        arrives(&[Ada, Bo], 4),
+        vec![Move::Open(Ada), Move::Act(Ada, Action::Invites)],
+        vec![Move::Open(bo)],
+        takes,
+        then,
     ]
-    .concat()
+}
+
+/// The two have met by the camera, and their own tabs alone are open.
+pub fn met() -> Schedule {
+    let tabs = [Ada, Bo, AdaScans(BosAnswer), BoScans(AdasInvite)];
+    let mut schedule: Schedule = meets(true)
+        .into_iter()
+        .flat_map(|step| step.into_iter().chain(arrives(&tabs, 4)))
+        .collect();
+    schedule.extend([
+        Move::Close(AdaScans(BosAnswer)),
+        Move::Close(BoScans(AdasInvite)),
+        Move::Open(Ada),
+        Move::Open(Bo),
+    ]);
+    schedule.extend(arrives(&[Ada, Bo], 4));
+    schedule
+}
+
+/// `schedule` without the refusals of a device, because Prosopon loses a message when a late letter comes after a reload
+/// on a device that refused.
+pub fn devices_keep(mut schedule: Schedule) -> Schedule {
+    schedule.retain(|happens| !matches!(happens, Move::Device(..)));
+    schedule
 }
