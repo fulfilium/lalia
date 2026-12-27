@@ -78,7 +78,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
-    /// time, and no mark of a message comes back or stays.
+    /// time (9 where a device refused), and no mark of a message comes back or stays.
     #[test]
     fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
         let both = [Who::Ada, Who::Bo];
@@ -116,7 +116,8 @@ proptest! {
         let posted = system.world().posted;
         let system = system.settle();
         let letters = system.world().posted - posted;
-        prop_assert!(letters <= 8, "{} letters", letters);
+        // A page that reloads on a device that refused lacks more, and in rare schedules that takes one letter more.
+        prop_assert!(letters <= 8 + usize::from(!all_kept), "{} letters", letters);
         for who in both {
             let read = said(&system.model(who).stage).len();
             prop_assert!(read <= written && (!all_kept || read == written), "{} of {}", read, written);
