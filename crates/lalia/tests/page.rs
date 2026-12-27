@@ -1,19 +1,19 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
-use lalia::app::{Lalia, Msg};
+use lalia::app::{Lalia, Model, Msg};
 use prosopon::Effect;
-use simulator::{Line, System};
+use simulator::{Line, Move, System};
 use viewtree::live::{Fault, Heard, Reach, Refusal};
 use viewtree::{Moment, News, Program};
 
 mod people;
 use people::world::names::*;
-use people::world::{Relay, Who, arrives, meets, met, talks};
+use people::world::{Action, Event as Happens, Relay, Schedule, Who, arrives, meets, met, talks};
 use people::{Phone, hears, meet, posts, relay, room, said, says, see_all, two, writes};
 
-/// The messages on the page, which may wait behind those of the talk.
-fn shown(page: &Phone) -> Vec<String> {
-    said(&page.seen().stage)
+/// The messages on `page`, the model that its lists are a view of: what waits is not among them.
+fn shown(page: &Model) -> Vec<String> {
+    said(&page.stage)
 }
 
 fn refused(page: &mut Phone) {
@@ -21,77 +21,103 @@ fn refused(page: &mut Phone) {
     says(page, to, Heard::Refused(Refusal::Words(String::new())));
 }
 
+/// Ada has every message of her page in view, from its start.
+fn reads() -> Move<Who, Action, Happens> {
+    Look(Ada, 0..9)
+}
+
+/// Everything between the two tabs arrives.
+fn all_arrives() -> Schedule {
+    arrives(&[Ada, Bo], 4)
+}
+
 #[test]
 fn a_new_message_stands_after_the_last_and_does_not_wait() {
-    let [mut page, mut bo] = two();
-    writes(&mut bo, "one", 1);
-    meet(&mut page, &mut bo);
-    see_all(&mut page);
-    writes(&mut bo, "two", 2);
-    hears(&mut page, posts(&mut bo));
+    let story = [
+        vec![Act(Bo, Writes(1, "one"))],
+        all_arrives(),
+        vec![reads(), Act(Bo, Writes(2, "two"))],
+        all_arrives(),
+    ];
+    let system = talking().run(story.concat());
     assert_eq!(
-        (shown(&page).len(), page.news()),
+        (shown(system.seen(Ada)).len(), system.news(Ada)),
         (2, News::New { rows: 1 })
     );
 }
 
 /// Ada's page shows her messages of seconds 1 and 9, and bo writes one of second 5 before he hears of the later one.
-fn crossed() -> [Phone; 2] {
-    let [mut page, mut bo] = two();
-    writes(&mut page, "first", 1);
-    meet(&mut page, &mut bo);
-    writes(&mut page, "last", 9);
-    see_all(&mut page);
-    writes(&mut bo, "late", 5);
-    [page, bo]
+fn crossed() -> Schedule {
+    let first = vec![Act(Ada, Writes(1, "first"))];
+    let then = vec![
+        Act(Ada, Writes(9, "last")),
+        reads(),
+        Act(Bo, Writes(5, "late")),
+    ];
+    [first, all_arrives(), then].concat()
 }
 
 #[test]
 fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
-    let [mut page, mut bo] = crossed();
-    hears(&mut page, posts(&mut bo));
+    let story = [crossed(), vec![Arrive(Request(Bo, 0)), Arrive(Frame(Ada))]];
+    let system = talking().run(story.concat());
     assert_eq!(
-        (shown(&page), page.news()),
+        (shown(system.seen(Ada)), system.news(Ada)),
         (
             vec!["first".to_owned(), "last".to_owned()],
             News::New { rows: 1 }
         )
     );
     // What waits is told to bo as heard, and a letter that comes after it is answered too.
-    for (text, second) in [("next", 20), ("and next", 21)] {
-        assert_eq!(posts(&mut page).len(), 1);
-        writes(&mut bo, text, second);
-        hears(&mut page, posts(&mut bo));
+    let mut system = system;
+    for writes in [Writes(20, "next"), Writes(21, "and next")] {
+        system = system.run(all_arrives());
+        assert_eq!(Lalia::unanswered(system.model(Bo)).len(), 0);
+        system = system.run([Act(Bo, writes)]);
     }
-    page.apply();
-    assert_eq!(shown(&page), ["first", "late", "last", "next", "and next"]);
+    let system = system.run(all_arrives());
+    assert_eq!(Lalia::unanswered(system.model(Bo)).len(), 0);
+    assert_eq!(
+        (shown(system.seen(Ada)).len(), system.news(Ada)),
+        (2, News::New { rows: 3 })
+    );
+    let system = system.run([Apply(Ada)]);
+    assert_eq!(
+        shown(system.seen(Ada)),
+        ["first", "late", "last", "next", "and next"]
+    );
 }
 
 #[test]
 fn a_mark_does_not_wait() {
-    let [mut page, mut bo] = two();
-    meet(&mut page, &mut bo);
-    writes(&mut page, "good night", 1);
-    see_all(&mut page);
-    assert_eq!(Lalia::unanswered(page.model()).len(), 1);
-    hears(&mut bo, posts(&mut page));
-    hears(&mut page, posts(&mut bo));
+    let system = talking().run([Act(Ada, Writes(1, "good night")), reads()]);
+    assert_eq!(Lalia::unanswered(system.seen(Ada)).len(), 1);
+    let system = system.run(all_arrives());
     assert_eq!(
-        (Lalia::unanswered(page.model()).len(), page.news()),
+        (Lalia::unanswered(system.seen(Ada)).len(), system.news(Ada)),
         (0, News::None)
     );
 }
 
-/// Bo hears the message of second 9, and his letter that says so brings the one of second 5. It answers her, so all of it
-/// is shown, and the late one is told as new until it is in view.
+/// Ada loses the network once her message of second 9 is at the relay. Bo hears it, and what she missed comes to her in
+/// one delivery: the message of second 5 and his mark. The mark answers her, so all of it is shown, and the late message
+/// is told as new until it is in view.
 #[test]
-fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
-    let [mut page, mut bo] = crossed();
-    hears(&mut bo, posts(&mut page));
-    hears(&mut page, posts(&mut bo));
-    assert_eq!(Lalia::unanswered(page.seen()).len(), 0);
+fn a_mark_brings_the_late_message_that_comes_in_the_same_delivery() {
+    let missed = vec![
+        Arrive(Request(Ada, 0)),
+        Cut(Ada),
+        Arrive(Frame(Bo)),
+        Arrive(Request(Bo, 0)),
+        Arrive(Answer(Bo, 0)),
+        Arrive(Request(Bo, 0)),
+        Back(Ada),
+        Arrive(Frame(Ada)),
+    ];
+    let system = talking().run([crossed(), missed].concat());
+    assert_eq!(Lalia::unanswered(system.seen(Ada)).len(), 0);
     assert_eq!(
-        (shown(&page), page.news()),
+        (shown(system.seen(Ada)), system.news(Ada)),
         (
             vec!["first".to_owned(), "late".to_owned(), "last".to_owned()],
             News::New { rows: 1 }
@@ -123,7 +149,7 @@ fn a_refusal_does_not_wait_and_the_other_person_is_still_heard() {
     refused(&mut page);
     writes(&mut bo, "two", 11);
     hears(&mut page, posts(&mut bo));
-    assert_eq!(shown(&page), ["one", "and one", "two"]);
+    assert_eq!(shown(page.seen()), ["one", "and one", "two"]);
 }
 
 #[test]
@@ -133,9 +159,12 @@ fn a_press_empties_the_box_and_leaves_the_caret_in_it() {
         field: "draft".to_owned(),
     };
     assert_eq!(writes(&mut page, " hello\n", 1), [focus]);
-    assert_eq!((shown(&page).len(), room(&page).typed.as_str()), (1, ""));
+    assert_eq!(
+        (shown(page.seen()).len(), room(&page).typed.as_str()),
+        (1, "")
+    );
     assert_eq!(writes(&mut page, " \n", 2), []);
-    assert_eq!(shown(&page).len(), 1);
+    assert_eq!(shown(page.seen()).len(), 1);
 }
 
 #[test]
@@ -144,7 +173,10 @@ fn words_that_no_time_can_be_given_stay_in_the_box() {
     page.own(Msg::Typed("one".to_owned()));
     for time in [i64::MAX, -1] {
         page.own(Msg::Send(Moment(time)));
-        assert_eq!((shown(&page).len(), room(&page).typed.as_str()), (0, "one"));
+        assert_eq!(
+            (shown(page.seen()).len(), room(&page).typed.as_str()),
+            (0, "one")
+        );
     }
 }
 
