@@ -1,7 +1,6 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
 use lalia::app::{Ask, Lalia, Msg};
-use lalia::room::Asked;
 use prosopon::{Effect, Keeping, Line};
 use viewtree::gap::Unkept;
 use viewtree::live::{Fault, Heard, Reach, Refusal};
@@ -23,11 +22,7 @@ fn refused(page: &mut Phone) {
     says(page, to, Heard::Refused(Refusal::Words(String::new())));
 }
 
-fn look(page: &Phone) -> (Result<&Reach<String>, &str>, Asked) {
-    (room(page).relay(), room(page).asked)
-}
-
-fn device(page: &Phone) -> Result<&Reach<Unkept>, &str> {
+fn device(page: &Phone) -> Result<Reach<Unkept>, &str> {
     room(page).talk().device()
 }
 
@@ -124,17 +119,17 @@ fn a_refusal_does_not_wait_and_the_other_person_is_still_heard() {
     see_all(&mut page);
     refused(&mut page);
     let no = || Fault::Refused(String::new());
-    assert_eq!(room(&page).relay(), Ok(&Reach::Failed(no())));
+    assert_eq!(room(&page).relay(), Ok(Reach::Failed(no())));
     assert_eq!((posts(&mut page).len(), page.news()), (0, News::None));
     refused(&mut page);
     // Another letter goes at once, and what was said of the first stands until the relay answers.
     writes(&mut page, "and one", 10);
-    assert_eq!(room(&page).relay(), Ok(&Reach::Trying(no())));
+    assert_eq!(room(&page).relay(), Ok(Reach::Failed(no())));
     refused(&mut page);
     page.own(Msg::TryNow);
-    assert_eq!(room(&page).relay(), Ok(&Reach::Trying(no())));
+    assert_eq!(room(&page).relay(), Ok(Reach::Trying(no())));
     assert_eq!(posts(&mut page).len(), 1);
-    assert_eq!(room(&page).relay(), Ok(&Reach::Here));
+    assert_eq!(room(&page).relay(), Ok(Reach::Here));
     refused(&mut page);
     writes(&mut bo, "two", 11);
     hears(&mut page, posts(&mut bo));
@@ -163,22 +158,18 @@ fn words_that_no_time_can_be_given_stay_in_the_box() {
     }
 }
 
-/// The page says "Trying…" only of a try that the person asked for, and only until there is an answer.
 #[test]
 fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
     let [mut page, _] = two();
     let to = relay(&page);
-    let (away, trying) = (Reach::Failed(Fault::Away), Reach::Trying(Fault::Away));
+    let look = |page: &Phone, stands: Reach<String>| assert_eq!(room(page).relay(), Ok(stands));
     says(&mut page, to.clone(), Heard::Unreached);
-    assert_eq!(look(&page), (Ok(&away), Asked::Itself));
     assert_eq!(posts(&mut page).len(), 0);
     says(&mut page, to.clone(), Heard::Unreached);
-    says(&mut page, to.clone(), Heard::Online);
-    assert_eq!(look(&page), (Ok(&trying), Asked::Itself));
     page.own(Msg::TryNow);
-    assert_eq!(look(&page), (Ok(&trying), Asked::Person));
+    look(&page, Reach::Trying(Fault::Away));
     says(&mut page, to, Heard::Unreached);
-    assert_eq!(look(&page), (Ok(&away), Asked::Itself));
+    look(&page, Reach::Failed(Fault::Away));
 }
 
 /// The device has no room for one message, and keeps it with the next one.
@@ -188,15 +179,15 @@ fn the_notice_goes_when_nothing_is_unkept() {
     let no_room = || Fault::Refused(Unkept::NoRoom);
     writes(&mut page, "one", 1);
     assert!(matches!(full(&mut page)[..], [Effect::Announce { .. }]));
-    assert_eq!(device(&page), Ok(&Reach::Failed(no_room())));
+    assert_eq!(device(&page), Ok(Reach::Failed(no_room())));
     // Nobody is told twice.
     assert_eq!(full(&mut page), []);
     writes(&mut page, "two", 2);
     says(&mut page, Holder::Device, Heard::Online);
-    assert_eq!(device(&page), Ok(&Reach::Trying(no_room())));
+    assert_eq!(device(&page), Ok(Reach::Failed(no_room())));
     let things = asks(&page);
     line(&mut page, Holder::Device, Line::Took { things });
-    assert_eq!(device(&page), Ok(&Reach::Here));
+    assert_eq!(device(&page), Ok(Reach::Here));
     // The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
     let place = Msg::Answered(Ask::Read, Keeping::Unkept(Unkept::NoRoom));
     assert_eq!(page.own(place).effects, []);

@@ -28,19 +28,10 @@ enum Taken {
     MeBySight,
 }
 
-/// Who asked for the try of the relay that is on its way.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Asked {
-    /// The page, which tries again by itself after a while.
-    Itself,
-    Person,
-}
-
 #[derive(Clone)]
 pub struct Room {
     pub seat: Seat,
     talk: Live<Talk>,
-    pub asked: Asked,
     /// What stands in the box of this page: numbers while nobody was taken, then a message.
     pub typed: String,
     /// How many letters could not be opened since the person last said that they know.
@@ -72,7 +63,6 @@ impl Room {
         let mut room = Self {
             talk: begin(&seat, things),
             seat,
-            asked: Asked::Itself,
             typed: String::new(),
             unopened: 0,
         };
@@ -93,7 +83,7 @@ impl Room {
     ///
     /// # Errors
     /// The talk has stopped, in these words.
-    pub fn relay(&self) -> Result<&Reach<String>, &str> {
+    pub fn relay(&self) -> Result<Reach<String>, &str> {
         self.talk.other(self.seat.reader().as_str())
     }
 
@@ -170,9 +160,6 @@ impl Room {
 
     /// What a holder said. A thing in the mailbox that is no letter was opened, and says nothing.
     pub fn hear(&mut self, spoken: Spoken<Line>) {
-        if let Spoken::Other(..) = &spoken {
-            self.asked = Asked::Itself;
-        }
         if let Spoken::Other(_, Heard::Took(Line::Heard { things })) = &spoken {
             let reads = |thing: &Thing| thing.text().is_ok_and(|it| Letter::parse(it).is_ok());
             self.missed(things.iter().filter(|thing| !reads(thing)).count());
@@ -197,9 +184,7 @@ impl Room {
 
     /// The person asks for the relay now.
     pub fn look(&mut self) {
-        let relay = self.seat.reader().as_str().to_owned();
-        self.hear(Spoken::Other(relay, Heard::Online));
-        self.asked = Asked::Person;
+        self.talk.step(Msg::Try);
     }
 
     /// The message in the box, or why there is none to send.

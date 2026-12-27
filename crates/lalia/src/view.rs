@@ -18,7 +18,7 @@ use viewtree::{Moment, Node, When, view};
 
 use crate::app::{Astray, Fold, Model, Msg, Stage};
 use crate::meeting::Numbers;
-use crate::room::{Asked, Room, Stands, key_of};
+use crate::room::{Room, Stands, key_of};
 use crate::said::{Unfit, Words};
 use crate::talk::{Place, Read};
 
@@ -334,17 +334,14 @@ pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
 }
 
 /// The line about the relay. `away` is said when it is not reached, and `refused` when it would not take the last letter.
-/// While the page tries again by itself, the line stands still.
 fn relay(room: &Room, away: &str, refused: Option<&str>) -> Option<Page> {
-    let words = match (room.relay(), room.asked) {
-        (Err(_) | Ok(Reach::Here), _) => None,
-        (Ok(Reach::Trying(_)), Asked::Person) => return Some(line("Trying…", [])),
-        (Ok(Reach::Trying(fault)), Asked::Itself) | (Ok(Reach::Failed(fault)), _) => match fault {
-            Fault::Away | Fault::Garbled => Some(away),
-            Fault::Refused(_) => refused,
-        },
+    let words = match room.relay() {
+        Err(_) | Ok(Reach::Here) => return None,
+        Ok(Reach::Trying(_)) => return Some(line("Trying…", [])),
+        Ok(Reach::Failed(Fault::Away | Fault::Garbled)) => away,
+        Ok(Reach::Failed(Fault::Refused(_))) => refused?,
     };
-    words.map(|words| line(words, [button("Try now", Go::Act(Msg::TryNow))]))
+    Some(line(words, [button("Try now", Go::Act(Msg::TryNow))]))
 }
 
 /// A page of the first meeting, which needs the network. Nothing on it is the person's own to send, so a refusal says
