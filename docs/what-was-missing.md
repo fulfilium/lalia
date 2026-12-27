@@ -296,42 +296,14 @@ holder is, and why it took nothing. A try that the library makes by itself chang
 
 ### 65. A page's own facts have no place beside its store
 
-- **Cost:** 86 lines.
-- **Wanted:** the seat and the place in the mailbox kept in one write with what a letter brought, and asked for again when the
-  device refused them, as the talk's objects are.
-- **Looked:** `line.kept` keeps what the shelf says and nothing else, and replaces nothing.
-- **Did:** `Effect::Keep` for the two, in an order: the seat, then the talk, whose line to the device starts only then, and
-  the place once the device has everything. My first order lost an offer, and a seat, when the page closed in between.
-- **Would serve:** things of the page's own in the device's letter, one of which can take the place of another. What I would
-  have liked to write, and nothing else for the seat and the place:
-
-  ```rust
-  /// What this page keeps beside its store. The library keeps what the device lacks of it, in one write with the store's.
-  fn beside(room: &Room) -> Vec<Root> {
-      let mut facts = vec![Fact::Seat(Kept::from(&room.seat)).instead_of(room.seat.before())];
-      facts.extend(room.read.clone().map(|read| Root::of(Whose::Outside, Fact::Read(read).into())));
-      facts
-  }
-  ```
-
-  `Model::kept`, `Model::read`, `keep`, `keeps`, `sits` and the asks `Seat` and `Read` would go. The law: what the
-  device has is what the page has, less what it has refused, for both kinds of things alike.
-- **What the two ways of keeping still allow:** a phone with no room says so twice when somebody is taken, because the new seat
-  is refused by itself after the talk was. And the page tells of a delivery beside its letters, with no name of a talk
-  (`mail.ts`): when the letter in it makes the page take somebody, the new talk hears the place of a letter that it never
-  heard. It can then say that something could not be opened. The missing objects come when both connect.
+*Served by [prosopon#200](https://github.com/fulfilium/prosopon/pull/200): `Alongside` puts a page's own facts (`Facts`) beside its
+store, and the device keeps both in one write, with one rule for what it refused. `Model::kept`, `Model::read`, `keep`,
+`keeps`, `sits` and the asks `Seat` and `Read` are gone. The place in the mailbox names its talk.*
 
 ### 70. The simulator's device answers in the same move
 
-- **Cost:** no schedule finds the order of entry 65. With the place in the mailbox kept before the letters, the law of a
-  page that closes at any point passes 400 runs, and so do the other laws; one test of one phone fails. Three stories of a
-  meeting stay on phones that the test plays itself.
-- **Wanted:** a page that closes, or a device that has one write and not the next, between two things that the page keeps.
-- **Looked:** `simulator`: "how long a device takes to keep something (it answers in the same move)".
-- **Did:** kept those tests as they were.
-- **Would serve:** a write that is on its way, as a request is. `Parcel::Keep(who)` is the oldest write that the page of
-  `who` asked of its device, because a database does them in order. `Arrive` writes it and tells the page, and `Lose` drops
-  it. A page that closes hears nothing of it, and the write can still arrive.
+*Served by [prosopon#200](https://github.com/fulfilium/prosopon/pull/200): `Parcel::Keep(who)` is a write that is on its way. A page can
+close before that write arrives, and opens again as the device is then.*
 
 ### 67. What a line says first after each letter is not news
 
@@ -999,6 +971,17 @@ clear of its ring.*
 - **Did:** hashed the load's run, printed, with the reader's key, and made a `Run` of the digest.
 - **Would serve:** `Run::within(self, part: &[u8]) -> Run`, with the law that two parts give two runs. Or a shelf that
   takes the place of another and names its own run.
+
+### 73. No law of the simulator has a person who never comes back
+
+- **Cost:** 40 lines of `tests/talk.rs`.
+- **Wanted:** a schedule that finds a device which keeps its place in a mailbox past a letter that it lacks.
+- **Looked:** `simulator::laws`: `converges` lets all that is on its way arrive, and `keeps` opens every page again. In
+  both, every program is there to send again what a page of a new run lacks.
+- **Did:** wrote the law in this program: after a schedule, one person opens again and the other stays away. It finds
+  such a device after hundreds of schedules, so a story with chosen moves guards it too.
+- **Would serve:** `laws::keeps_alone(world, schedule, who)`: every fact from another that `who`'s page had, it has when
+  `who` alone opens again.
 
 ## How long the way was
 

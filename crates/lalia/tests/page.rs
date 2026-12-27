@@ -1,15 +1,14 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
-use lalia::app::{Ask, Lalia, Msg};
-use prosopon::{Effect, Keeping};
+use lalia::app::{Lalia, Msg};
+use prosopon::Effect;
 use simulator::{Line, System};
-use viewtree::gap::Unkept;
 use viewtree::live::{Fault, Heard, Reach, Refusal};
 use viewtree::{Moment, News, Program};
 
 mod people;
 use people::world::names::*;
-use people::world::{Relay, Who, arrives, met};
+use people::world::{Relay, Who, arrives, meets, met, talks};
 use people::{Phone, hears, meet, posts, relay, room, said, says, see_all, two, writes};
 
 /// The messages on the page, which may wait behind those of the talk.
@@ -188,7 +187,11 @@ fn the_notice_goes_when_nothing_is_unkept() {
         room.talk().device().map_err(str::to_owned)
     };
     let no_room = Ok(Reach::Failed(Fault::Refused(NoRoom)));
-    let system = talking().run([Device(Ada, Unkept(NoRoom)), Act(Ada, Writes(1, "one"))]);
+    let system = talking().run([
+        Device(Ada, Unkept(NoRoom)),
+        Act(Ada, Writes(1, "one")),
+        Arrive(Keep(Ada)),
+    ]);
     assert_eq!(
         (device(&system), announced(&system, Ada)),
         (no_room.clone(), 1)
@@ -196,17 +199,30 @@ fn the_notice_goes_when_nothing_is_unkept() {
     // Nobody is told twice, and a try on a phone that is still full changes nothing.
     let system = system.run([Act(Ada, Writes(2, "two")), Wait(6_000)]);
     assert_eq!((device(&system), announced(&system, Ada)), (no_room, 1));
-    let system = system.run([Device(Ada, Kept), Act(Ada, Writes(3, "three"))]);
+    let system = system.run([
+        Device(Ada, Kept),
+        Act(Ada, Writes(3, "three")),
+        Arrive(Keep(Ada)),
+    ]);
     assert_eq!(device(&system), Ok(Reach::Here));
     assert!(!unkept(&system, Ada));
 }
 
-/// The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
+/// The phone is full while ada invites, and is the same phone when she takes who answers.
 #[test]
-fn a_refused_place_in_the_mailbox_is_told_to_nobody() {
-    let [mut page, _] = two();
-    let place = Msg::Answered(Ask::Read, Keeping::Unkept(Unkept::NoRoom));
-    assert_eq!(page.own(place).effects, []);
+fn a_full_phone_is_told_once_while_two_meet() {
+    let meeting = |device| {
+        let steps = meets(false).into_iter();
+        let steps = steps.flat_map(|step| {
+            step.into_iter()
+                .chain(arrives(&[Ada, BoScans(AdasInvite)], 4))
+        });
+        System::new(Relay::default()).run([device].into_iter().chain(steps))
+    };
+    let full = meeting(Device(Ada, Unkept(NoRoom)));
+    assert!(talks(&full, Ada) && unkept(&full, Ada));
+    let told = |system: &System<Relay>| announced(system, Ada);
+    assert_eq!(told(&full), told(&meeting(Device(Ada, Kept))) + 1);
 }
 
 /// Another page of the same person kept what this one could not. Nothing is lost then, and nothing says so.
@@ -223,8 +239,13 @@ fn what_another_page_kept_is_kept() {
         // Bo's letter comes to this page, and not yet to the second one.
         .run(arrives(&[Bo, Ada], 2));
     assert!(unkept(&system, Ada));
-    // No time passes, so this page does not try again by itself.
-    let system = system.run([Device(Ada, Kept), Arrive(Frame(second))]);
+    // The second one keeps the letter and then its place. No time passes, so this page does not try again by itself.
+    let system = system.run([
+        Device(Ada, Kept),
+        Arrive(Frame(second)),
+        Arrive(Keep(second)),
+        Arrive(Keep(second)),
+    ]);
     assert!(!unkept(&system, Ada));
 }
 

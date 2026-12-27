@@ -7,10 +7,11 @@ use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
 use prosopon_store::run::Run;
 use viewtree::Moment;
-use viewtree::live::{Heard, Live, Msg, Reach, Slot, Source, Spoken, Syncing, Telling};
-use viewtree::state::{Holder, ObjectKey};
+use viewtree::live::{Heard, Live, Msg, Reach, Spoken};
+use viewtree::state::ObjectKey;
 
-use crate::meeting::{How, Numbers, Seat, Whom};
+use crate::device::{Held, Position};
+use crate::meeting::{How, Kept, Mail, Numbers, Seat, Whom};
 use crate::said::{Says, Unfit, Words};
 use crate::talk::{Place, Read, Talk, begin, name_of};
 
@@ -34,6 +35,8 @@ pub struct Room {
     pub seat: Seat,
     talk: Live<Talk>,
     run: Run,
+    /// Where the letters go, and which of them this talk had heard when it began. The page counts on from there by itself.
+    pub mail: Mail,
     /// What stands in the box of this page: numbers while nobody was taken, then a message.
     pub typed: String,
     /// How many letters could not be opened since the person last said that they know.
@@ -59,18 +62,20 @@ pub enum Stands<'a> {
 }
 
 impl Room {
-    /// The talk of `seat`, with what the device holds of it and nothing typed.
+    /// The talk of `seat`, with what the page knew before, what the device holds, and nothing typed.
     #[must_use]
-    pub fn enter(seat: Seat, things: Vec<Thing>, run: Run) -> Self {
-        let mut room = Self {
-            talk: begin(&seat, things, run),
+    pub fn enter(seat: Seat, held: Held, things: Vec<Thing>, run: Run) -> Self {
+        let talk = begin(&seat, held, things, run);
+        let facts = talk.facts().ok();
+        let after = facts.and_then(|held| held.heard.get(&seat.id())).cloned();
+        Self {
+            mail: seat.mail(after),
+            talk,
             seat,
             run,
             typed: String::new(),
             unopened: 0,
-        };
-        room.sit();
-        room
+        }
     }
 
     #[must_use]
@@ -135,6 +140,7 @@ impl Room {
     pub fn believe(&mut self) {
         if let Whom::Inviter(them) = &self.seat.whom {
             self.seat.whom = Whom::TakenBy(them.clone());
+            self.talk.learn(Held::from(&self.seat));
         }
     }
 
@@ -155,11 +161,21 @@ impl Room {
         self.offers(read).find(same).cloned()
     }
 
-    /// The talk of this seat once `them` was taken.
+    /// The talk of this seat once `them` was taken. It is on the same phone, which is as full as it was.
     #[must_use]
     pub fn take(&self, them: PublicKey, how: How) -> Self {
         let seat = self.seat.clone().with(Whom::Took(them, how));
-        Self::enter(seat, Vec::new(), self.run)
+        // The new seat takes the place of this one, also before the device has said that it has this one.
+        let mut room = Self::enter(seat, Held::from(&self.seat), Vec::new(), self.run);
+        room.talk = room.talk.on_the_device_of(&self.talk);
+        room
+    }
+
+    /// Whether another page of this person has a later seat, which this one then has to start again from.
+    #[must_use]
+    pub fn is_past(&self) -> bool {
+        let mine = Some(Kept::from(&self.seat));
+        self.talk.facts().is_ok_and(|held| held.seat > mine)
     }
 
     /// What a holder said. A thing in the mailbox that is no letter was opened, and says nothing.
@@ -172,18 +188,20 @@ impl Room {
         self.sit();
     }
 
+    /// The talk has heard the letters up to `last`, and so many of a delivery could not be opened.
+    pub fn delivered(&mut self, last: Position, unopened: usize) {
+        self.missed(unopened);
+        self.talk.learn(Held {
+            seat: None,
+            heard: [(self.seat.id(), last)].into(),
+        });
+    }
+
     /// So many letters could not be opened. Before the talk there is no message to miss.
-    pub fn missed(&mut self, letters: usize) {
+    fn missed(&mut self, letters: usize) {
         if let Stands::Talking(_) = self.stands() {
             self.unopened += letters;
         }
-    }
-
-    /// Whether the device has said that it has all of the talk.
-    #[must_use]
-    pub fn is_kept(&self) -> bool {
-        let lines = self.talk.sources();
-        matches!(lines.get(&Slot::Store(Holder::Device)), Some(Source::Store(Telling { syncing: Syncing::Send { letter, .. }, .. })) if letter.is_empty())
     }
 
     /// The person asks for the relay now.

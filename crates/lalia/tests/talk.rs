@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use lalia::key::Key;
 use lalia::said::{Event, Says, Unfit, Words};
-use lalia::talk::name_of;
+use lalia::talk::{Place as Said, name_of};
 use prodrome::change::mk_change;
 use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome::exchange::{self, Place, Report, SignedReport};
@@ -75,7 +75,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
-    /// time (9 where a device refused), and no mark of a message comes back or stays.
+    /// time, and no mark of a message comes back or stays.
     #[test]
     fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
         let both = [Who::Ada, Who::Bo];
@@ -100,16 +100,22 @@ proptest! {
         }
 
         // A device that refuses loses what nobody else holds when its page reloads, as its page says. So after a reload
-        // each write is counted only where every device keeps. What any page holds at the end, both read
-        // (`laws::converges`).
+        // each write is counted only where every device keeps and no page went while its device wrote. What any page holds
+        // at the end, both read (`laws::converges`).
         let refuses = |happens: &_| matches!(happens, Move::Device(_, Keeping::Unkept(_)));
         let all_kept = !turns.iter().any(refuses);
-        let mut written = 0;
+        // A page that goes while its device writes can take with it what nobody else had yet.
+        let (mut written, mut cut_short) = (BTreeMap::new(), BTreeSet::new());
         for happens in turns {
+            if let Move::Open(who) | Move::Close(who) = happens
+                && system.on_their_way().any(|it| it == Parcel::Keep(who))
+            {
+                cut_short.insert(who);
+            }
             if let Move::Act(who, Action::Writes(..)) = happens
                 && open(&system, who)
             {
-                written += 1;
+                *written.entry(who).or_insert(0) += 1;
             }
             let hears = match happens {
                 Move::Arrive(Parcel::Frame(who)) | Move::Again(Parcel::Frame(who)) => Some(who),
@@ -122,16 +128,20 @@ proptest! {
                 prop_assert!(going(&system, who).is_subset(&before), "a mark came back");
             }
         }
-        let system = system.run(anew);
+        // The last writes of the turns land before the pages open again.
+        let landed = both.map(|who| [(); 8].map(|()| Move::Arrive(Parcel::Keep(who))));
+        let system = system.run(landed.into_iter().flatten()).run(anew);
         let posted = system.world().posted;
         let system = system.settle();
         let letters = system.world().posted - posted;
-        // A page that reloads on a device that refused reads old letters again and owes what they bring (the Prodrome's
-        // law 279), which in a few schedules takes one letter more.
-        prop_assert!(letters <= 8 + usize::from(!all_kept), "{} letters", letters);
+        prop_assert!(letters <= 8, "{} letters", letters);
         for who in both {
-            let read = said(&system.model(who).stage).len();
-            prop_assert!(read <= written && (!all_kept || read == written), "{} of {}", read, written);
+            for author in both {
+                let written = written.get(&author).copied().unwrap_or(0);
+                let read = written_by(&system, who, author).len();
+                let whole = all_kept && !cut_short.contains(&author);
+                prop_assert!(read <= written && (!whole || read == written), "{:?}: {} of {}", author, read, written);
+            }
             prop_assert!(going(&system, who).is_empty());
         }
     }
@@ -167,6 +177,66 @@ proptest! {
             prop_assert_eq!(&mine, &before);
         }
         prop_assert_eq!(read(&ada), read(&bo));
+    }
+}
+
+/// The messages of `author` on `who`'s page, each by its place in the talk.
+fn written_by(system: &System<Relay>, who: Who, author: Who) -> BTreeSet<(Said, String)> {
+    // A page that its device was barred to has no seat, and has read nothing.
+    let Some(room) = system.model(who).stage.room() else {
+        return BTreeSet::new();
+    };
+    let read = &room.talk().known().expect("the talk goes on").said.value;
+    let key = author.key();
+    let said = read
+        .said
+        .iter()
+        .filter(|(place, _)| place.root == *key.public());
+    said.map(|(place, words)| (place.clone(), words.as_str().to_owned()))
+        .collect()
+}
+
+/// The two write, and what they write is on its way: to the relay, to the other page, and from a page to its device.
+fn busy() -> impl Strategy<Value = Vec<Move<Who, Action, Happens>>> {
+    let who = || prop::sample::select(&[Who::Ada, Who::Bo] as &'static [_]);
+    let words = prop::sample::select(&["Hi", "Tea?", "At five"] as &'static [_]);
+    let writes = (who(), 0..50_i64, words)
+        .prop_map(|(who, second, words)| Move::Act(who, Action::Writes(second, words)));
+    let one = prop_oneof![
+        2 => writes,
+        2 => who().prop_map(|who| Move::Arrive(Parcel::Request(who, 0))),
+        1 => who().prop_map(|who| Move::Arrive(Parcel::Answer(who, 0))),
+        3 => who().prop_map(|who| Move::Arrive(Parcel::Frame(who))),
+        2 => who().prop_map(|who| Move::Arrive(Parcel::Keep(who))),
+    ];
+    prop::collection::vec(one, 0..40)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// A device keeps no place past a letter that it lacks: what a page had read of the other person, it reads when it
+    /// opens again and the other person never comes back. The other laws judge what stands once both are back, and then
+    /// the other program sends again what a page lacks.
+    #[test]
+    fn what_a_page_read_it_reads_with_the_other_gone(
+        turns in busy(),
+    ) {
+        for (who, other) in [(Who::Ada, Who::Bo), (Who::Bo, Who::Ada)] {
+            let system = System::new(Relay::default()).run(met()).run(turns.clone());
+            if !open(&system, who) {
+                continue;
+            }
+            let had = written_by(&system, who, other);
+            let lost = std::iter::repeat_n(Move::Lose(Parcel::Keep(who)), 8);
+            let alone = [Move::Close(other), Move::Close(who)]
+                .into_iter()
+                .chain(lost)
+                .chain([Move::Back(who), Move::Device(who, Keeping::Kept), Move::Open(who)]);
+            let after = system.run(alone).settle();
+            let has = written_by(&after, who, other);
+            prop_assert!(had.is_subset(&has), "{:?} had {:?} and has {:?}", who, had, has);
+        }
     }
 }
 

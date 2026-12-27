@@ -9,9 +9,9 @@ import envelope from "./envelope"
 
 export namespace mail {
   // `Mail` of `crates/lalia/src/meeting.rs`.
-  export type Mail = { readonly writer: envelope.Writer; readonly shared: string; readonly after: string | null }
-  // `Delivered` of `crates/lalia/src/app.rs`: what is told of a delivery beside its letters.
-  export type Delivered = { readonly read: string; readonly unopened: number }
+  export type Mail = { readonly talk: string; readonly writer: envelope.Writer; readonly shared: string; readonly after: string | null }
+  // `Delivered` of `crates/lalia/src/app.rs`: what is told of a delivery beside its letters, and to which talk.
+  export type Delivered = { readonly talk: string; readonly read: string; readonly unopened: number }
   const OTHER = { Inviter: "Answerer", Answerer: "Inviter" } as const satisfies Record<envelope.Writer, envelope.Writer>
 
   // In ms, and in bytes for each ms: a network slower than this does not count as one.
@@ -22,7 +22,7 @@ export namespace mail {
   const text = (thing: Thing): string => new TextDecoder().decode(bytes(thing))
   const thing = (text: string): Thing => btoa(Array.from(new TextEncoder().encode(text), byte => String.fromCharCode(byte)).join(""))
 
-  export const of = (relay: string, { writer, shared, after }: Mail, delivered: (of: Delivered) => void): line.Carrier => {
+  export const of = (relay: string, { talk, writer, shared, after }: Mail, delivered: (of: Delivered) => void): line.Carrier => {
     const out = envelope.of(shared, writer)
     const into = envelope.of(shared, OTHER[writer])
     // The last letter that was handed over. A stream that is opened again reads on from it.
@@ -59,7 +59,7 @@ export namespace mail {
             const letters = texts.filter(text => text !== undefined)
             read = some.at(-1)?.position || read
             ear.heard(letters.map(thing), "Outside")
-            delivered({ read, unopened: texts.length - letters.length })
+            delivered({ talk, read, unopened: texts.length - letters.length })
           }
           hearing = false
         }

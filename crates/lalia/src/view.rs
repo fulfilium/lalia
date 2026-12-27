@@ -8,7 +8,6 @@ use components::{
     button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
 use prodrome::sign::PublicKey;
-use prosopon::Keeping;
 use viewtree::Attr::{Class, Data};
 use viewtree::gap::{UNREAD, Unkept};
 use viewtree::live::{Fault, Reach};
@@ -44,12 +43,7 @@ pub(crate) const NOT_REMOVED: &str =
 
 const NO_ROOM: &str =
     "This phone could not keep that. Free some space, or it is gone when you close this page.";
-const BARRED: &str =
-    "This browser does not let the page keep anything. This talk is gone when you close the page.";
-
-/// The browser kept a seat of this talk, and will not keep what is new.
-const STOPPED: &str =
-    "This browser has stopped keeping things. What is new here is gone when you close this page.";
+const BARRED: &str = "This browser does not keep what you do here. What is new here is gone when you close this page.";
 
 pub(crate) const NO_CLOCK: &str =
     "Not sent: the clock of this device is not set. Set it, then send again.";
@@ -315,25 +309,17 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
 /// What a person loses who closes the page now: nothing once the device has it all, also when another page kept it.
 pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
     let room = model.stage.room()?;
-    let why = if model.sits() {
-        match room.talk().device() {
-            Err(_) | Ok(Reach::Here) => return None,
-            Ok(Reach::Failed(fault) | Reach::Trying(fault)) => match fault {
-                Fault::Away => return None,
-                Fault::Garbled => return Some(UNREAD),
-                Fault::Refused(why) => why,
-            },
-        }
-    } else {
-        match model.keeping {
-            Keeping::Kept => return None,
-            Keeping::Unkept(why) => why,
-        }
+    let why = match room.talk().device() {
+        Err(_) | Ok(Reach::Here) => return None,
+        Ok(Reach::Failed(fault) | Reach::Trying(fault)) => match fault {
+            Fault::Away => return None,
+            Fault::Garbled => return Some(UNREAD),
+            Fault::Refused(why) => why,
+        },
     };
-    Some(match (why, &model.kept) {
-        (Unkept::NoRoom, _) => NO_ROOM,
-        (Unkept::Barred, None) => BARRED,
-        (Unkept::Barred, Some(_)) => STOPPED,
+    Some(match why {
+        Unkept::NoRoom => NO_ROOM,
+        Unkept::Barred => BARRED,
     })
 }
 
