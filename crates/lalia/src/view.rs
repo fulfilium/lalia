@@ -315,12 +315,7 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
 /// What a person loses who closes the page now: nothing once the device has it all, also when another page kept it.
 pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
     let room = model.stage.room()?;
-    let why = if !model.sits() {
-        match model.keeping {
-            Keeping::Kept => return None,
-            Keeping::Unkept(why) => why,
-        }
-    } else {
+    let why = if model.sits() {
         match room.talk().device() {
             Err(_) | Ok(Reach::Here) => return None,
             Ok(Reach::Failed(fault) | Reach::Trying(fault)) => match fault {
@@ -328,6 +323,11 @@ pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
                 Fault::Garbled => return Some(UNREAD),
                 Fault::Refused(why) => why,
             },
+        }
+    } else {
+        match model.keeping {
+            Keeping::Kept => return None,
+            Keeping::Unkept(why) => why,
         }
     };
     Some(match (why, &model.kept) {

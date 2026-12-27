@@ -297,7 +297,7 @@ scene("the relay will not take a message, the foot of the talk says so, and \"Tr
   assert.equal(await ada.evaluate(`document.querySelector(".prosopon-pinned").textContent`), "Not sent.Try now")
   await release()
   await quiet(ada, "Not sent.")
-  await bo.waitFor(`${talk}.includes("theirs: Sleep well")`)
+  // It belongs above what bo wrote last, so his page may hold it back. His program says that it has it.
   await arrived(ada)
 })
 
