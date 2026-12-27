@@ -128,8 +128,8 @@ pub fn name_of(genesis: &Genesis) -> Hash {
     seal_hash(&Envelope::<Event>::Genesis(genesis.clone()))
 }
 
-/// The talk that `seat` begins in the load of the page that `run` names, with what the device holds of it. A person who took the other one says so in it, at no
-/// time of its own, so each program of theirs writes the same object.
+/// The talk that `seat` begins in the load of the page that `run` names, with what the device holds of it. A person who
+/// took the other one says so in it, at no time of its own, so each program of theirs writes the same object.
 #[must_use]
 pub fn begin(seat: &Seat, things: Vec<Thing>, run: Run) -> Live<Talk> {
     let (genesis, me, them) = (seat.shared.genesis(), &seat.key, seat.reader());
