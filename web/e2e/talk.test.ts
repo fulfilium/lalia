@@ -511,6 +511,22 @@ scene("a talk that the phone will not let go of stays, and one that it never kep
   await open()
 })
 
+scene("a browser that stops keeping things says that, and not that there is no room", async () => {
+  await meet()
+  await write(ada, "Good night")
+  await arrived(ada)
+  await ada.evaluate(`IDBObjectStore.prototype.put = () => { throw new DOMException("no", "UnknownError") }`)
+  await write(ada, "Sleep well")
+  await says(ada, "This browser has stopped keeping things.")
+  await quiet(ada, "Free some space")
+  await arrived(ada)
+  await picture("stopped-keeping", ada)
+  await ada.network(OFFLINE)
+  await says(ada, "Keep this page open until then.")
+  await picture("stopped-keeping-away", ada)
+  await ada.network(null)
+})
+
 scene("two pages of one person hold one talk", async () => {
   await meet()
   const beside = await tab()

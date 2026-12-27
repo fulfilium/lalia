@@ -47,6 +47,10 @@ const NO_ROOM: &str =
 const BARRED: &str =
     "This browser does not let the page keep anything. This talk is gone when you close the page.";
 
+/// The browser kept the seat, and then nothing more.
+const STOPPED: &str =
+    "This browser has stopped keeping things. What is new here is gone when you close this page.";
+
 pub(crate) const NO_CLOCK: &str =
     "Not sent: the clock of this device is not set. Set it, then send again.";
 
@@ -324,7 +328,7 @@ pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
             Fault::Away => None,
             Fault::Garbled => Some(UNREAD),
             Fault::Refused(Unkept::NoRoom) => Some(NO_ROOM),
-            Fault::Refused(Unkept::Barred) => Some(BARRED),
+            Fault::Refused(Unkept::Barred) => Some(STOPPED),
         },
     }
 }
