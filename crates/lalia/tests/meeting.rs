@@ -666,6 +666,7 @@ fn still_gets_in(by_sight: bool, mut so_far: Schedule) {
         "they are not in the talk"
     );
     laws::keeps(&Relay::default(), &so_far);
+    laws::holds_still(new(), &so_far);
 }
 
 proptest! {
