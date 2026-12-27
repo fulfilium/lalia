@@ -15,7 +15,7 @@ use prosopon::{Keeping, Thing};
 use simulator::{Move, Parcel, System, laws, schedules};
 
 mod people;
-use people::world::{Action, Event as Happens, Relay, Who, going, met, open};
+use people::world::{Action, Event as Happens, Relay, Schedule, Who, arrives, going, met, open};
 use people::{
     Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, shared, two, words, writes,
 };
@@ -177,6 +177,28 @@ proptest! {
             prop_assert_eq!(&mine, &before);
         }
         prop_assert_eq!(read(&ada), read(&bo));
+    }
+}
+
+/// Ada and bo have met, and each has had a message of the other. So a page has rows that a person can have in view from
+/// the first move: from an empty talk a schedule seldom comes to that.
+fn talked() -> Schedule {
+    let said = |who, second, words| {
+        let both = arrives(&[Who::Ada, Who::Bo], 4);
+        [vec![Move::Act(who, Action::Writes(second, words))], both].concat()
+    };
+    [met(), said(Who::Ada, 2, "Hi"), said(Who::Bo, 40, "Tea?")].concat()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// Nothing but their own move takes a row that a person has in view, or moves it. Two schedules are known that fail
+    /// this law, each through a fault in the library, and these strategies seldom draw them
+    /// (`docs/what-was-missing.md`, 74 and 75).
+    #[test]
+    fn what_a_person_has_in_view_holds_still(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
+        laws::holds_still(System::new(Relay::default()).run(talked()), &turns);
     }
 }
 
