@@ -181,7 +181,7 @@ shown    = a value that only the code of the answer holds, and no letter
 sight    = hash of shown and the root of who took     only who read the code can make it, and for one root alone
 taken    = the greatest of what the inviter's root has signed:  nobody < another < me by voice < me by sight
 numbers  = 16 digits of the hash of the talk's nonce and both roots, in the order inviter, answerer
-device   = a set of things: each state that the seat had, how far the mailbox was read, and what the shelf keeps
+device   = a set of things: the state of the seat, how far each talk has read its mailbox, and what the shelf keeps
 ```
 
 - **A seat is authority, and it is not in the talk.** It holds the only two facts that decide whose word is read: my
@@ -349,11 +349,16 @@ of again after somebody was taken on a device that kept nothing (`tests/meeting.
 
 The generated schedules have the refusals of a device too, and the laws say what holds then:
 
-- A page's device has its seat. Where it refused, the page can say instead that the seat is not kept.
-- The network comes back and the devices keep again before the steps of a meeting are done again.
-- Every write is read where every device keeps, and where both pages stay open. A page that reloads on a device that
-  refused loses what nobody else holds. What a page holds at the end is read by both.
-- The letters that repair a bad time are at most 8 where every device keeps, and 9 were seen where one refused.
+- No device has a talk with no seat. A device has the seat that its page stands on, or a later one, unless a write is on
+  its way to it or the page says that it is not kept.
+- The network comes back and the devices keep again before the steps of a meeting are done again. A device that refuses
+  to the end keeps no new seat, and a page that reloads on it is where the device was.
+- Where both pages stay open, every write is read. After a page went, every write is read where every device keeps and no
+  page went while its device wrote. A page that reloads on a device that refused loses what nobody else holds.
+- At most 8 letters repair a bad time.
+- What a page had read of the other person, it reads when it opens again and the other person never comes back. So no
+  device keeps a place past a letter that it lacks. The laws above cannot see that: with both back, the other program
+  sends again what a page lacks.
 
 These laws have one page of each person in a talk. With two tabs of one person and a device that refuses, a message can
 stay in one tab: the device did not keep it, the other person's page is closed, and no path leads from one tab to the
@@ -542,7 +547,7 @@ This program is a sum of pages, and a `Room` holds the `Live` in each page that 
 - **This program keeps two things itself:** the seat, and the place in the mailbox. Neither is an object of the talk, and
   the device keeps them in one write with the objects (`Held` in `crates/lalia/src/device.rs`). So no device has a talk with
   no seat, or a place past a letter that it lacks. The place is a fact about one talk: a new talk has none, and reads its
-  mailbox from the start. A page that another page of the person brings a later seat starts again from it.
+  mailbox from the start. When another page of the person keeps a later seat, this page starts again from it.
 - **A talk that an older build kept opens with its seat and its messages.** Its place in the mailbox had no name of a talk,
   so it is not read, and the mailbox is read again from the start.
 - **Time.** At Prosopon `a794a69`, in a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,

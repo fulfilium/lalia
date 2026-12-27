@@ -972,6 +972,16 @@ clear of its ring.*
 - **Would serve:** `Run::within(self, part: &[u8]) -> Run`, with the law that two parts give two runs. Or a shelf that
   takes the place of another and names its own run.
 
+### 73. No law of the simulator has a person who never comes back
+
+- **Cost:** 40 lines of `tests/talk.rs`.
+- **Wanted:** a schedule that finds a device which keeps its place in a mailbox past a letter that it lacks.
+- **Looked:** `simulator::laws`: `converges` and `keeps` judge after every page opened again. By then each program has
+  sent again what a page of a new run lacks.
+- **Did:** wrote the law in this program: after a schedule, one person opens again and the other stays away.
+- **Would serve:** `laws::keeps_alone(world, schedule, who)`: every fact from another that `who`'s page had, it has when
+  `who` alone opens again.
+
 ## How long the way was
 
 I kept no clock for each step, so this is counted from the entries and the commits. From Prosopon's `README.md` to a
