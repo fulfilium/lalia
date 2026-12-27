@@ -21,8 +21,8 @@ mod people;
 use people::world::names::*;
 use people::world::{Code, Relay, Schedule, Who, arrives, meets, open, talks};
 use people::{
-    Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, posts, room, said,
-    seated, shared, started,
+    Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, opens, posts, room,
+    said, seated, shared, started,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -103,6 +103,25 @@ fn the_device_has_the_seat_before_the_talk_and_the_letters_before_their_place() 
     keeps(&mut ada, &mut device, &Vec::new());
     assert!(Held::read(&device).read.is_some());
     assert_eq!(asks(&ada).len(), 0);
+}
+
+/// Ada's device keeps nothing of the talk here, so the talk that begins when she takes bo does not hold the third phone.
+/// That phone hears from another run, and says again that it is there.
+#[test]
+fn a_third_phone_is_still_told_after_somebody_is_taken_on_a_device_that_kept_nothing() {
+    let mut ada = phone(empty(ada()), None);
+    ada.own(Msg::Invite);
+    let link = shows(&ada);
+    let mut third = phone(empty(key("c")), Some(&link));
+    let mut bo = phone(empty(people::bo()), Some(&link));
+    meet(&mut ada, &mut third);
+    opens(&mut bo);
+    let offer = posts(&mut bo);
+    hears(&mut ada, offer);
+    ada.own(Msg::Typed(numbers_of(&people::bo())));
+    assert!(is_talking(&ada));
+    meet(&mut ada, &mut third);
+    assert!(Lalia::view(ada.model()).words().contains("Another phone"));
 }
 
 /// The relay, with every page closed and nothing on any device.
