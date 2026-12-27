@@ -265,6 +265,9 @@ scene sends a second message while the first is held.*
 the program's own slots, and `page::Input::heard`, `page::Reply::stored` and `live::Slot::hears` read the host's inputs. The
 view that nothing drew, the part `now` and the second reading of each input are gone here.*
 
+- **What is left:** about 55 lines of `app.rs` that any program with sources of its own and a `Live` has to write: the sum of
+  the two slots with its `kind`, the way from a handle to one of them, and `Hosted`. **Would serve:** that sum in the library,
+  `Slot<Own, Name> { Own(Own), Live(Name, live::Slot) }`, which reads an input into the program's own or into `Spoken`.
 - **Cost:** 137 lines, most of what the chat still has of its own syncing.
 - **Wanted:** a program whose state is a sum, with the library's page of the talk in the case that has a seat. A talk begins
   while the program runs, and a `Paged` begins with its store.
