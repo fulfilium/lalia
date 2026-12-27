@@ -285,6 +285,20 @@ scene("the relay will not take a message, the foot of the talk says so, and \"Tr
   await quiet(ada, "Not sent.")
   await bo.waitFor(`${talk}.includes("theirs: Good night")`)
   await arrived(ada)
+
+  // A letter of bo's that comes while a refused one is tried again takes nothing back: the relay has not answered yet.
+  await ada.refuseRequests([RELAY], "the relay will not take it")
+  await write(ada, "Sleep well")
+  await says(ada, "Not sent.")
+  const release = await ada.holdRequests([RELAY])
+  await ada.untilHeld(1)
+  await write(bo, "You too")
+  await ada.waitFor(`${talk}.includes("theirs: You too")`)
+  assert.equal(await ada.evaluate(`document.querySelector(".prosopon-pinned").textContent`), "Not sent.Try now")
+  await release()
+  await quiet(ada, "Not sent.")
+  await bo.waitFor(`${talk}.includes("theirs: Sleep well")`)
+  await arrived(ada)
 })
 
 scene("the relay is not reached, a press looks for it, and what cannot be opened is left out", async () => {

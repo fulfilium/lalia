@@ -285,10 +285,6 @@ view that nothing drew, the part `now` and the second reading of each input are 
 holder is, and why it took nothing. A try that the library makes by itself changes no words, and a press is `live::Msg::Try`.
 `Network`, its `after` and the guess "no room" are gone here.*
 
-- **A fault that is left:** a relay that refused, and is asked again, counts as `Here` when the other person's letter comes
-  before its answer. "Not sent." then goes, and comes back when the relay refuses again. `Line::after` in `live.rs` keeps a
-  refusal while the line rests, and not while it is retried. **Would serve:** that a refusal ends only when the holder takes
-  the letter.
 - **Cost:** 91 lines that listen beside the page.
 - **Wanted:** "No connection", "Not sent." and "This phone could not keep that", in the chat's words.
 - **Looked:** `KnownPart::reach` is one word for all holders. `Running::unkept` is private, and has the host's words where
