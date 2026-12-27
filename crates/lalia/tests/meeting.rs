@@ -21,8 +21,8 @@ mod people;
 use people::world::names::*;
 use people::world::{Code, Relay, Schedule, Who, arrives, meets, open, talks};
 use people::{
-    Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, opens, posts, room,
-    said, seat, seated, see_all, shared, started, two, writes,
+    Phone, ada, bo, genesis, hears, is_talking, keeps, key, meet, opens, posts, room, said, seat,
+    seated, see_all, shared, started, two, writes,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -68,49 +68,77 @@ fn took_by_sight() -> Whom {
     Whom::Took(bo().public().clone(), How::Sight(sight))
 }
 
-/// A new state of a seat replaces the old one, also when the device has not yet said that it has the old one.
+/// As [`arrives`], but no write of `held`'s page reaches its device.
+fn unwritten(whos: &[Who], held: Who) -> Schedule {
+    let mut moves = arrives(whos, 4);
+    moves.retain(|it| *it != Arrive(Keep(held)));
+    moves
+}
+
+/// The device of `who`'s page does `written` more of its writes, the page closes, and no other write arrives.
+fn closes_after(written: usize, who: Who) -> Schedule {
+    let writes = std::iter::repeat_n(Arrive(Keep(who)), written);
+    let lost = std::iter::repeat_n(Lose(Keep(who)), 4);
+    writes.chain([Close(who)]).chain(lost).collect()
+}
+
+/// How many states of a seat the device of `who` holds.
+fn seats(system: &System<Relay>, who: Who) -> usize {
+    let held = system.held(who);
+    let seat = |thing: &&Thing| Held::read(thing).is_some_and(|held| held.seat.is_some());
+    held.things().iter().filter(seat).count()
+}
+
+/// A new state of a seat takes the place of the old one, also when the write of the old one is still on its way.
 #[test]
 fn the_device_holds_one_state_of_a_seat() {
+    let bo = BoScans(AdasInvite);
     for heard in [true, false] {
-        let mut device = Vec::new();
-        let mut ada = phone(empty(ada()), None);
-        ada.own(Msg::Invite);
-        if heard {
-            keeps(&mut ada, &mut device);
-        } else {
-            does(&mut device, &asks(&ada));
-        }
-        let mut bo = phone(empty(bo()), Some(&shows(&ada)));
-        ada.own(Msg::Typed(numbers_of(&people::bo())));
-        hears(&mut ada, posts(&mut bo));
-        does(&mut device, &asks(&ada));
-        assert!(is_talking(&ada));
-        let seats = device
-            .iter()
-            .filter(|thing| Held::read(thing).is_some_and(|held| held.seat.is_some()));
-        assert_eq!(seats.count(), 1);
+        let first = heard.then_some(Arrive(Keep(Ada)));
+        let system = new()
+            .run([Open(Ada), Act(Ada, Invites)])
+            .run(first)
+            .run([Open(bo)])
+            .run(unwritten(&[Ada, bo], Ada))
+            .run([Act(Ada, TypesTheNumbersOf(Bo))])
+            .settle();
+        assert!(talks(&system, Ada));
+        assert_eq!(seats(&system, Ada), 1);
     }
 }
 
-/// One write holds the seat, the talk and the place in the mailbox. So no device has a talk with no seat, or a place past
-/// a letter that it lacks: what a phone has once said that it has is not sent to it again by itself.
+/// One write holds the seat, the talk and the place in the mailbox. So wherever the page closes between two writes, its
+/// device has no talk without a seat and no place past a letter that it lacks: the offer is there when it opens again.
 #[test]
-fn one_write_holds_the_seat_the_talk_and_the_place() {
-    let mut device = Vec::new();
-    let (mut ada, mut bo) = invited();
-    let holds = |ada: &Phone| {
-        let things: Vec<Thing> = asks(ada).into_iter().map(|root| root.thing).collect();
-        let held = Held::of(&things);
-        let talk = things.iter().any(|thing| Held::read(thing).is_none());
-        (held.seat.is_some(), talk, held.heard.len())
-    };
-    assert_eq!(holds(&ada), (true, true, 0));
-    hears(&mut ada, posts(&mut bo));
-    let talk = room(&ada).seat.id();
-    delivers(&mut ada, &talk, "1001-a");
-    assert_eq!(holds(&ada), (true, true, 1));
-    keeps(&mut ada, &mut device);
-    assert_eq!(asks(&ada).len(), 0);
+fn a_page_that_closes_between_two_writes_of_an_offer_has_it_when_it_opens_again() {
+    let bo = BoScans(AdasInvite);
+    for written in 1..4 {
+        let system = new()
+            .run([Open(Ada), Act(Ada, Invites), Open(bo)])
+            .run(unwritten(&[Ada, bo], Ada))
+            .run(closes_after(written, Ada));
+        seats_are_kept(&system);
+        let system = system.run([Open(Ada)]).settle();
+        assert!(
+            matches!(stands(&system, Ada), Stands::Inviting { offered: true }),
+            "after {written} writes"
+        );
+    }
+}
+
+/// The phone that answered closes wherever it is between hearing that it was taken and keeping that.
+#[test]
+fn a_phone_that_closes_while_it_is_taken_is_taken() {
+    let (bo, answered) = (BoScans(AdasInvite), AdaScans(BosAnswer));
+    for written in 0..4 {
+        let system = offered()
+            .run([Open(answered), Act(answered, SaysYes)])
+            .run(unwritten(&[answered, bo], bo))
+            .run(closes_after(written, bo));
+        seats_are_kept(&system);
+        let system = system.run([Open(Bo)]).settle();
+        assert!(talks(&system, Bo), "after {written} writes");
+    }
 }
 
 /// Ada's device keeps nothing of the talk here, so the talk that begins when she takes bo does not hold the third phone.
@@ -341,24 +369,6 @@ fn a_link_that_leads_nowhere_says_why_and_the_page_before_comes_back() {
         page.own(Msg::GoOn);
         assert!(!matches!(page.model().stage, Stage::Astray(..)));
     }
-}
-
-/// The phone that answered was closed after it kept the letter that took it, and before it kept that it was taken.
-#[test]
-fn a_phone_that_was_closed_while_it_was_taken_is_taken() {
-    let (_, mut bo) = invited();
-    let mut ada = phone(seated(ada(), took_by_sight(), Vec::new()), None);
-    meet(&mut ada, &mut bo);
-    let (inviter, taker) = (Whom::Inviter, Whom::TakenBy);
-    let [inviter, taker] = [inviter, taker].map(|whom| whom(people::ada().public().clone()));
-    let mut device = Vec::new();
-    keeps(&mut bo, &mut device);
-    device.retain(|thing| Held::read(thing).is_none());
-    let mut page = phone(seated(people::bo(), inviter, device.clone()), None);
-    assert!(is_talking(&page));
-    keeps(&mut page, &mut device);
-    let later = Kept::from(&seat(people::bo(), taker));
-    assert!(Held::of(&device).seat == Some(later));
 }
 
 /// Digits that a person typed with other marks between them are the same numbers.

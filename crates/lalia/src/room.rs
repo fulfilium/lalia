@@ -68,16 +68,14 @@ impl Room {
         let talk = begin(&seat, held, things, run);
         let facts = talk.facts().ok();
         let after = facts.and_then(|held| held.heard.get(&seat.id())).cloned();
-        let mut room = Self {
+        Self {
             mail: seat.mail(after),
             talk,
             seat,
             run,
             typed: String::new(),
             unopened: 0,
-        };
-        room.sit();
-        room
+        }
     }
 
     #[must_use]
