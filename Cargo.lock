@@ -496,6 +496,7 @@ dependencies = [
  "prosopon-store",
  "serde",
  "serde_json",
+ "simulator",
  "viewtree",
  "wasm-bindgen",
 ]
@@ -1048,6 +1049,19 @@ name = "signature"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+
+[[package]]
+name = "simulator"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=1771b59d948ee7aca6a65d997d811be9362cc316#1771b59d948ee7aca6a65d997d811be9362cc316"
+dependencies = [
+ "prodrome-json",
+ "proptest",
+ "prosopon",
+ "serde",
+ "serde_json",
+ "viewtree",
+]
 
 [[package]]
 name = "smallvec"
