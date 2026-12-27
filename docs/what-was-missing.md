@@ -261,6 +261,10 @@ scene sends a second message while the first is held.*
 
 ### 63. A page of shared state cannot stand inside another program
 
+*Served by [prosopon#197](https://github.com/fulfilium/prosopon/pull/197): `viewtree::live::Live` is the shared parts without a page, `Subs::map` puts its sources under
+the program's own slots, and `page::Input::heard`, `page::Reply::stored` and `live::Slot::hears` read the host's inputs. The
+view that nothing drew, the part `now` and the second reading of each input are gone here.*
+
 - **Cost:** 137 lines, most of what the chat still has of its own syncing.
 - **Wanted:** a program whose state is a sum, with the library's page of the talk in the case that has a seat. A talk begins
   while the program runs, and a `Paged` begins with its store.
@@ -273,6 +277,13 @@ scene sends a second message while the first is held.*
   the page inside the sum does what it does alone.
 
 ### 64. A page does not say what it knows of its holders
+
+*Served by [prosopon#197](https://github.com/fulfilium/prosopon/pull/197), but for one part: `Live::device` and `Live::other` say where each holder is, and why it took
+nothing. `Network`, its `after` and the guess "no room" are gone here. Still missing: `Reach::Trying` does not say who asked.*
+
+- **Still missing:** the library enters `Trying` for each try that it makes by itself, and for a press on "Try now". With a
+  relay that is down such a try takes some seconds, so a page that says "Trying…" for each one changes its words for as long
+  as the relay is away. `Room::asked` holds who asked. **Would serve:** that fact inside `Trying`.
 
 - **Cost:** 91 lines that listen beside the page.
 - **Wanted:** "No connection", "Not sent." and "This phone could not keep that", in the chat's words.
@@ -298,7 +309,7 @@ scene sends a second message while the first is held.*
   /// What this page keeps beside its store. The library keeps what the device lacks of it, in one write with the store's.
   fn beside(room: &Room) -> Vec<Root> {
       let mut facts = vec![Fact::Seat(Kept::from(&room.seat)).instead_of(room.seat.before())];
-      facts.extend(room.read.clone().map(Fact::Read).map(Root::from));
+      facts.extend(room.read.clone().map(|read| Root::of(Whose::Outside, Fact::Read(read).into())));
       facts
   }
   ```
@@ -596,6 +607,10 @@ it for `//?again` to see it.*
 
 ### 66. A line waits for each letter, and does not say which was refused
 
+*Served in part by [prosopon#197](https://github.com/fulfilium/prosopon/pull/197): a refusal leaves the stream open, so a phone whose letters are refused hears the other person.
+Still missing: a line that posts what is new while a letter is on its way, and a refusal that names its letter. "Not sent."
+stands at the foot for that reason, and the limit of time stays in `mail.ts`, where `Carrier.post` now asks for one.*
+
 - **Cost:** a limit of time in `mail.ts`, and "Not sent." that can no longer stand under the message that it is about.
 - **Wanted:** a message that leaves while an earlier request hangs, and a refusal that names its letter.
 - **Looked:** `line.ts`. It posts one letter at a time with no limit. A refusal comes without its things, and closes the stream,
@@ -605,6 +620,10 @@ it for `//?again` to see it.*
   `Line::Refused { things, words }`.
 
 ### 68. A page breaks where a write has no time, and a shelf can fail to begin
+
+*Served in part by [prosopon#197](https://github.com/fulfilium/prosopon/pull/197): `Shelf::new` takes an admitted vocabulary and cannot fail, so a talk always begins. Still
+missing: a write that is refused and leaves the page as it was. `Room::say` still checks the instant, and `Stands::Broke`
+stays for a talk that a write stopped.*
 
 - **Cost:** a check of the press's instant that the library makes again, and a page for a talk that could not begin.
 - **Wanted:** an instant past the calendar refused, with the words still in the box.

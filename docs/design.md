@@ -54,8 +54,8 @@ So the first chat had no `Shelf`, and did not bend to look like one. What would 
 
 - `Words`: a text that is not blank. A blank draft makes no `Words`, so there is no blank message.
 - `Says::Said { text }`: the one event.
-- `Said`: the shared part that the two write, over the library's signed shelf. `Talk` is the page of the library that
-  holds it, and that page keeps and sends.
+- `Said`: the shared part that the two write, over the library's signed shelf. `Live<Talk>` of the library holds
+  it, and keeps and sends.
 - `Room`: a seat, and the talk that it begins. It is made from a seat and in no other way. `Room::stands` reads which page
   that is: inviting, answering, asked, late or talking.
 - The reading is a map from `Place` to `Words`, and whose a message is stands in its place. Whether it has arrived is
@@ -130,7 +130,7 @@ nothing moves at the first letter.
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
 | Not kept here, because the browser stopped keeping things after the talk began | The same, and "This browser has stopped keeping things. What is new here is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
-| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". What the other person writes still comes in. The line goes at the press, and comes back if the relay refuses again. It also goes when there is a new letter, which is sent at once. The page also tries again by itself, and the line goes when the relay takes a letter. |
+| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". What the other person writes still comes in. The line goes at the press, and comes back if the relay refuses again. A new letter is sent at once, and the line stands until the relay takes it. The page also tries again by itself, and the line goes when the relay takes a letter. |
 | Refused by this phone | When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
 | Done | "Arrived" under the last message that got there with all that was written before it. No later one says "Arrived" while an earlier one has not. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
@@ -351,7 +351,7 @@ position    = how far this device has kept a mailbox
   mailboxes and the two keys are derived from it, so nothing new is compared, stored twice, or able to disagree.
 - **Hearing is a join, so hearing many letters is hearing one.** A phone that opens after a hundred messages joins all
   their prints, reads the talk once, and answers once.
-- **A position is kept beside what the letters brought.** "The talk stands on the library's page of shared state" says
+- **A position is kept beside what the letters brought.** "The talk is shared parts of the library" says
   what follows from that.
 - **A report is the word of a root.** See the first question.
 
@@ -423,8 +423,9 @@ the two sets of part 1. *What goes:* the guess from signed events, and a limit i
 **A position.** *Meaning:* a place in one run of the relay's list. *Already there:* the browser's event stream has it, as
 the id of an event. *Law:* reading again from any earlier position gives the same talk. *What goes:* nothing. Without it each opening would read 14 days again.
 
-**`Network::Trying`.** *Meaning:* the person asked, and there is no answer yet. *Already there:* no. *Law:* only an answer
-ends it. *What goes:* nothing.
+**`Asked`.** *Meaning:* who asked for the try of the relay that is on its way. *Already there:* the library says that there is a
+try, and not who asked. The page says "Trying…" for the person's alone, so its words stand still while it tries by itself.
+*Law:* only an answer ends the person's. *What goes:* nothing.
 
 ### What the person sees
 
@@ -479,7 +480,7 @@ Since the Prodrome `861b2f4` the exchange of this chat is `prodrome::exchange`. 
 person. What went: the rule for what the other lacks, the two reports, the signed form of a report, its JSON form, and
 the check that a text is in its one form.
 
-**When a program sends.** This program never says when. The library's page has a letter for each holder of the talk, made
+**When a program sends.** This program never says when. The library has a letter for each holder of the talk, made
 of what that holder is not known to have, and its line posts one letter at a time:
 
 - When the line opens, the letter **begins**: it tells all that is held here, and is always answered. So what was lost goes
@@ -497,11 +498,16 @@ for somebody else says nothing to me, and the prints beside it still join.
 **Who invites has no reader yet.** Their first letter carries a report for their own key, and the other program takes its
 prints alone (entry 46). A key serves one talk, so a report needs no name of the talk.
 
-### The talk stands on the library's page of shared state
+### The talk is shared parts of the library
 
-Since Prosopon `a794a69` the talk is a page of the library (`viewtree::page`) whose store is the signed shelf. The page
-keeps what the device lacks, sends what the other program lacks, and says of each write who has it.
+Since prosopon#197 the talk is a `Live<Talk>` of the library (`viewtree::live`) whose store is the signed shelf. It keeps
+what the device lacks, sends what the other program lacks, and says of each write who has it, and of each holder where it is.
+This program is a sum of pages, and a `Room` holds the `Live` in each page that has a seat.
 
+- **What stands at the foot is read, and not kept.** `Live::other` says whether the relay is reached and whether it refused.
+  `Live::device` says whether the device took everything, and if not, why.
+- **A source is named by its talk** (`MailId`): the talk's name, and for whom its letters are. When somebody is taken, a new
+  talk begins with the same name on the same device, and an answer to the talk before is heard by nobody.
 - **Each page that has a seat holds one.** While nobody is taken it holds the keys that register, and the person's letters
   are for their own key. When somebody is taken, a new talk begins from the new seat, and fetches from the other program
   what it lacks.
@@ -510,7 +516,7 @@ keeps what the device lacks, sends what the other program lacks, and says of eac
   last, once the device has all that the letters brought, because what a phone has once said that it has is not sent to it
   again by itself. A page that closes in between reads some letters twice, which changes nothing.
 - **What the device keeps has the form it had.** A talk that an older build kept opens as it was.
-- **Time.** In a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,
+- **Time.** At Prosopon `a794a69`, in a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,
   and each answer of the device or the relay about 17 ms (native, release build, middle of nine, the slower of two runs).
   The build before took 2, 9, 17 and 5 ms (entry 69). The table in part 2 is of an older program.
 

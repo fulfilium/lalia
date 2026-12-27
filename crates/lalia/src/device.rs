@@ -1,6 +1,6 @@
 //! What this device keeps: a set of things that grows until the person leaves, but that a new state of the seat takes the
 //! place of the old one. Neither their order nor a repeat says anything, so what two pages of one person kept is joined.
-//! Most things are the talk's own, which the library's page keeps and reads. The rest are a [`Fact`] each.
+//! Most things are the talk's own, which the library keeps and reads. The rest are a [`Fact`] each.
 
 use prodrome_json::FromJson;
 use prosopon::Thing;
