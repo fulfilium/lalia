@@ -17,6 +17,8 @@ use viewtree::program::Hearing;
 use viewtree::state::Holder;
 use viewtree::{Covered, Moment, Program, Runtime};
 
+pub mod world;
+
 pub type Phone = Runtime<Lalia>;
 pub type Effects = Vec<<Lalia as Program>::Effect>;
 
@@ -74,7 +76,11 @@ pub fn room(phone: &Phone) -> &Room {
 }
 
 pub fn is_talking(phone: &Phone) -> bool {
-    matches!(&phone.model().stage, Stage::Seated(room) if matches!(room.stands(), Stands::Talking(_)))
+    talking(&phone.model().stage)
+}
+
+pub fn talking(stage: &Stage) -> bool {
+    matches!(stage, Stage::Seated(room) if matches!(room.stands(), Stands::Talking(_)))
 }
 
 pub fn is_late(phone: &Phone) -> bool {

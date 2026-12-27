@@ -11,102 +11,15 @@ use prodrome::fpl::datetime_of;
 use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
 use proptest::prelude::*;
 use prosopon::Thing;
+use simulator::{Move, Parcel, System, laws, schedules};
 
 mod people;
+use people::world::{Action, Event as Happens, Relay, Who, going, met, open};
 use people::{
     Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, shared, two, words, writes,
 };
 
 type Letter = exchange::Letter<SignedReport>;
-
-/// What happens while the relay is bad.
-#[derive(Clone, Debug)]
-enum Turn {
-    Say {
-        who: usize,
-        second: i64,
-    },
-    /// The line of one phone opens, and it tells the other what it holds.
-    Open {
-        who: usize,
-    },
-    /// One letter under way arrives. It may stay under way, to arrive again, and it may arrive with prints cut out or
-    /// cut short.
-    Arrive {
-        which: prop::sample::Index,
-        stays: bool,
-        cut: Vec<prop::sample::Index>,
-        short: bool,
-    },
-    Lose {
-        which: prop::sample::Index,
-    },
-}
-
-fn turn() -> impl Strategy<Value = Turn> {
-    let which = any::<prop::sample::Index>;
-    prop_oneof![
-        3 => (0..2_usize, 0..50_i64).prop_map(|(who, second)| Turn::Say { who, second }),
-        2 => (0..2_usize).prop_map(|who| Turn::Open { who }),
-        4 => (which(), any::<bool>(), prop::collection::vec(which(), 0..3), any::<bool>())
-            .prop_map(|(which, stays, cut, short)| Turn::Arrive { which, stays, cut, short }),
-        1 => which().prop_map(|which| Turn::Lose { which }),
-    ]
-}
-
-/// `letter` without the prints at `cut`, or with those cut short.
-fn torn(letter: &Thing, cut: &[prop::sample::Index], short: bool) -> Thing {
-    let mut letter = Letter::parse(letter.text().expect("a text")).expect("a letter");
-    for index in cut {
-        if !letter.prints.is_empty() {
-            let print = index.index(letter.prints.len());
-            let whole = letter.prints.swap_remove(print);
-            if short {
-                letter.prints.push(whole[..whole.len() / 2].to_owned());
-            }
-        }
-    }
-    letter.print().into()
-}
-
-/// Plays the turns, and answers how many messages were written.
-fn play(phones: &mut [Phone; 2], turns: Vec<Turn>) -> usize {
-    let mut under_way: Vec<(usize, Thing)> = Vec::new();
-    let mut written = 0;
-    for turn in turns {
-        match turn {
-            Turn::Say { who, second } => {
-                written += 1;
-                writes(&mut phones[who], &format!("message {written}"), second);
-            }
-            Turn::Open { who } => opens(&mut phones[who]),
-            Turn::Arrive {
-                which,
-                stays,
-                cut,
-                short,
-            } if !under_way.is_empty() => {
-                let which = which.index(under_way.len());
-                let (to, letter) = under_way[which].clone();
-                if !stays {
-                    under_way.swap_remove(which);
-                }
-                let before = room(&phones[to]).talk().unanswered();
-                hears(&mut phones[to], vec![torn(&letter, &cut, short)]);
-                let after = room(&phones[to]).talk().unanswered();
-                assert!(after.is_subset(&before), "a mark went away");
-            }
-            Turn::Lose { which } if !under_way.is_empty() => {
-                under_way.swap_remove(which.index(under_way.len()));
-            }
-            Turn::Arrive { .. } | Turn::Lose { .. } => {}
-        }
-        for (who, phone) in phones.iter_mut().enumerate() {
-            under_way.extend(posts(phone).into_iter().map(|letter| (1 - who, letter)));
-        }
-    }
-    written
-}
 
 fn read(phone: &Phone) -> Vec<String> {
     said(&phone.model().stage)
@@ -140,22 +53,57 @@ fn harm(which: usize, target: Hash) -> Vec<String> {
     vec![canonical_envelope(&object), canonical_envelope(&signature)]
 }
 
+/// The person writes some words at a second of their clock.
+fn writing() -> impl Strategy<Value = Move<Who, Action, Happens>> {
+    let who = prop::sample::select(&[Who::Ada, Who::Bo] as &'static [_]);
+    let words = prop::sample::select(&["Hi", "Tea?", "At five"] as &'static [_]);
+    (who, 0..50_i64, words)
+        .prop_map(|(who, second, words)| Move::Act(who, Action::Writes(second, words)))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
+    /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
+    /// time, and no mark of a message comes back or stays.
     #[test]
-    fn both_read_the_same_talk_after_they_connect_once(turns in prop::collection::vec(turn(), 0..30)) {
-        let mut phones = two();
-        let written = play(&mut phones, turns);
-        let [ada, bo] = &mut phones;
-        let letters = meet(ada, bo);
-        prop_assert!(letters.len() <= 8, "{} letters", letters.len());
-        for phone in [ada, bo] {
-            phone.apply();
-            prop_assert_eq!(read(phone).len(), written);
-            prop_assert!(room(phone).talk().unanswered().is_empty());
+    fn both_read_the_same_talk(mut turns in schedules(&[Who::Ada, Who::Bo], writing(), 40)) {
+        turns.retain(|happens| !matches!(happens, Move::Device(..)));
+        let schedule = [met(), turns.clone()].concat();
+        laws::converges(&Relay::default(), &schedule);
+        laws::keeps(&Relay::default(), &schedule);
+
+        let both = [Who::Ada, Who::Bo];
+        let mut system = System::new(Relay::default()).run(met());
+        let mut written = 0;
+        for happens in turns {
+            if let Move::Act(who, Action::Writes(..)) = happens
+                && open(&system, who)
+            {
+                written += 1;
+            }
+            let hears = match happens {
+                Move::Arrive(Parcel::Frame(who)) | Move::Again(Parcel::Frame(who)) => Some(who),
+                _ => None,
+            };
+            let before = hears.filter(|who| open(&system, *who));
+            let before = before.map(|who| (who, going(&system, who)));
+            system = system.run([happens]);
+            if let Some((who, before)) = before {
+                prop_assert!(going(&system, who).is_subset(&before), "a mark came back");
+            }
         }
-        prop_assert_eq!(read(&phones[0]), read(&phones[1]));
+        // Both pages are open, and then each one's line opens anew.
+        let reopens = [both.map(Move::Open), both.map(Move::Cut)].concat();
+        let system = system.run(reopens);
+        let posted = system.world().posted;
+        let system = system.settle();
+        let letters = system.world().posted - posted;
+        prop_assert!(letters <= 8, "{} letters", letters);
+        for who in both {
+            prop_assert_eq!(said(&system.model(who).stage).len(), written);
+            prop_assert!(going(&system, who).is_empty());
+        }
     }
 
     #[test]
@@ -187,6 +135,39 @@ proptest! {
             prop_assert_eq!(&mine, &before);
         }
         prop_assert_eq!(read(&ada), read(&bo));
+    }
+}
+
+/// A letter of which prints are cut out or cut short does no harm, and the whole one is read after it.
+#[test]
+fn a_letter_with_prints_cut_out_or_cut_short_does_no_harm() {
+    let [mut ada, _] = two();
+    for (text, second) in [("one", 1), ("two", 2)] {
+        writes(&mut ada, text, second);
+    }
+    opens(&mut ada);
+    let whole = posts(&mut ada).remove(0);
+    let text = whole.text().expect("a text");
+    let prints = Letter::parse(text).expect("a letter").prints.len();
+    for (first, second) in (0..prints).flat_map(|first| (0..=first).map(move |it| (first, it))) {
+        for short in [false, true] {
+            let mut letter = Letter::parse(text).expect("a letter");
+            // The later print first, so that the earlier one keeps its place.
+            for print in BTreeSet::from([first, second]).into_iter().rev() {
+                let cut = letter.prints.remove(print);
+                if short {
+                    letter.prints.insert(print, cut[..cut.len() / 2].to_owned());
+                }
+            }
+            let [_, mut bo] = two();
+            hears(&mut bo, vec![letter.print().into()]);
+            hears(&mut bo, vec![whole.clone()]);
+            assert_eq!(
+                read(&bo),
+                ["one", "two"],
+                "without {first} and {second}, {short}"
+            );
+        }
     }
 }
 
