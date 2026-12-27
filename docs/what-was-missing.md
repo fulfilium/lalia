@@ -955,6 +955,10 @@ clear of its ring.*
 
 ### 71. The simulator does not give what a page shows while something waits
 
+*Served by [prosopon#201](https://github.com/fulfilium/prosopon/pull/201): `Move::Look` and `Move::Apply`, `System::seen`,
+`news` and `rows`, and `laws::holds_still`. The four stories are lists of moves. The fifth, of a refusal, stays on a
+phone: this relay refuses only a letter too large.*
+
 - **Cost:** four stories of what waits on a page stay on phones that the test plays itself, with the helpers for that. A
   fifth, of a refusal, stays too: it also asks for a relay that refuses, and this one refuses only a letter too large.
 - **Wanted:** what stands on the page, and what is told as new, after a letter that came while the person was reading.
@@ -978,10 +982,53 @@ clear of its ring.*
 - **Wanted:** a schedule that finds a device which keeps its place in a mailbox past a letter that it lacks.
 - **Looked:** `simulator::laws`: `converges` lets all that is on its way arrive, and `keeps` opens every page again. In
   both, every program is there to send again what a page of a new run lacks.
-- **Did:** wrote the law in this program: after a schedule, one person opens again and the other stays away. It finds
-  such a device after hundreds of schedules, so a story with chosen moves guards it too.
+- **Did:** wrote the law in this program: after a schedule, one person opens again and the other stays away. It found
+  such a device within 33 cases in each of 10 runs, and only after hundreds with the simulator's general schedules, so a
+  story with chosen moves guards it too.
 - **Would serve:** `laws::keeps_alone(world, schedule, who)`: every fact from another that `who`'s page had, it has when
   `who` alone opens again.
+
+### 74. A delivery that answers brings its rows into view with it
+
+- **Cost:** `laws::holds_still` does not hold of the chat. A message dated before one that its reader has in view goes
+  in above it, when it arrives with the word that a message of theirs arrived. Two letters that cross are enough.
+- **Wanted:** the word "Arrived" at once, and the late message waiting behind "1 new".
+- **Looked:** `viewtree` `Runtime::hear`. A reading that takes a key out of `Program::unanswered` is given to the older
+  model and shown, with whatever rows it brings. `laws::holds_still` counts the answer to an ask, not to such a key. The
+  chat keeps a message in `unanswered` until it arrived, as that method says to: without that, "Arrived" waits for a press
+  whenever its message is in view.
+- **Did:** nothing. With `use people::world::names::*`, this fails `holds_still` at its last move:
+
+```rust
+let hi = |second| Writes(second, "Hi");
+laws::holds_still(System::new(Relay::default()).run(met()), &[
+    Act(Ada, hi(0)), Act(Bo, hi(35)), Arrive(Request(Ada, 0)), Arrive(Request(Bo, 0)), Act(Ada, hi(0)),
+    Arrive(Frame(Ada)), Arrive(Answer(Ada, 0)), Arrive(Request(Ada, 0)), Look(Bo, 0..1), Arrive(Frame(Bo)),
+    Arrive(Frame(Bo)),
+]);
+```
+
+- **Would serve:** an answering reading that redraws the rows it answers and weighs the rows it brings, as any reading
+  does. Its law is `holds_still` as it stands, over a program with `unanswered`.
+
+### 75. `holds_still` can record rows that the page was not told of
+
+- **Cost:** `holds_still` can fail where no page is at fault.
+- **Wanted:** the law to hold a page to the rows that it was told are in view.
+- **Looked:** `simulator`. `Move::Look` names the rows that the page draws before the move. A range past the last one
+  names none, so rows that waited come in. `laws::holds_still` then reads the same range from the page after the move.
+- **Did:** nothing. This fails at its last move, also with no `unanswered`:
+
+```rust
+let hi = |second| Writes(second, "Hi");
+laws::holds_still(System::new(Relay::default()).run(met()), &[
+    Act(Ada, hi(33)), Act(Bo, hi(0)), Act(Bo, hi(0)), Act(Bo, hi(0)), Arrive(Request(Bo, 0)), Arrive(Answer(Bo, 0)),
+    Act(Bo, hi(0)), Arrive(Frame(Ada)), Look(Ada, 0..2), Arrive(Request(Bo, 0)), Arrive(Answer(Bo, 0)),
+    Arrive(Frame(Ada)), Look(Ada, 2..4), Arrive(Request(Bo, 0)), Arrive(Frame(Ada)),
+]);
+```
+
+- **Would serve:** a law that records the rows that `Look` named. Its test is the schedule above.
 
 ## How long the way was
 
