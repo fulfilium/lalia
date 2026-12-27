@@ -69,7 +69,7 @@ Four of four parts: two people meet, write to each other over a relay, and each 
 
 | | |
 |---|---|
-| `crates/lalia` | The talk, the invite, and the page. |
+| `crates/lalia` | The talk, the invite, and the page. `tests/people/world.rs` puts the chat on Prosopon's `simulator`, where a test says what happens as a list of moves. |
 | `relay/relay.mjs` | The relay, in one file. |
 | `web/page` | What the page needs of the browser, what the device keeps, and the envelope. |
 | `web/test`, `web/e2e` | The laws of the envelope, and the scenes that play the whole way in two browsers. |

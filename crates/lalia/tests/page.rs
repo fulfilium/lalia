@@ -1,16 +1,16 @@
 //! What the page of a talk does with what it is told, and what waits so that nothing moves while it is read.
 
 use lalia::app::{Ask, Lalia, Msg};
-use prosopon::{Effect, Keeping, Line};
+use prosopon::{Effect, Keeping};
+use simulator::{Line, System};
 use viewtree::gap::Unkept;
 use viewtree::live::{Fault, Heard, Reach, Refusal};
-use viewtree::state::Holder;
 use viewtree::{Moment, News, Program};
 
 mod people;
-use people::{
-    Effects, Phone, asks, hears, line, meet, posts, relay, room, said, says, see_all, two, writes,
-};
+use people::world::names::*;
+use people::world::{Relay, Who, arrives, met};
+use people::{Phone, hears, meet, posts, relay, room, said, says, see_all, two, writes};
 
 /// The messages on the page, which may wait behind those of the talk.
 fn shown(page: &Phone) -> Vec<String> {
@@ -20,15 +20,6 @@ fn shown(page: &Phone) -> Vec<String> {
 fn refused(page: &mut Phone) {
     let to = relay(page);
     says(page, to, Heard::Refused(Refusal::Words(String::new())));
-}
-
-fn device(page: &Phone) -> Result<Reach<Unkept>, &str> {
-    room(page).talk().device()
-}
-
-fn full(page: &mut Phone) -> Effects {
-    let why = Refusal::Unkept(Unkept::NoRoom);
-    says(page, Holder::Device, Heard::Refused(why))
 }
 
 #[test]
@@ -172,23 +163,48 @@ fn a_press_looks_for_the_network_and_only_an_answer_ends_the_look() {
     look(&page, Reach::Failed(Fault::Away));
 }
 
-/// The device has no room for one message, and keeps it with the next one.
+/// Bo and ada have met, on the library's simulator.
+fn talking() -> System<Relay> {
+    System::new(Relay::default()).run(met())
+}
+
+/// Whether ada's page `who` says that her phone does not have what she sees.
+fn unkept(system: &System<Relay>, who: Who) -> bool {
+    let words = Lalia::view(system.model(who)).words();
+    words.contains("could not keep")
+}
+
+/// How often the page of `who` said something aloud.
+fn announced(system: &System<Relay>, who: Who) -> usize {
+    let says = |line: &&Line| matches!(line, Line::Shown { effect } if effect.contains("Announce"));
+    system.log(who).iter().filter(says).count()
+}
+
+/// The device has no room for one message, and keeps it with a later one.
 #[test]
 fn the_notice_goes_when_nothing_is_unkept() {
+    let device = |system: &System<Relay>| {
+        let room = system.model(Ada).stage.room().expect("a seat");
+        room.talk().device().map_err(str::to_owned)
+    };
+    let no_room = Ok(Reach::Failed(Fault::Refused(NoRoom)));
+    let system = talking().run([Device(Ada, Unkept(NoRoom)), Act(Ada, Writes(1, "one"))]);
+    assert_eq!(
+        (device(&system), announced(&system, Ada)),
+        (no_room.clone(), 1)
+    );
+    // Nobody is told twice, and a try on a phone that is still full changes nothing.
+    let system = system.run([Act(Ada, Writes(2, "two")), Wait(6_000)]);
+    assert_eq!((device(&system), announced(&system, Ada)), (no_room, 1));
+    let system = system.run([Device(Ada, Kept), Act(Ada, Writes(3, "three"))]);
+    assert_eq!(device(&system), Ok(Reach::Here));
+    assert!(!unkept(&system, Ada));
+}
+
+/// The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
+#[test]
+fn a_refused_place_in_the_mailbox_is_told_to_nobody() {
     let [mut page, _] = two();
-    let no_room = || Fault::Refused(Unkept::NoRoom);
-    writes(&mut page, "one", 1);
-    assert!(matches!(full(&mut page)[..], [Effect::Announce { .. }]));
-    assert_eq!(device(&page), Ok(Reach::Failed(no_room())));
-    // Nobody is told twice.
-    assert_eq!(full(&mut page), []);
-    writes(&mut page, "two", 2);
-    says(&mut page, Holder::Device, Heard::Online);
-    assert_eq!(device(&page), Ok(Reach::Failed(no_room())));
-    let things = asks(&page);
-    line(&mut page, Holder::Device, Line::Took { things });
-    assert_eq!(device(&page), Ok(Reach::Here));
-    // The device refuses to keep a place in the mailbox: nothing of the talk is lost, and nobody is told so.
     let place = Msg::Answered(Ask::Read, Keeping::Unkept(Unkept::NoRoom));
     assert_eq!(page.own(place).effects, []);
 }
@@ -196,27 +212,37 @@ fn the_notice_goes_when_nothing_is_unkept() {
 /// Another page of the same person kept what this one could not. Nothing is lost then, and nothing says so.
 #[test]
 fn what_another_page_kept_is_kept() {
-    let [mut page, mut bo] = two();
-    writes(&mut bo, "one", 1);
-    meet(&mut page, &mut bo);
-    let told = |page: &Phone| Lalia::view(page.model()).words().contains("could not keep");
-    let things = asks(&page);
-    full(&mut page);
-    assert!(told(&page));
-    line(&mut page, Holder::Device, Line::Heard { things });
-    assert!(!told(&page));
+    // The tab that her camera opened is her second one.
+    let second = AdaScans(BosAnswer);
+    let system = talking()
+        .run([
+            Open(second),
+            Device(Ada, Unkept(NoRoom)),
+            Act(Bo, Writes(1, "one")),
+        ])
+        // Bo's letter comes to this page, and not yet to the second one.
+        .run(arrives(&[Bo, Ada], 2));
+    assert!(unkept(&system, Ada));
+    // No time passes, so this page does not try again by itself.
+    let system = system.run([Device(Ada, Kept), Arrive(Frame(second))]);
+    assert!(!unkept(&system, Ada));
 }
 
 /// What is no letter changes nothing that is read, and the person is told once.
 #[test]
 fn what_is_no_letter_is_left_out() {
-    let [mut page, mut bo] = two();
-    writes(&mut bo, "one", 1);
-    meet(&mut page, &mut bo);
-    hears(&mut page, vec!["{}".to_owned().into(), vec![0xff].into()]);
-    assert_eq!((shown(&page).len(), room(&page).unopened), (1, 2));
-    page.own(Msg::LeftOut);
-    assert_eq!(room(&page).unopened, 0);
+    let system = talking()
+        .run([Act(Bo, Writes(1, "one"))])
+        .settle()
+        .run([Happens(JunkForTheInviter)])
+        .settle();
+    let unopened =
+        |system: &System<Relay>| system.model(Ada).stage.room().expect("a seat").unopened;
+    assert_eq!(
+        (said(&system.model(Ada).stage).len(), unopened(&system)),
+        (1, 3)
+    );
+    assert_eq!(unopened(&system.run([Act(Ada, SaysAllRight)])), 0);
 }
 
 #[test]
