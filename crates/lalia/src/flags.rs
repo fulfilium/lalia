@@ -2,6 +2,7 @@
 
 use prodrome_json::{At, FromJson, Refused};
 use prosopon::Thing;
+use prosopon_store::run::Run;
 
 use crate::device::Held;
 use crate::key::Key;
@@ -13,6 +14,8 @@ pub struct Flags {
     /// The link that this page was opened with, when there was one.
     pub link: Option<Result<Link, Broken>>,
     pub device: Device,
+    /// The name of this load of the page. The page draws it and does not keep it.
+    pub run: Run,
 }
 
 /// What the device holds.
@@ -37,6 +40,7 @@ struct Wire {
     link: String,
     fresh: Fresh,
     device: prosopon::Device,
+    run: Run,
 }
 
 #[derive(FromJson)]
@@ -76,6 +80,7 @@ impl FromJson for Flags {
             address: wire.address,
             link: (!wire.link.is_empty()).then(|| Link::read(&wire.link)),
             device,
+            run: wire.run,
         })
     }
 }

@@ -50,7 +50,7 @@ person. The two reports that `Talk` kept are gone.*
 - **Wanted:** "kept on this device" and "held by the other person" as two answers about one message.
 - **Looked:** `Shelf::join`, `Shelf::frontier`.
 - **Did:** kept the other side's last report and the union of its reports in `Talk`. The Prodrome's `Peer` keeps both
-  now, and a shelf holds one `Peer`.
+  now, and a shelf held one `Peer` for the other person.
 - **Would serve:** a frontier for each holder, with the holder's name given to `join`. A write then has one gap for
   each holder. The last report must be kept beside the union: the union decides the mark, the last report what to send.
 
@@ -990,6 +990,15 @@ clear of its ring.*
   the host to itself.
 - **Did:** kept the stories as they were.
 - **Would serve:** `System::seen(who)` and `System::news(who)`, and a move `Looks(who, rows)` that says what is in view.
+
+### 72. A run can be drawn, and not made from another run
+
+- **Cost:** 2 lines of `talk.rs`, and the thought that it is sound.
+- **Wanted:** a second run inside one load of a page, for the talk that begins when somebody is taken, with an empty store.
+- **Looked:** `prosopon_store::run::Run`. It is read from 32 bytes or from their hex, and `name` is private.
+- **Did:** hashed the load's run, printed, with the reader's key, and made a `Run` of the digest.
+- **Would serve:** `Run::within(self, part: &[u8]) -> Run`, with the law that two parts give two runs. Or a shelf that
+  takes the place of another and names its own run.
 
 ## How long the way was
 

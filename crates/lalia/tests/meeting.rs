@@ -1,6 +1,6 @@
 //! How two people meet, and who can take whose place.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lalia::app::{Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Position};
@@ -19,10 +19,10 @@ use viewtree::node::On;
 
 mod people;
 use people::world::names::*;
-use people::world::{Code, Relay, Schedule, Who, arrives, devices_keep, meets, open, talks};
+use people::world::{Code, Relay, Schedule, Who, arrives, meets, open, talks};
 use people::{
-    Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, posts, room, said,
-    seated, shared, started,
+    Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, opens, posts, room,
+    said, seated, shared, started,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -103,6 +103,25 @@ fn the_device_has_the_seat_before_the_talk_and_the_letters_before_their_place() 
     keeps(&mut ada, &mut device, &Vec::new());
     assert!(Held::read(&device).read.is_some());
     assert_eq!(asks(&ada).len(), 0);
+}
+
+/// Ada's device keeps nothing of the talk here, so the talk that begins when she takes bo does not hold the third phone.
+/// That phone hears from another run, and says again that it is there.
+#[test]
+fn a_third_phone_is_still_told_after_somebody_is_taken_on_a_device_that_kept_nothing() {
+    let mut ada = phone(empty(ada()), None);
+    ada.own(Msg::Invite);
+    let link = shows(&ada);
+    let mut third = phone(empty(key("c")), Some(&link));
+    let mut bo = phone(empty(people::bo()), Some(&link));
+    meet(&mut ada, &mut third);
+    opens(&mut bo);
+    let offer = posts(&mut bo);
+    hears(&mut ada, offer);
+    ada.own(Msg::Typed(numbers_of(&people::bo())));
+    assert!(is_talking(&ada));
+    meet(&mut ada, &mut third);
+    assert!(Lalia::view(ada.model()).words().contains("Another phone"));
 }
 
 /// The relay, with every page closed and nothing on any device.
@@ -437,19 +456,23 @@ fn between() -> impl Strategy<Value = Schedule> {
     let words = prop::sample::select(&["Hi", "Tea?"][..]);
     let writes = (prop::sample::select(TABS), 0..10_i64, words)
         .prop_map(|(who, second, words)| Act(who, Writes(second, words)));
-    schedules(TABS, writes, 12).prop_map(devices_keep)
+    schedules(TABS, writes, 12)
 }
 
-/// Each page's device has the seat that the page stands on, or a later one. A page says so where it says nothing else.
-fn seats_are_kept(system: &System<Relay>) {
+/// Each page's device has the seat that the page stands on, or a later one. Where that person's device has refused,
+/// the page can say instead that it is not kept. A device that is barred after its page opened still shows that page
+/// what it holds.
+fn seats_are_kept(system: &System<Relay>, refused: &BTreeSet<Who>) {
     for (who, model) in system.pages() {
         let Some(room) = model.stage.room() else {
             continue;
         };
-        let held = Held::read(system.held(who).things()).seat;
+        let held = Held::read(&system.seen(who)).seat;
         assert!(
-            held >= Some(Kept::from(&room.seat)),
-            "{who:?} shows a seat that its device lacks"
+            held >= Some(Kept::from(&room.seat))
+                || refused.contains(&who.person())
+                    && page(system, who).contains("gone when you close"),
+            "{who:?} shows a seat that its device lacks, and does not say so"
         );
     }
 }
@@ -469,17 +492,22 @@ fn a_meeting() -> impl Strategy<Value = (bool, Schedule)> {
     })
 }
 
-/// After `so_far`, whoever has the invite's link and both devices does the steps of the meeting again, and gets in.
+/// After `so_far`, the network is back and both devices keep again. Whoever has the invite's link and both devices does
+/// the steps of the meeting again, and gets in.
 /// Each page's device has the seat that the page shows after every move, and nothing that a page had is lost.
 fn still_gets_in(by_sight: bool, mut so_far: Schedule) {
-    so_far.extend(TABS.iter().map(|&who| Back(who)));
+    so_far.extend(TABS.iter().flat_map(|&who| [Back(who), Device(who, Kept)]));
     for step in meets(by_sight) {
         so_far.extend(step.into_iter().chain(arrives(TABS, 6)));
     }
     so_far.extend([Open(Ada), Open(Bo)].into_iter().chain(arrives(TABS, 6)));
+    let mut refused = BTreeSet::new();
     let end = so_far.iter().cloned().fold(new(), |system, happens| {
+        if let Device(who, Unkept(_)) = happens {
+            refused.insert(who.person());
+        }
         let system = system.run([happens]);
-        seats_are_kept(&system);
+        seats_are_kept(&system, &refused);
         system
     });
     let end = end.settle();
@@ -521,6 +549,7 @@ fn a_late_answer_to_the_talk_before_is_heard_by_nobody() {
         "link": shows(&invited().1),
         "fresh": {"secret": fresh, "shared": fresh},
         "device": {"type": "Lasting", "things": [seat(Whom::Awaited)]},
+        "run": people::run(0),
     });
     let (mut host, _) = Host::<Lalia>::start(&flags.to_string()).expect("flags");
     let before = lines(&mut host);

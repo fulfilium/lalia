@@ -5,6 +5,7 @@ use prodrome::exchange::{self, SignedReport};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
+use prosopon_store::run::Run;
 use viewtree::Moment;
 use viewtree::live::{Heard, Live, Msg, Reach, Slot, Source, Spoken, Syncing, Telling};
 use viewtree::state::{Holder, ObjectKey};
@@ -32,6 +33,7 @@ enum Taken {
 pub struct Room {
     pub seat: Seat,
     talk: Live<Talk>,
+    run: Run,
     /// What stands in the box of this page: numbers while nobody was taken, then a message.
     pub typed: String,
     /// How many letters could not be opened since the person last said that they know.
@@ -59,10 +61,11 @@ pub enum Stands<'a> {
 impl Room {
     /// The talk of `seat`, with what the device holds of it and nothing typed.
     #[must_use]
-    pub fn enter(seat: Seat, things: Vec<Thing>) -> Self {
+    pub fn enter(seat: Seat, things: Vec<Thing>, run: Run) -> Self {
         let mut room = Self {
-            talk: begin(&seat, things),
+            talk: begin(&seat, things, run),
             seat,
+            run,
             typed: String::new(),
             unopened: 0,
         };
@@ -155,7 +158,8 @@ impl Room {
     /// The talk of this seat once `them` was taken.
     #[must_use]
     pub fn take(&self, them: PublicKey, how: How) -> Self {
-        Self::enter(self.seat.clone().with(Whom::Took(them, how)), Vec::new())
+        let seat = self.seat.clone().with(Whom::Took(them, how));
+        Self::enter(seat, Vec::new(), self.run)
     }
 
     /// What a holder said. A thing in the mailbox that is no letter was opened, and says nothing.

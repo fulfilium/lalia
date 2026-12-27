@@ -1,20 +1,21 @@
 //! The laws of a talk, over a relay and people that behave badly.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lalia::key::Key;
 use lalia::said::{Event, Says, Unfit, Words};
+use lalia::talk::name_of;
 use prodrome::change::mk_change;
 use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
-use prodrome::exchange::{self, Report, SignedReport};
+use prodrome::exchange::{self, Place, Report, SignedReport};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
 use proptest::prelude::*;
-use prosopon::Thing;
+use prosopon::{Keeping, Thing};
 use simulator::{Move, Parcel, System, laws, schedules};
 
 mod people;
-use people::world::{Action, Event as Happens, Relay, Who, devices_keep, going, met, open};
+use people::world::{Action, Event as Happens, Relay, Who, going, met, open};
 use people::{
     Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, shared, two, words, writes,
 };
@@ -27,7 +28,7 @@ fn read(phone: &Phone) -> Vec<String> {
 
 /// What bo can write to harm ada, each signed by bo's own key.
 fn harm(which: usize, target: Hash) -> Vec<String> {
-    let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis()));
+    let genesis = name_of(&genesis());
     let name = |key: &Key| key.actor().clone();
     let said = |actor: Actor, message: &str| {
         let time = datetime_of(chrono::DateTime::UNIX_EPOCH.naive_utc()).expect("a time");
@@ -74,18 +75,35 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
-    /// time, and no mark of a message comes back or stays.
+    /// time (9 where a device refused), and no mark of a message comes back or stays.
     #[test]
     fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
-        let turns = devices_keep(turns);
         let both = [Who::Ada, Who::Bo];
         // Both pages are open, and then each one's line opens anew. Without it nothing sends again what the relay dropped.
-        let anew = [both.map(Move::Open), both.map(Move::Cut)].concat();
+        let keep = both.map(|who| Move::Device(who, Keeping::Kept));
+        let anew = [keep.clone(), both.map(Move::Open), both.map(Move::Cut)].concat();
         let schedule = [met(), turns.clone(), anew.clone()].concat();
         laws::converges(&Relay::default(), &schedule);
         laws::keeps(&Relay::default(), &schedule);
 
         let mut system = System::new(Relay::default()).run(met());
+        // Where both pages stay open, every write is read, whatever a device refused.
+        let stays = |happens: &_| !matches!(happens, Move::Open(_) | Move::Close(_));
+        let stayed: Vec<_> = turns.iter().filter(|happens| stays(happens)).cloned().collect();
+        let writes = |happens: &&_| matches!(happens, Move::Act(_, Action::Writes(..)));
+        let writes = stayed.iter().filter(writes).count();
+        let anew_in_place = [keep, both.map(Move::Cut)].concat();
+        let schedule = [met(), stayed, anew_in_place].concat();
+        let open_still = System::new(Relay::default()).run(schedule).settle();
+        for who in both {
+            prop_assert_eq!(said(&open_still.model(who).stage).len(), writes);
+        }
+
+        // A device that refuses loses what nobody else holds when its page reloads, as its page says. So after a reload
+        // each write is counted only where every device keeps. What any page holds at the end, both read
+        // (`laws::converges`).
+        let refuses = |happens: &_| matches!(happens, Move::Device(_, Keeping::Unkept(_)));
+        let all_kept = !turns.iter().any(refuses);
         let mut written = 0;
         for happens in turns {
             if let Move::Act(who, Action::Writes(..)) = happens
@@ -108,9 +126,12 @@ proptest! {
         let posted = system.world().posted;
         let system = system.settle();
         let letters = system.world().posted - posted;
-        prop_assert!(letters <= 8, "{} letters", letters);
+        // A page that reloads on a device that refused reads old letters again and owes what they bring (the Prodrome's
+        // law 279), which in a few schedules takes one letter more.
+        prop_assert!(letters <= 8 + usize::from(!all_kept), "{} letters", letters);
         for who in both {
-            prop_assert_eq!(said(&system.model(who).stage).len(), written);
+            let read = said(&system.model(who).stage).len();
+            prop_assert!(read <= written && (!all_kept || read == written), "{} of {}", read, written);
             prop_assert!(going(&system, who).is_empty());
         }
     }
@@ -129,7 +150,9 @@ proptest! {
         meet(&mut ada, &mut bo);
         let before = read(&ada);
         let prints = harms.iter().flat_map(|which| harm(*which, target)).collect();
-        let report = Report::Begin { both: BTreeSet::new(), more: BTreeSet::new() };
+        let place = Place { run: name_of(&genesis()), at: 0 };
+        let (heard, both, more) = (BTreeMap::new(), BTreeSet::new(), BTreeSet::new());
+        let report = Report::Begin { place, heard, both, more };
         let secret = Secret::new(&"b".repeat(64)).expect("64 digits");
         let letter = exchange::Letter { report, prints }.sign(&secret, people::ada().public());
         let letter = Thing::from(letter.print());

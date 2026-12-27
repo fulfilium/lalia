@@ -2,6 +2,8 @@
 
 #![allow(dead_code, reason = "each test uses a part")]
 
+use std::cell::Cell;
+
 use lalia::app::{Lalia, Msg, Stage, Sub};
 use lalia::device::Held;
 use lalia::flags::{Device, Flags};
@@ -11,6 +13,7 @@ use lalia::room::{Room, Stands};
 use lalia::said::Words;
 use prodrome::genesis::Genesis;
 use prosopon::{Effect, Line, Thing};
+use prosopon_store::run::Run;
 use prosopon_store::signed::person;
 use viewtree::live::{self, Heard, Refusal, Source, Syncing, Telling};
 use viewtree::program::Hearing;
@@ -42,13 +45,21 @@ pub fn bo() -> Key {
     key("b")
 }
 
+/// The name of the `nth` load of a page: each load has its own, as in a browser.
+pub fn run(nth: usize) -> Run {
+    format!("{nth:064x}").parse().expect("64 digits")
+}
+
 pub fn started(device: Device, link: Option<&str>) -> (Phone, Effects) {
+    // Counted for each test by itself, so that a test draws the same names each time.
+    thread_local!(static LOADS: Cell<usize> = const { Cell::new(0) });
     let link = link.map(Link::read);
     let address = String::new();
     let (mut phone, first) = Runtime::start(Flags {
         address,
         link,
         device,
+        run: run(LOADS.replace(LOADS.get() + 1)),
     });
     see_all(&mut phone);
     (phone, first.effects)
