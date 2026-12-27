@@ -12,7 +12,6 @@
 //!
 //! What the pages and the people do otherwise here than in a browser, beside what the simulator leaves out:
 //! - A page that is told to start again (`Effect::Leave`) stays.
-//! - Each talk of a page reads its mailbox from where its seat says, where `mail.ts` goes on with one reader.
 //! - A browser draws the same secrets for each of its pages, so a seat that was lost comes back the same. Every invite
 //!   holds one secret, so no page is told that there is room for one talk.
 //! - A code can be read before a page shows it, and an act can be done on a page that has no control for it.
@@ -443,13 +442,15 @@ impl World for Relay {
         vec![frame(last.name.clone(), &letters)]
     }
 
-    fn brings(&self, _: Who, frame: &Frame) -> Brought {
+    /// The delivery says which talk it was for: the one with `holder`, whose root names them.
+    fn brings(&self, _: Who, holder: &str, frame: &Frame) -> Brought {
         let letters: Vec<Option<Thing>> =
             prodrome_json::from_str(&frame.words).expect("what `frame` prints");
         let unopened = letters.iter().filter(|letter| letter.is_none()).count();
+        let talk = format!("{}.{holder}", name_of(&genesis()).to_hex());
         Brought {
             things: letters.into_iter().flatten().collect(),
-            context: Some(json!({ "read": frame.id, "unopened": unopened })),
+            context: Some(json!({ "talk": talk, "read": frame.id, "unopened": unopened })),
         }
     }
 }
@@ -545,6 +546,7 @@ pub fn arrives(whos: &[Who], rounds: usize) -> Schedule {
                 Move::Arrive(Parcel::Request(who, 0)),
                 Move::Arrive(Parcel::Answer(who, 0)),
                 Move::Arrive(Parcel::Frame(who)),
+                Move::Arrive(Parcel::Keep(who)),
             ]
         })
     };

@@ -130,7 +130,7 @@ nothing moves at the first letter.
 | On its way | The message stands as it did, with nothing under it. "Send" takes the next one at once, and it leaves when the relay has answered for this one. |
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
-| Not kept here, because the browser stopped keeping things after the talk began | The same, and "This browser has stopped keeping things. What is new here is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
+| Not kept here, because the browser stopped keeping things after the talk began | The same, and "This browser does not keep what you do here. What is new here is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
 | The device's own answer does not read | The library's words: "This device kept something that this page cannot read, so it may be missing here." The library's script writes no such answer, so no picture shows this. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
 | Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". What the other person writes still comes in. The line goes at the press, and comes back if the relay refuses again. A new letter is sent at once, and the line stands until the relay takes one. When the connection is lost too, the line says that in its place. The page also tries again by itself, and the line goes when the relay takes a letter. |
@@ -204,8 +204,9 @@ device   = a set of things: each state that the seat had, how far the mailbox wa
 - **Another phone** is a key that registers itself in the talk and belongs to neither of the two. The person who invited
   is told, because it can read the talk.
 - **What the device keeps is a join too.** It is a set of things that grows until the person leaves, but that a new state
-  of the seat takes the place of the old one, and the library keeps it (`Effect::Keep`). The shelf names its own things. The chat adds two kinds (`crates/lalia/src/device.rs`): the
-  state of the seat, and the last letter that was read. The greatest state of the seat holds, and the greatest letter. So the relay gives a later letter a greater name.
+  of the seat takes the place of the old one. The library keeps it, with the talk's objects in one write (`Alongside`). The
+  chat adds two kinds (`crates/lalia/src/device.rs`): the state of the seat, and the last letter that each talk has read.
+  The greatest state of the seat holds, and the greatest letter. So the relay gives a later letter a greater name.
 
 ### The reviewer's questions
 
@@ -303,7 +304,7 @@ its hash. *What goes:* saving and loading a talk as one document, which two tabs
 | Open the talk after the camera | The talk stands there. | - | "This code is for the phone that sent the invite." | The talk. | "Leave this talk". |
 | Leave | "Removing this talk from this phone…" | The page starts again. | "Not removed: this phone did not let go of it. It is all still here.", on the page that was left. | The first page. | Not offered: the words before the button say so. |
 | Any of them, when the device has no room | The act is done for now. | - | "This phone could not keep that. Free some space, or it is gone when you close this page." | - | - |
-| Any of them, when the browser keeps nothing | The act is done for now. | - | "This browser does not let the page keep anything. This talk is gone when you close the page." | - | - |
+| Any of them, when the browser keeps nothing | The act is done for now. | - | "This browser does not keep what you do here. What is new here is gone when you close this page." | - | - |
 
 ### Two simplicities
 
@@ -531,18 +532,19 @@ This program is a sum of pages, and a `Room` holds the `Live` in each page that 
 
 - **Where the relay and the device are is read from the `Live`.** `Live::other` says whether the relay is reached and whether
   it refused, and `Live::device` why the device took nothing. A try that the library makes by itself changes neither, and a
-  press on "Try now" reads as `Trying`. This program keeps one fact beside them: what the device answered about the seat,
-  which is no part of the talk.
+  press on "Try now" reads as `Trying`. The seat goes in one write with the talk, so this program keeps nothing beside
+  them. When somebody is taken, the next talk is on the same phone, and a full one says so once.
 - **A source is named by its talk** (`MailId`): the talk's name, and for whom its letters are. When somebody is taken, a new
   talk begins with the same name on the same device, and an answer to the talk before is heard by nobody.
 - **Each page that has a seat holds one.** While nobody is taken it holds the keys that register, and the person's letters
   are for their own key. When somebody is taken, a new talk begins from the new seat, and fetches from the other program
   what it lacks.
-- **This program keeps two things itself:** the seat, and the place in the mailbox. Neither is an object of the talk. The
-  seat goes first, and the talk is not kept before the device has it, so no device has a talk with no seat. The place goes
-  last, once the device has all that the letters brought, because what a phone has once said that it has is not sent to it
-  again by itself. A page that closes in between reads some letters twice, which changes nothing.
-- **What the device keeps has the form it had.** A talk that an older build kept opens as it was.
+- **This program keeps two things itself:** the seat, and the place in the mailbox. Neither is an object of the talk, and
+  the device keeps them in one write with the objects (`Held` in `crates/lalia/src/device.rs`). So no device has a talk with
+  no seat, or a place past a letter that it lacks. The place is a fact about one talk: a new talk has none, and reads its
+  mailbox from the start. A page that another page of the person brings a later seat starts again from it.
+- **A talk that an older build kept opens with its seat and its messages.** Its place in the mailbox had no name of a talk,
+  so it is not read, and the mailbox is read again from the start.
 - **Time.** At Prosopon `a794a69`, in a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,
   and each answer of the device or the relay about 17 ms (native, release build, middle of nine, the slower of two runs).
   The build before took 2, 9, 17 and 5 ms (entry 69). The table in part 2 is of an older program.

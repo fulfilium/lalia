@@ -26,8 +26,7 @@ const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: ne
 // A link opened in this same page starts the program again.
 addEventListener("hashchange", () => location.reload())
 
-// One reader of the mailbox, for whoever this person writes to by it.
-let relayed: line.Carrier | undefined
+// Each talk of this page has its own reader of the mailbox, and is with somebody else.
 const holders = new Map<string, sources.Holds<readonly Root[]>>()
 const device_ = line.kept(kept)
 
@@ -43,10 +42,9 @@ plain.mount<sources.Stored | sources.Undone, Sub<never, never> | Talk, mail.Deli
   device: kept,
   listen: (ask, source, send, at) => {
     if (!("mail" in source)) return source.type === "Device" ? kept.listen(ask, send) : () => {}
-    const carrier = (relayed ??= mail.of(relay, source.mail, delivered => send({ type: "Context", ...delivered })))
     const holds = (holder: Holder): sources.Holds<readonly Root[]> => {
       if (holder === "Device") return device_
-      const held = holders.get(holder.Other) ?? line.of(carrier)
+      const held = holders.get(holder.Other) ?? line.of(mail.of(relay, source.mail, delivered => send({ type: "Context", ...delivered })))
       holders.set(holder.Other, held)
       return held
     }

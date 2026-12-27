@@ -10,13 +10,13 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # One revision of Prosopon, the one `flake.nix` pins. The Prodrome is the one that it is built with.
-components = { git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9" }
-simulator = { git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9" }
-prosopon_store = { package = "prosopon-store", git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9" }
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9", features = ["host"] }
-prodrome = { package = "prosopon-prodrome", git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9" }
-prodrome_json = { package = "prosopon-prodrome-json", git = "https://github.com/fulfilium/prosopon", rev = "480969debb83d91c1d9e6129854241d4e0ca1be9" }
+components = { git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd" }
+simulator = { git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd" }
+prosopon_store = { package = "prosopon-store", git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd", features = ["host"] }
+prodrome = { package = "prosopon-prodrome", git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd" }
+prodrome_json = { package = "prosopon-prodrome-json", git = "https://github.com/fulfilium/prosopon", rev = "2f968652adc2a08ad9d89e3083cd801bed9c21bd" }
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }

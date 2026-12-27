@@ -5,7 +5,7 @@ use std::fmt;
 use prodrome::event::Hash;
 use prodrome::genesis::{Genesis, mk_genesis};
 use prodrome::sign::PublicKey;
-use prodrome_json::FromJson;
+use prodrome_json::{At, FromJson, Refused};
 use serde::{Serialize, Serializer};
 
 use crate::device::Position;
@@ -59,9 +59,11 @@ impl fmt::Debug for Shared {
 /// it goes no further than the page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Mail {
+    /// The talk that the letters are for. A delivery says it too.
+    talk: MailId,
     writer: Writer,
     shared: Shared,
-    /// The letter that is read on from.
+    /// The last letter that this talk has heard, which is read on from.
     after: Option<Position>,
 }
 
@@ -69,6 +71,30 @@ pub struct Mail {
 /// name begins, and what was asked for the first is not for it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MailId(Hash, PublicKey);
+
+/// For the page, which says it with each delivery, and for the device.
+impl fmt::Display for MailId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}", self.0.to_hex(), self.1.as_str())
+    }
+}
+
+impl Serialize for MailId {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl FromJson for MailId {
+    fn read(at: At<'_>) -> Result<Self, Refused> {
+        let text = String::read(at)?;
+        let read = |(name, reader): (&str, &str)| {
+            Some(Self(Hash::new(name).ok()?, PublicKey::new(reader).ok()?))
+        };
+        let id = text.split_once('.').and_then(read);
+        id.ok_or_else(|| Refused::message(&"a talk is named by its hash and by whom it is with"))
+    }
+}
 
 /// Whose letters a direction holds. The page knows them by these names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -106,33 +132,21 @@ pub struct Seat {
     pub key: Key,
     pub shared: Shared,
     pub whom: Whom,
-    /// The last letter that the device had read when this page opened.
-    pub after: Option<Position>,
 }
 
 impl Seat {
-    /// A seat that no letter was read for.
+    /// The mail of this seat's talk, which has heard the letters up to `after`.
     #[must_use]
-    pub fn new(key: Key, shared: Shared, whom: Whom) -> Self {
-        let after = None;
-        Self {
-            key,
-            shared,
-            whom,
-            after,
-        }
-    }
-
-    #[must_use]
-    pub fn mail(&self) -> Mail {
+    pub fn mail(&self, after: Option<Position>) -> Mail {
         let writer = match &self.whom {
             Whom::Awaited | Whom::Took(..) => Writer::Inviter,
             Whom::Inviter(_) | Whom::TakenBy(_) => Writer::Answerer,
         };
         Mail {
+            talk: self.id(),
             writer,
             shared: self.shared.clone(),
-            after: self.after.clone(),
+            after,
         }
     }
 
@@ -149,17 +163,6 @@ impl Seat {
             Whom::Awaited => self.key.public(),
             Whom::Took(them, _) | Whom::Inviter(them) | Whom::TakenBy(them) => them,
         }
-    }
-
-    /// The state that this one takes the place of, when there is one.
-    #[must_use]
-    pub fn before(&self) -> Option<Self> {
-        let whom = match &self.whom {
-            Whom::Awaited | Whom::Inviter(_) => return None,
-            Whom::Took(..) => Whom::Awaited,
-            Whom::TakenBy(them) => Whom::Inviter(them.clone()),
-        };
-        Some(self.clone().with(whom))
     }
 
     #[must_use]
@@ -210,9 +213,8 @@ impl From<&Seat> for Kept {
 
 impl Kept {
     #[must_use]
-    pub fn read(self, after: Option<Position>) -> Option<Seat> {
+    pub fn read(self) -> Option<Seat> {
         Some(Seat {
-            after,
             key: Key::read(&self.secret)?,
             shared: Shared::read(self.shared)?,
             whom: match self.whom {

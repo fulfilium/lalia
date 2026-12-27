@@ -105,7 +105,13 @@ proptest! {
         let refuses = |happens: &_| matches!(happens, Move::Device(_, Keeping::Unkept(_)));
         let all_kept = !turns.iter().any(refuses);
         let mut written = 0;
-        for happens in turns {
+        // A page that is closed before its device wrote loses what was written on it, so here the device writes first: what
+        // it was asked before, and then this.
+        let kept = turns.into_iter().flat_map(|happens| match happens {
+            Move::Act(who, _) => vec![happens, Move::Arrive(Parcel::Keep(who)), Move::Arrive(Parcel::Keep(who))],
+            _ => vec![happens],
+        });
+        for happens in kept {
             if let Move::Act(who, Action::Writes(..)) = happens
                 && open(&system, who)
             {

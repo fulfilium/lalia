@@ -5,14 +5,13 @@
 use std::cell::Cell;
 
 use lalia::app::{Lalia, Msg, Stage, Sub};
-use lalia::device::Held;
 use lalia::flags::{Device, Flags};
 use lalia::key::Key;
 use lalia::meeting::{Link, Seat, Shared, Whom};
 use lalia::room::{Room, Stands};
 use lalia::said::Words;
 use prodrome::genesis::Genesis;
-use prosopon::{Effect, Line, Thing};
+use prosopon::{Line, Root, Thing};
 use prosopon_store::run::Run;
 use prosopon_store::signed::person;
 use viewtree::live::{self, Heard, Refusal, Source, Syncing, Telling};
@@ -70,8 +69,13 @@ pub fn see_all(phone: &mut Phone) {
     phone.look(None, &(1..1000).collect::<Vec<_>>());
 }
 
+pub fn seat(key: Key, whom: Whom) -> Seat {
+    let shared = shared();
+    Seat { key, shared, whom }
+}
+
 pub fn seated(key: Key, whom: Whom, things: Vec<Thing>) -> Device {
-    Device::Talk(Box::new(Seat::new(key, shared(), whom)), things)
+    Device::Talk(Box::new(seat(key, whom)), things)
 }
 
 /// Ada and bo, who have met.
@@ -113,14 +117,14 @@ pub fn writes(phone: &mut Phone, text: &str, second: i64) -> Effects {
     phone.own(Msg::Send(Moment(second * 1000))).effects
 }
 
-fn told(phone: &Phone, to: &Holder) -> Vec<Thing> {
+fn told(phone: &Phone, to: &Holder) -> Vec<Root> {
     let subs = Lalia::subscriptions(phone.model());
     let letters = subs.iter().filter_map(|(_, sub)| match sub {
         Sub::Talk {
             source: Source::Store(Telling { holder, syncing }),
             ..
         } if holder == to => match syncing {
-            Syncing::Send { letter, .. } => Some(letter.iter().map(|root| root.thing.clone())),
+            Syncing::Send { letter, .. } => Some(letter.clone()),
             Syncing::Listen { .. } | Syncing::Wait => None,
         },
         Sub::Talk { .. } | Sub::Own(_) => None,
@@ -153,7 +157,10 @@ pub fn opens(phone: &mut Phone) {
 /// What the phone leaves on the relay.
 pub fn posts(phone: &mut Phone) -> Vec<Thing> {
     let to = relay(phone);
-    let things = told(phone, &to);
+    let things: Vec<Thing> = told(phone, &to)
+        .into_iter()
+        .map(|root| root.thing)
+        .collect();
     let took = things.clone();
     line(phone, to, Line::Took { things: took });
     things
@@ -182,28 +189,25 @@ pub fn meet(one: &mut Phone, other: &mut Phone) -> Vec<Thing> {
     panic!("the exchange did not end");
 }
 
-/// The device does `effects`.
-pub fn does(device: &mut Vec<Thing>, effects: &Effects) {
-    for effect in effects {
-        if let Effect::Keep { roots, instead, .. } = effect {
-            device.retain(|thing| !instead.contains(&thing.name()));
-            device.extend(roots.iter().map(|root| root.thing.clone()));
-        }
-    }
+/// The device writes the letter `roots`.
+pub fn does(device: &mut Vec<Thing>, roots: &[Root]) {
+    device.retain(|thing| {
+        !roots
+            .iter()
+            .any(|root| root.instead.contains(&thing.name()))
+    });
+    device.extend(roots.iter().map(|root| root.thing.clone()));
 }
 
-/// The device does `effects` and says so, and then keeps what the talk asks it to.
-pub fn keeps(phone: &mut Phone, device: &mut Vec<Thing>, effects: &Effects) {
-    does(device, effects);
-    let then = phone.own(Msg::Added(Held::read(device))).effects;
-    does(device, &then);
-    let things = asks(phone);
-    device.extend(things.clone());
-    let then = line(phone, Holder::Device, Line::Took { things });
-    does(device, &then);
+/// The device keeps what the page asks it to, and says so.
+pub fn keeps(phone: &mut Phone, device: &mut Vec<Thing>) {
+    let roots = asks(phone);
+    does(device, &roots);
+    let things = roots.into_iter().map(|root| root.thing).collect();
+    line(phone, Holder::Device, Line::Took { things });
 }
 
-/// What the talk asks the device to keep.
-pub fn asks(phone: &Phone) -> Vec<Thing> {
+/// What the page asks the device to keep.
+pub fn asks(phone: &Phone) -> Vec<Root> {
     told(phone, &Holder::Device)
 }

@@ -14,6 +14,7 @@ use prodrome::schema::Schema as _;
 use prodrome::schema::headed::Constructors;
 use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
+use prosopon_store::Alongside;
 use prosopon_store::run::Run;
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added};
@@ -22,6 +23,7 @@ use viewtree::live::{Heard, Live, Msg, Spoken};
 use viewtree::replica::{Computes, Folds};
 use viewtree::state::{Part, Writers};
 
+use crate::device::Held;
 use crate::meeting::{How, Seat, Whom};
 use crate::said::{Event, Says, Words};
 
@@ -115,7 +117,7 @@ impl Folds<Said> for Shelf<Said> {
 
 /// What the two people share.
 #[derive(Parts)]
-#[store(Shelf<Said>)]
+#[store(Alongside<Shelf<Said>, Held>)]
 #[expect(dead_code, reason = "a struct of parts is never a value")]
 pub struct Talk {
     #[place(shared = "talk")]
@@ -128,10 +130,11 @@ pub fn name_of(genesis: &Genesis) -> Hash {
     seal_hash(&Envelope::<Event>::Genesis(genesis.clone()))
 }
 
-/// The talk that `seat` begins in the load of the page that `run` names, with what the device holds of it. A person who
-/// took the other one says so in it, at no time of its own, so each program of theirs writes the same object.
+/// The talk that `seat` begins in the load of the page that `run` names, with what the device holds of it. The page knew
+/// the facts `held` before, and the seat takes the place of the one among them. A person who took the other one says so in
+/// it, at no time of its own, so each program of theirs writes the same object.
 #[must_use]
-pub fn begin(seat: &Seat, things: Vec<Thing>, run: Run) -> Live<Talk> {
+pub fn begin(seat: &Seat, held: Held, things: Vec<Thing>, run: Run) -> Live<Talk> {
     let (genesis, me, them) = (seat.shared.genesis(), &seat.key, seat.reader());
     // The talk that begins when somebody is taken holds only what the device brings, which can be less than the talk
     // before it held. So each talk of a page is a run of its own, and each has another reader.
@@ -146,15 +149,16 @@ pub fn begin(seat: &Seat, things: Vec<Thing>, run: Run) -> Live<Talk> {
         letter: PRINTS,
     };
     let mine = [(me.actor().clone(), me.public().clone())];
+    let shelf = Shelf::new(
+        Constructors::default(),
+        writer,
+        genesis.clone(),
+        added(genesis, &me.secret(), &mine),
+        [them.clone()],
+        [them.clone()],
+    );
     let mut talk = Live::start(TalkReplica {
-        store: Shelf::new(
-            Constructors::default(),
-            writer,
-            genesis.clone(),
-            added(genesis, &me.secret(), &mine),
-            [them.clone()],
-            [them.clone()],
-        ),
+        store: Alongside::new(shelf, held),
         said: Computes::tab(),
     });
     if let Whom::Took(root, how) = &seat.whom {
@@ -165,7 +169,8 @@ pub fn begin(seat: &Seat, things: Vec<Thing>, run: Run) -> Live<Talk> {
         };
         talk.step(Msg::Write(Talk::said(took), 0));
     }
-    let held = Heard::Took(Line::Opened { things });
-    talk.step(Msg::Heard(Spoken::Device(held)));
+    let opened = Heard::Took(Line::Opened { things });
+    talk.step(Msg::Heard(Spoken::Device(opened)));
+    talk.learn(seat.into());
     talk
 }

@@ -1,7 +1,7 @@
 //! What a page starts with, read once.
 
 use prodrome_json::{At, FromJson, Refused};
-use prosopon::Thing;
+use prosopon::{Facts as _, Thing};
 use prosopon_store::run::Run;
 
 use crate::device::Held;
@@ -68,11 +68,11 @@ impl FromJson for Flags {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let wire = Wire::read(at)?;
         let things = wire.device.things();
-        let held = Held::read(things);
+        let held = Held::of(things);
         let device = match held.seat {
             None => Device::Empty(wire.fresh),
             Some(seat) => {
-                let seat = seat.read(held.read).ok_or_else(|| bad("seat"))?;
+                let seat = seat.read().ok_or_else(|| bad("seat"))?;
                 Device::Talk(Box::new(seat), things.to_vec())
             }
         };

@@ -1,12 +1,17 @@
-//! What this device keeps: a set of things that grows until the person leaves, but that a new state of the seat takes the
-//! place of the old one. Neither their order nor a repeat says anything, so what two pages of one person kept is joined.
-//! Most things are the talk's own, which the library keeps and reads. The rest are a [`Fact`] each.
+//! What this device keeps: a set of things that grows until the person leaves, but that a fact which says more takes the
+//! place of what it covers. Neither their order nor a repeat says anything, so what two pages of one person kept is joined.
+//! Most things are the talk's own, which the library keeps and reads. The rest are a [`Fact`] each, and the library keeps
+//! them in one write with the talk's.
+
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 use prodrome_json::FromJson;
-use prosopon::Thing;
+use prosopon::{Facts, Root, Thing};
 use serde::Serialize;
+use viewtree::Whose;
 
-use crate::meeting::Kept;
+use crate::meeting::{Kept, MailId, Seat};
 
 /// The name that the relay gave the last letter of a delivery. A page that starts later reads on from there. The name of a
 /// later letter is greater.
@@ -15,38 +20,66 @@ pub struct Position(String);
 
 #[derive(Serialize, FromJson)]
 #[serde(rename_all = "snake_case")]
-pub enum Fact {
+enum Fact {
     /// A state of the seat. Of those that the device holds, the greatest is the seat.
     Seat(Kept),
-    /// The last letter of a delivery. The greatest holds.
-    Read(Position),
+    /// The last letter of a delivery to this talk. The greatest holds.
+    Read { talk: MailId, last: Position },
 }
 
-impl From<Fact> for Thing {
-    fn from(fact: Fact) -> Self {
-        serde_json::json!(fact).to_string().into()
+/// What this program keeps beside the talk: the facts of one person alone.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Held {
+    pub seat: Option<Kept>,
+    /// The last letter that each talk has heard. A talk that begins has heard none, and reads its mailbox from the start.
+    pub read: BTreeMap<MailId, Position>,
+}
+
+impl From<&Seat> for Held {
+    fn from(seat: &Seat) -> Self {
+        Self {
+            seat: Some(seat.into()),
+            read: BTreeMap::new(),
+        }
     }
 }
 
-/// What some things say together. The things of the talk say nothing here.
-#[derive(Clone, Default)]
-pub struct Held {
-    pub seat: Option<Kept>,
-    /// The last letter that was read.
-    pub read: Option<Position>,
-}
+impl Facts for Held {
+    fn read(thing: &Thing) -> Option<Self> {
+        let fact = prodrome_json::from_str(thing.text().ok()?).ok()?;
+        let (seat, read) = match fact {
+            Fact::Seat(seat) => (Some(seat), BTreeMap::new()),
+            Fact::Read { talk, last } => (None, [(talk, last)].into()),
+        };
+        Some(Self { seat, read })
+    }
 
-impl Held {
-    #[must_use]
-    pub fn read(things: &[Thing]) -> Self {
-        let mut held = Self::default();
-        let facts = things.iter().filter_map(|thing| thing.text().ok());
-        for fact in facts.filter_map(|text| prodrome_json::from_str(text).ok()) {
-            match fact {
-                Fact::Seat(seat) => held.seat = held.seat.max(Some(seat)),
-                Fact::Read(read) => held.read = held.read.max(Some(read)),
+    fn join(mut self, other: Self) -> Self {
+        for (talk, last) in other.read {
+            match self.read.entry(talk) {
+                Entry::Vacant(none) => _ = none.insert(last),
+                Entry::Occupied(mut read) if *read.get() < last => _ = read.insert(last),
+                Entry::Occupied(_) => {}
             }
         }
-        held
+        Self {
+            seat: self.seat.max(other.seat),
+            read: self.read,
+        }
+    }
+
+    fn roots(&self) -> Vec<Root> {
+        let root = |whose, fact: Fact| {
+            let thing: Thing = serde_json::json!(fact).to_string().into();
+            Root::of(whose, thing)
+        };
+        let seat = self.seat.iter().cloned().map(Fact::Seat);
+        let read = self.read.iter().map(|(talk, last)| Fact::Read {
+            talk: talk.clone(),
+            last: last.clone(),
+        });
+        let seat = seat.map(|fact| root(Whose::Person, fact));
+        seat.chain(read.map(|fact| root(Whose::Outside, fact)))
+            .collect()
     }
 }
