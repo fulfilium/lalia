@@ -12,14 +12,14 @@ use lalia::talk::name_of;
 use proptest::prelude::*;
 use prosopon::{Effect, Thing};
 use serde_json::{Value, json};
-use simulator::System;
+use simulator::{System, laws, schedules};
 use viewtree::Program;
 use viewtree::host::Host;
 use viewtree::node::On;
 
 mod people;
 use people::world::names::*;
-use people::world::{Code, Relay, Who, open, talks};
+use people::world::{Code, Relay, Schedule, Who, arrives, open, talks};
 use people::{
     Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, posts, room, said,
     seated, shared, started,
@@ -424,6 +424,86 @@ proptest! {
         for page in [Ada, opened] {
             prop_assert_eq!(said(&system.model(page).stage), ["bo's"]);
         }
+    }
+}
+
+/// The pages of the two while they meet: each person's own tab, and the one that their camera or a message opens.
+const TABS: &[Who] = &[Ada, Bo, AdaScans(BosAnswer), BoScans(AdasInvite)];
+
+/// What the two do to meet, each step a thing that one of them does.
+fn meets(by_sight: bool) -> [Schedule; 4] {
+    let (bo, answered) = (BoScans(AdasInvite), AdaScans(BosAnswer));
+    let [takes, then] = if by_sight {
+        [vec![Open(answered)], vec![Act(answered, SaysYes)]]
+    } else {
+        [
+            vec![Act(Ada, TypesTheNumbersOf(Bo))],
+            vec![Act(bo, SaysTheirsOpened)],
+        ]
+    };
+    [
+        vec![Open(Ada), Act(Ada, Invites)],
+        vec![Open(bo)],
+        takes,
+        then,
+    ]
+}
+
+/// What happens between two of those steps: the network is bad, a page closes or opens again, and whoever is in the
+/// talk writes. The devices keep what they are given.
+fn between() -> impl Strategy<Value = Schedule> {
+    let words = prop::sample::select(&["Hi", "Tea?"][..]);
+    let writes = (prop::sample::select(TABS), 0..10_i64, words)
+        .prop_map(|(who, second, words)| Act(who, Writes(second, words)));
+    schedules(TABS, writes, 12).prop_map(|mut moves| {
+        moves.retain(|happens| !matches!(happens, Device(..)));
+        moves
+    })
+}
+
+/// Each page's device has the seat that the page stands on, or a later one. A page says so where it says nothing else.
+fn seats_are_kept(system: &System<Relay>) {
+    for (who, model) in system.pages() {
+        let Some(room) = model.stage.room() else {
+            continue;
+        };
+        let held = Held::read(system.held(who).things()).seat;
+        assert!(
+            held >= Some(Kept::from(&room.seat)),
+            "{who:?} shows a seat that its device lacks"
+        );
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Wherever a page closes on the way from the invite to the talk, whoever has the invite's link and both devices
+    /// still gets in by doing the steps again, and nothing that a page had is lost.
+    #[test]
+    fn a_page_that_closes_at_any_point_loses_nothing(
+        by_sight in any::<bool>(),
+        bad in prop::array::uniform5(between()),
+    ) {
+        let steps = meets(by_sight);
+        let mut schedule = bad[0].clone();
+        for (step, then) in steps.iter().zip(&bad[1..]) {
+            schedule.extend(step.iter().chain(then).cloned());
+        }
+        schedule.extend(TABS.iter().map(|&who| Back(who)));
+        for step in &steps {
+            schedule.extend(step.iter().cloned().chain(arrives(TABS, 6)));
+        }
+        schedule.extend([Open(Ada), Open(Bo)].into_iter().chain(arrives(TABS, 6)));
+
+        let end = schedule.iter().cloned().fold(new(), |system, happens| {
+            let system = system.run([happens]);
+            seats_are_kept(&system);
+            system
+        });
+        let end = end.settle();
+        prop_assert!(talks(&end, Ada) && talks(&end, Bo), "they are not in the talk");
+        laws::keeps(&Relay::default(), &schedule);
     }
 }
 
