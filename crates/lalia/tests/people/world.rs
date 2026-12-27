@@ -34,7 +34,7 @@ use simulator::{
 };
 use viewtree::{Answer, Moment, Program, Text};
 
-use super::{genesis, key, shared};
+use super::{genesis, key, run, shared};
 
 /// A page: the tab of a person, or the tab that their camera or a message opened on a code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -326,10 +326,12 @@ impl World for Relay {
     type Event = Event;
 
     /// A person's browser draws the same secrets on each page, so that a code says what their pages hold.
-    fn flags(&self, who: Who, held: &Device, _: i64) -> String {
+    fn flags(&self, who: Who, held: &Device, _: i64, nth: usize) -> String {
         let link = who.scanned().map(|code| code.link().to_string());
         let fresh = json!({ "secret": who.digit().repeat(64), "shared": shared() });
-        json!({ "address": "", "link": link.unwrap_or_default(), "fresh": fresh, "device": held })
+        let link = link.unwrap_or_default();
+        let run = run(nth);
+        json!({ "address": "", "link": link, "fresh": fresh, "device": held, "run": run })
             .to_string()
     }
 

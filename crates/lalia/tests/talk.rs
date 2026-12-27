@@ -1,12 +1,12 @@
 //! The laws of a talk, over a relay and people that behave badly.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lalia::key::Key;
 use lalia::said::{Event, Says, Unfit, Words};
 use prodrome::change::mk_change;
 use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
-use prodrome::exchange::{self, Report, SignedReport};
+use prodrome::exchange::{self, Place, Report, SignedReport};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
 use proptest::prelude::*;
@@ -25,9 +25,13 @@ fn read(phone: &Phone) -> Vec<String> {
     said(&phone.model().stage)
 }
 
+fn genesis_name() -> Hash {
+    seal_hash(&Envelope::<Event>::Genesis(genesis()))
+}
+
 /// What bo can write to harm ada, each signed by bo's own key.
 fn harm(which: usize, target: Hash) -> Vec<String> {
-    let genesis = seal_hash(&Envelope::<Event>::Genesis(genesis()));
+    let genesis = genesis_name();
     let name = |key: &Key| key.actor().clone();
     let said = |actor: Actor, message: &str| {
         let time = datetime_of(chrono::DateTime::UNIX_EPOCH.naive_utc()).expect("a time");
@@ -129,7 +133,9 @@ proptest! {
         meet(&mut ada, &mut bo);
         let before = read(&ada);
         let prints = harms.iter().flat_map(|which| harm(*which, target)).collect();
-        let report = Report::Begin { both: BTreeSet::new(), more: BTreeSet::new() };
+        let place = Place { run: genesis_name(), at: 0 };
+        let (heard, both, more) = (BTreeMap::new(), BTreeSet::new(), BTreeSet::new());
+        let report = Report::Begin { place, heard, both, more };
         let secret = Secret::new(&"b".repeat(64)).expect("64 digits");
         let letter = exchange::Letter { report, prints }.sign(&secret, people::ada().public());
         let letter = Thing::from(letter.print());

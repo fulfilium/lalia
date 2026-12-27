@@ -4,6 +4,7 @@
 import device from "../prosopon/device"
 import line from "../prosopon/line"
 import plain from "../prosopon/plain"
+import seed from "../prosopon/seed"
 import sources from "../prosopon/sources"
 import type { Root, Sub } from "../wire/generated/prosopon"
 import type { Holder, Source } from "../wire/generated/viewtree"
@@ -20,7 +21,6 @@ const opened = (): string => {
 
 const relay = document.querySelector<HTMLMetaElement>("meta[name=relay]")?.content
 if (relay === undefined) throw new Error("the page names no relay")
-const random = (): string => [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, "0")).join("")
 
 const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: new URL("./lalia_bg.wasm", import.meta.url) })])
 // A link opened in this same page starts the program again.
@@ -35,7 +35,7 @@ const device_ = line.kept(kept)
 type Talk = Source<readonly Root[]> & { readonly mail: mail.Mail }
 plain.mount<sources.Stored | sources.Undone, Sub<never, never> | Talk, mail.Delivered>({
   page: "talk",
-  flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: random(), shared: random() }, device: kept.held }),
+  flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), fresh: { secret: seed.drawn(), shared: seed.drawn() }, device: kept.held, run: seed.drawn() }),
   make: flags => new LaliaPage(flags),
   handlers: {
     Leave: ({ href }) => location.assign(href),

@@ -521,6 +521,7 @@ fn a_late_answer_to_the_talk_before_is_heard_by_nobody() {
         "link": shows(&invited().1),
         "fresh": {"secret": fresh, "shared": fresh},
         "device": {"type": "Lasting", "things": [seat(Whom::Awaited)]},
+        "run": fresh,
     });
     let (mut host, _) = Host::<Lalia>::start(&flags.to_string()).expect("flags");
     let before = lines(&mut host);

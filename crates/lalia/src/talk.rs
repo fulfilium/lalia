@@ -14,6 +14,7 @@ use prodrome::schema::Schema as _;
 use prodrome::schema::headed::Constructors;
 use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
+use prosopon_store::run::Run;
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added};
 use viewtree::Parts;
@@ -130,9 +131,10 @@ pub fn name_of(genesis: &Genesis) -> Hash {
 /// The talk that `seat` begins, with what the device holds of it. A person who took the other one says so in it, at no
 /// time of its own, so each program of theirs writes the same object.
 #[must_use]
-pub fn begin(seat: &Seat, things: Vec<Thing>) -> Live<Talk> {
+pub fn begin(seat: &Seat, things: Vec<Thing>, run: Run) -> Live<Talk> {
     let (genesis, me, them) = (seat.shared.genesis(), &seat.key, seat.reader());
     let writer = Writer {
+        run,
         actor: me.actor().clone(),
         secret: me.secret(),
         root: me.public().clone(),

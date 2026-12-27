@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
 use prosopon::{Keeping, Line, Never, Politeness, Root, Thing, ToastKind};
+use prosopon_store::run::Run;
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::live::{self, Heard, Refusal, Spoken};
@@ -59,6 +60,8 @@ pub enum Stage {
 #[derive(Clone)]
 pub struct Model {
     pub address: String,
+    /// The name of this load of the page, for each talk that it begins.
+    run: Run,
     pub fold: Option<Fold>,
     pub stage: Stage,
     /// The greatest state of the seat that the device has.
@@ -190,35 +193,36 @@ fn keep(seat: &Seat) -> Effect {
     }
 }
 
-fn seated(seat: Seat, things: Vec<Thing>) -> Stage {
-    Stage::Seated(Box::new(Room::enter(seat, things)))
+fn seated(seat: Seat, things: Vec<Thing>, run: Run) -> Stage {
+    Stage::Seated(Box::new(Room::enter(seat, things, run)))
 }
 
 /// The page for what the device holds.
-fn resume(device: Device) -> Stage {
+fn resume(device: Device, run: Run) -> Stage {
     match device {
         Device::Empty(fresh) => Stage::Nobody(fresh),
-        Device::Talk(seat, things) => seated(*seat, things),
+        Device::Talk(seat, things) => seated(*seat, things, run),
     }
 }
 
 /// The page that a person sees first: what the device holds, and what the link that they opened makes of it. A link
 /// never takes the place of a person who was taken.
-fn open(device: Device, link: Option<Result<Link, Broken>>) -> Stage {
+fn open(device: Device, link: Option<Result<Link, Broken>>, run: Run) -> Stage {
     // The page that says why a link was not followed stands over the page of the device.
-    let astray = |why, device| Stage::Astray(why, Box::new(resume(device)));
+    let astray = |why, device| Stage::Astray(why, Box::new(resume(device, run)));
     let link = match link {
-        None => return resume(device),
+        None => return resume(device, run),
         Some(Err(Broken)) => return astray(Astray::Broken, device),
         Some(Ok(link)) => link,
     };
     match (link, device) {
         (Link::Invite { shared, inviter }, Device::Empty(Fresh { key, .. })) => {
-            seated(Seat::new(key, shared, Whom::Inviter(inviter)), Vec::new())
+            let seat = Seat::new(key, shared, Whom::Inviter(inviter));
+            seated(seat, Vec::new(), run)
         }
         // The invite of the talk that is here, opened again, is no news.
         (Link::Invite { shared, .. }, device @ Device::Talk(..)) => match &device {
-            Device::Talk(seat, _) if shared == seat.shared => resume(device),
+            Device::Talk(seat, _) if shared == seat.shared => resume(device, run),
             Device::Talk(..) | Device::Empty(_) => astray(Astray::Busy, device),
         },
         (Link::Answer { .. }, device @ Device::Empty(_)) => astray(Astray::NotMine, device),
@@ -235,9 +239,9 @@ fn open(device: Device, link: Option<Result<Link, Broken>>) -> Stage {
                 Whom::Awaited if here => Stage::Answered {
                     how: How::Sight(shown.read_by(seat.key.public())),
                     them: answerer,
-                    room: Box::new(Room::enter(*seat, things)),
+                    room: Box::new(Room::enter(*seat, things, run)),
                 },
-                Whom::Took(them, _) if here && *them == answerer => seated(*seat, things),
+                Whom::Took(them, _) if here && *them == answerer => seated(*seat, things, run),
                 Whom::Awaited | Whom::Took(..) | Whom::Inviter(_) | Whom::TakenBy(_) => {
                     astray(Astray::NotMine, Device::Talk(seat, things))
                 }
@@ -363,7 +367,8 @@ impl Model {
         match msg {
             Msg::Invite => {
                 if let Stage::Nobody(Fresh { key, shared }) = self.stage.clone() {
-                    self.stage = seated(Seat::new(key, shared, Whom::Awaited), Vec::new());
+                    let seat = Seat::new(key, shared, Whom::Awaited);
+                    self.stage = seated(seat, Vec::new(), self.run);
                 }
             }
             Msg::Copy => {
@@ -501,7 +506,8 @@ impl Program for Lalia {
         let mut model = Model {
             address: flags.address,
             fold: None,
-            stage: open(flags.device, flags.link),
+            run: flags.run,
+            stage: open(flags.device, flags.link, flags.run),
             kept,
             read: None,
             keeping: Keeping::Kept,
