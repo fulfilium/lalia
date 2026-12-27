@@ -321,6 +321,18 @@ holder is, and why it took nothing. A try that the library makes by itself chang
   (`mail.ts`): when the letter in it makes the page take somebody, the new talk hears the place of a letter that it never
   heard. It can then say that something could not be opened. The missing objects come when both connect.
 
+### 70. The simulator's device answers in the same move
+
+- **Cost:** no schedule finds the order of entry 65. With the place in the mailbox kept before the letters, the law of a
+  page that closes at any point passes 400 runs, and so do the other laws; one test of one phone fails. Three stories of a
+  meeting stay on phones that the test plays itself.
+- **Wanted:** a page that closes, or a device that has one write and not the next, between two things that the page keeps.
+- **Looked:** `simulator`: "how long a device takes to keep something (it answers in the same move)".
+- **Did:** kept those tests as they were.
+- **Would serve:** a write that is on its way, as a request is. `Parcel::Keep(who)` is the oldest write that the page of
+  `who` asked of its device, because a database does them in order. `Arrive` writes it and tells the page, and `Lose` drops
+  it. A page that closes hears nothing of it, and the write can still arrive.
+
 ### 67. What a line says first after each letter is not news
 
 *Served by [prosopon#196](https://github.com/fulfilium/prosopon/pull/196) at `a794a69`: what a holder says after its first
@@ -968,6 +980,15 @@ clear of its ring.*
   that `.under > .refused` gives, so the button's box begins over the words of the reason, and the ring a little higher.
 - **Did:** nothing.
 - **Would serve:** a top margin that leaves room for the ring under the reason.
+
+### 71. The simulator does not give what a page shows while something waits
+
+- **Cost:** four stories of what waits on a page stay on phones that the test plays itself, with the helpers for that.
+- **Wanted:** what stands on the page, and what is told as new, after a letter that came while the person was reading.
+- **Looked:** `System` gives `model(who)`. The page's host has `look` and `news`, and the system calls neither and keeps
+  the host to itself.
+- **Did:** kept the four stories as they were.
+- **Would serve:** `System::seen(who)` and `System::news(who)`, and a move `Looks(who, rows)` that says what is in view.
 
 ## How long the way was
 
