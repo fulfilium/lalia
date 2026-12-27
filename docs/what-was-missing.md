@@ -976,9 +976,10 @@ clear of its ring.*
 
 - **Cost:** 40 lines of `tests/talk.rs`.
 - **Wanted:** a schedule that finds a device which keeps its place in a mailbox past a letter that it lacks.
-- **Looked:** `simulator::laws`: `converges` and `keeps` judge after every page opened again. By then each program has
-  sent again what a page of a new run lacks.
-- **Did:** wrote the law in this program: after a schedule, one person opens again and the other stays away.
+- **Looked:** `simulator::laws`: `converges` lets all that is on its way arrive, and `keeps` opens every page again. In
+  both, every program is there to send again what a page of a new run lacks.
+- **Did:** wrote the law in this program: after a schedule, one person opens again and the other stays away. It finds
+  such a device after hundreds of schedules, so a story with chosen moves guards it too.
 - **Would serve:** `laws::keeps_alone(world, schedule, who)`: every fact from another that `who`'s page had, it has when
   `who` alone opens again.
 

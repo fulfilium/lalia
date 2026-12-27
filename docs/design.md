@@ -262,7 +262,7 @@ which seals and proves the message.
 
 ### The types
 
-- `Seat { key, genesis, whom: Whom }`, with one JSON form that the device keeps. It has no `Debug`, so no log or error
+- `Seat { key, shared, whom: Whom }`, with one JSON form that the device keeps. It has no `Debug`, so no log or error
   can print the secret.
 - `Link::Invite | Link::Answer`, read once from the text after `#`. A text that is neither is `Link::Broken`, and the
   page says that a part of the link is missing. The page takes the text out of the address at once, so it does not stay
@@ -538,7 +538,8 @@ This program is a sum of pages, and a `Room` holds the `Live` in each page that 
 - **Where the relay and the device are is read from the `Live`.** `Live::other` says whether the relay is reached and whether
   it refused, and `Live::device` why the device took nothing. A try that the library makes by itself changes neither, and a
   press on "Try now" reads as `Trying`. The seat goes in one write with the talk, so this program keeps nothing beside
-  them. When somebody is taken, the next talk is on the same phone, and a full one says so once.
+  them. A full phone refuses a write whole, the seat, the talk and the place together. When somebody is taken, the next
+  talk is on the same phone, and a full one says so once.
 - **A source is named by its talk** (`MailId`): the talk's name, and for whom its letters are. When somebody is taken, a new
   talk begins with the same name on the same device, and an answer to the talk before is heard by nobody.
 - **Each page that has a seat holds one.** While nobody is taken it holds the keys that register, and the person's letters
@@ -549,7 +550,8 @@ This program is a sum of pages, and a `Room` holds the `Live` in each page that 
   no seat, or a place past a letter that it lacks. The place is a fact about one talk: a new talk has none, and reads its
   mailbox from the start. When another page of the person keeps a later seat, this page starts again from it.
 - **A talk that an older build kept opens with its seat and its messages.** Its place in the mailbox had no name of a talk,
-  so it is not read, and the mailbox is read again from the start.
+  so it is not read, and the mailbox is read again from the start. A notice that something could not be opened can then
+  come once more.
 - **Time.** At Prosopon `a794a69`, in a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,
   and each answer of the device or the relay about 17 ms (native, release build, middle of nine, the slower of two runs).
   The build before took 2, 9, 17 and 5 ms (entry 69). The table in part 2 is of an older program.

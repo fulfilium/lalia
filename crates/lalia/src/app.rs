@@ -313,10 +313,11 @@ impl Model {
         if let Some(room) = self.stage.room_mut() {
             room.hear(spoken);
         }
-        self.compare();
+        // Before anybody is taken here: another page of this person may have taken somebody else already.
         if self.stage.room().is_some_and(Room::is_past) {
             return vec![again(&self.address)];
         }
+        self.compare();
         let news = view::unkept(self).filter(|words| was != Some(*words));
         let said = news.map(|words| Effect::Announce {
             words: words.to_owned(),

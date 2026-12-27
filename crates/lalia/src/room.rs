@@ -165,8 +165,8 @@ impl Room {
     #[must_use]
     pub fn take(&self, them: PublicKey, how: How) -> Self {
         let seat = self.seat.clone().with(Whom::Took(them, how));
-        let held = self.talk.facts().cloned().unwrap_or_default();
-        let mut room = Self::enter(seat, held, Vec::new(), self.run);
+        // The new seat takes the place of this one, also before the device has said that it has this one.
+        let mut room = Self::enter(seat, Held::from(&self.seat), Vec::new(), self.run);
         room.talk = room.talk.on_the_device_of(&self.talk);
         room
     }

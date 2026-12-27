@@ -26,7 +26,7 @@ const [kept] = await Promise.all([device.open("talk"), init({ module_or_path: ne
 // A link opened in this same page starts the program again.
 addEventListener("hashchange", () => location.reload())
 
-// Each talk of this page has its own reader of the mailbox, and is with somebody else.
+// One reader of the mailbox for each holder that a talk of this page writes to.
 const holders = new Map<string, sources.Holds<readonly Root[]>>()
 const device_ = line.kept(kept)
 

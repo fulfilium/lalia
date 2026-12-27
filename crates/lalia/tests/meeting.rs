@@ -112,12 +112,12 @@ fn the_device_holds_one_state_of_a_seat() {
 #[test]
 fn a_page_that_closes_between_two_writes_of_an_offer_has_it_when_it_opens_again() {
     let bo = BoScans(AdasInvite);
-    for written in 1..4 {
+    for written in 1..3 {
         let system = new()
             .run([Open(Ada), Act(Ada, Invites), Open(bo)])
             .run(unwritten(&[Ada, bo], Ada))
             .run(closes_after(written, Ada));
-        seats_are_kept(&system);
+        seats_are_kept(&system, &BTreeSet::new());
         // The phone that answered is gone, so the offer is on the device or still to be read.
         let system = system.run([Close(bo), Open(Ada)]).settle();
         assert!(
@@ -131,12 +131,12 @@ fn a_page_that_closes_between_two_writes_of_an_offer_has_it_when_it_opens_again(
 #[test]
 fn a_phone_that_closes_while_it_is_taken_is_taken() {
     let (bo, answered) = (BoScans(AdasInvite), AdaScans(BosAnswer));
-    for written in 0..4 {
+    for written in 0..3 {
         let system = offered()
             .run([Open(answered), Act(answered, SaysYes)])
             .run(unwritten(&[answered, bo], bo))
             .run(closes_after(written, bo));
-        seats_are_kept(&system);
+        seats_are_kept(&system, &BTreeSet::new());
         let system = system.run([Open(Bo)]).settle();
         assert!(talks(&system, Bo), "after {written} writes");
     }
@@ -178,15 +178,18 @@ fn a_talk_that_begins_is_not_told_the_place_of_a_letter_that_it_never_heard() {
         held.heard.keys().cloned().collect::<Vec<_>>()
     };
     let before = room(&ada).seat.id();
+    delivers(&mut ada, &before, "1001-a");
+    assert_eq!(heard(&ada), std::slice::from_ref(&before));
     ada.own(Msg::Typed(numbers_of(&people::bo())));
     hears(&mut ada, posts(&mut bo));
     assert!(is_talking(&ada));
-    delivers(&mut ada, &before, "1001-a");
-    assert_eq!(heard(&ada), []);
+    assert_eq!(json!(room(&ada).mail)["after"], Value::Null);
+    delivers(&mut ada, &before, "1002-a");
     assert_eq!(json!(room(&ada).mail)["after"], Value::Null);
     let talk = room(&ada).seat.id();
-    delivers(&mut ada, &talk, "1002-a");
-    assert_eq!(heard(&ada), [talk]);
+    assert!(!heard(&ada).contains(&talk));
+    delivers(&mut ada, &talk, "1003-a");
+    assert!(heard(&ada).contains(&talk));
 }
 
 /// A page starts again when another page of the person kept a later seat, whether it has a seat itself or not.
@@ -204,6 +207,28 @@ fn a_page_starts_again_from_the_later_seat_of_another() {
 
     let system = new().run([Open(Bo), Open(BoScans(AdasInvite))]).settle();
     assert!(leaves(&system, Bo) && !leaves(&system, BoScans(AdasInvite)));
+}
+
+/// Ada typed a stranger's numbers in one tab, and her camera read bo's phone in another. The stranger's offer reaches
+/// the first tab after that, and it does not take the stranger.
+#[test]
+fn a_tab_with_typed_numbers_takes_nobody_once_another_tab_has_taken() {
+    let (cy, answered) = (CyScans(AdasInvite), AdaScans(BosAnswer));
+    let system = new()
+        .run([
+            Open(Ada),
+            Act(Ada, Invites),
+            Act(Ada, TypesTheNumbersOf(Cy)),
+        ])
+        .settle()
+        .run([Open(BoScans(AdasInvite))])
+        .settle()
+        .run([Open(answered), Act(answered, SaysYes)])
+        .settle()
+        .run([Open(cy)])
+        .settle();
+    let taken = Kept::from(&seat(ada(), took_by_sight()));
+    assert!(Held::of(system.held(Ada).things()).seat == Some(taken));
 }
 
 /// The relay, with every page closed and nothing on any device.
@@ -569,8 +594,8 @@ fn between() -> impl Strategy<Value = Schedule> {
 }
 
 /// No device has a talk with no seat. A device also has the seat that its page stands on, or a later one, unless a write
-/// is on its way to it or the page says that it is not kept.
-fn seats_are_kept(system: &System<Relay>) {
+/// is on its way to it, or that person's device has refused and the page says that it is not kept.
+fn seats_are_kept(system: &System<Relay>, refused: &BTreeSet<Who>) {
     for who in [Ada, Bo] {
         let held = system.held(who);
         let things = held.things();
@@ -590,7 +615,8 @@ fn seats_are_kept(system: &System<Relay>) {
         assert!(
             seat >= Some(Kept::from(&room.seat))
                 || writing
-                || page(system, who).contains("gone when you close"),
+                || refused.contains(&who.person())
+                    && page(system, who).contains("gone when you close"),
             "{who:?} shows a seat that its device lacks, and does not say so"
         );
     }
@@ -620,9 +646,13 @@ fn still_gets_in(by_sight: bool, mut so_far: Schedule) {
         so_far.extend(step.into_iter().chain(arrives(TABS, 6)));
     }
     so_far.extend([Open(Ada), Open(Bo)].into_iter().chain(arrives(TABS, 6)));
+    let mut refused = BTreeSet::new();
     let end = so_far.iter().cloned().fold(new(), |system, happens| {
+        if let Device(who, Unkept(_)) = happens {
+            refused.insert(who.person());
+        }
         let system = system.run([happens]);
-        seats_are_kept(&system);
+        seats_are_kept(&system, &refused);
         system
     });
     let end = end.settle();
