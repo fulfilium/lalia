@@ -320,8 +320,6 @@ pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
             Keeping::Kept => return None,
             Keeping::Unkept(why) => why,
         }
-    } else if room.is_kept() {
-        return None;
     } else {
         match room.talk().device() {
             Err(_) | Ok(Reach::Here) => return None,
