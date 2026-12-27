@@ -137,6 +137,8 @@ pub enum Action {
     /// "Yes, it has opened": theirs did.
     SaysTheirsOpened,
     GoesOn,
+    /// "All right": they know that something could not be opened.
+    SaysAllRight,
     /// They write these words and press "Send" at this second of their clock.
     Writes(i64, &'static str),
     /// A message of this many letters "é", of which there is none in `Writes`.
@@ -300,6 +302,7 @@ impl World for Relay {
             Action::SaysYes => vec![Msg::Take],
             Action::SaysTheirsOpened => vec![Msg::TheirsOpened],
             Action::GoesOn => vec![Msg::GoOn],
+            Action::SaysAllRight => vec![Msg::LeftOut],
             Action::Writes(second, words) => writes(words.to_owned(), second),
             Action::WritesAtLength(letters) => writes("é".repeat(letters), 0),
         };
