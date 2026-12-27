@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use lalia::app::{Astray, Lalia, Msg, Stage};
+use lalia::app::{Ask, Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Position};
 use lalia::flags::{Device, Fresh};
 use lalia::key::Key;
@@ -10,8 +10,10 @@ use lalia::meeting::{How, Kept, Link, Numbers, Seat, Shared, Whom};
 use lalia::room::Stands;
 use lalia::talk::name_of;
 use proptest::prelude::*;
-use prosopon::{Effect, Thing};
+use prosopon::{Effect, Keeping, Thing};
 use serde_json::{Value, json};
+use viewtree::Program;
+use viewtree::gap::Unkept;
 use viewtree::host::Host;
 use viewtree::node::On;
 
@@ -444,4 +446,20 @@ fn a_talk_is_named_by_whom_it_is_with() {
     let them = || bo().public().clone();
     assert_ne!(id(Whom::Awaited), id(took_by_voice()));
     assert_eq!(id(Whom::Inviter(them())), id(Whom::TakenBy(them())));
+}
+
+/// A browser that keeps nothing loses the talk. One that kept a seat, and refuses the next one, loses what is new.
+#[test]
+fn a_browser_that_bars_the_page_says_what_is_lost() {
+    let barred = |mut page: Phone| {
+        page.own(Msg::Answered(Ask::Seat, Keeping::Unkept(Unkept::Barred)));
+        Lalia::view(page.model()).words()
+    };
+    let (ada_invites, mut bo) = invited();
+    assert!(barred(ada_invites).contains("This talk is gone"));
+    let mut ada = phone(seated(ada(), Whom::Awaited, Vec::new()), None);
+    ada.own(Msg::Typed(numbers_of(&people::bo())));
+    hears(&mut ada, posts(&mut bo));
+    assert!(is_talking(&ada));
+    assert!(barred(ada).contains("What is new here is gone"));
 }

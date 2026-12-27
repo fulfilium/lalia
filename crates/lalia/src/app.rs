@@ -62,7 +62,7 @@ pub struct Model {
     pub fold: Option<Fold>,
     pub stage: Stage,
     /// The greatest state of the seat that the device has.
-    kept: Option<Kept>,
+    pub(crate) kept: Option<Kept>,
     /// How far the mailbox was read, until the device has all that the letters brought.
     read: Option<Position>,
     /// What the device answered to the last keep of a seat.

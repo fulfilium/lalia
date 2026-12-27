@@ -47,7 +47,7 @@ const NO_ROOM: &str =
 const BARRED: &str =
     "This browser does not let the page keep anything. This talk is gone when you close the page.";
 
-/// The browser kept the seat, and then nothing more.
+/// The browser kept a seat of this talk, and will not keep what is new.
 const STOPPED: &str =
     "This browser has stopped keeping things. What is new here is gone when you close this page.";
 
@@ -312,25 +312,31 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
     view! { Div [frame("Talk", Back::Nowhere, body), foot] }
 }
 
-/// What a person loses who closes the page now.
+/// What a person loses who closes the page now: nothing once the device has it all, also when another page kept it.
 pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
     let room = model.stage.room()?;
-    if !model.sits() {
-        return match model.keeping {
-            Keeping::Kept => None,
-            Keeping::Unkept(Unkept::NoRoom) => Some(NO_ROOM),
-            Keeping::Unkept(Unkept::Barred) => Some(BARRED),
-        };
-    }
-    match room.talk().device() {
-        Err(_) | Ok(Reach::Here) => None,
-        Ok(Reach::Failed(fault) | Reach::Trying(fault)) => match fault {
-            Fault::Away => None,
-            Fault::Garbled => Some(UNREAD),
-            Fault::Refused(Unkept::NoRoom) => Some(NO_ROOM),
-            Fault::Refused(Unkept::Barred) => Some(STOPPED),
-        },
-    }
+    let why = if !model.sits() {
+        match model.keeping {
+            Keeping::Kept => return None,
+            Keeping::Unkept(why) => why,
+        }
+    } else if room.is_kept() {
+        return None;
+    } else {
+        match room.talk().device() {
+            Err(_) | Ok(Reach::Here) => return None,
+            Ok(Reach::Failed(fault) | Reach::Trying(fault)) => match fault {
+                Fault::Away => return None,
+                Fault::Garbled => return Some(UNREAD),
+                Fault::Refused(why) => why,
+            },
+        }
+    };
+    Some(match (why, &model.kept) {
+        (Unkept::NoRoom, _) => NO_ROOM,
+        (Unkept::Barred, None) => BARRED,
+        (Unkept::Barred, Some(_)) => STOPPED,
+    })
 }
 
 /// The line about the relay. `away` is said when it is not reached, and `refused` when it would not take the last letter.

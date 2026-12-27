@@ -129,8 +129,9 @@ nothing moves at the first letter.
 | Kept here, with no network | The same, and one line at the foot: "No connection. What you write is kept here and goes when it is back." |
 | Not kept here, because the phone has no room | The same, and "This phone could not keep that. Free some space, or it is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
 | Not kept here, because the browser stopped keeping things after the talk began | The same, and "This browser has stopped keeping things. What is new here is gone when you close this page." The page asks again by itself, and the line goes when all that waits is kept. |
+| The device's own answer does not read | The library's words: "This device kept something that this page cannot read, so it may be missing here." The library's script writes no such answer, so no picture shows this. |
 | Not kept here, and no network | Both lines, and the second says "No connection. What you wrote goes when it is back. Keep this page open until then." |
-| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". What the other person writes still comes in. The line goes at the press, and comes back if the relay refuses again. A new letter is sent at once, and the line stands until the relay takes it. The page also tries again by itself, and the line goes when the relay takes a letter. |
+| Refused by the relay | Each message keeps the mark it has. At the foot of the talk: "Not sent.", with "Try now". What the other person writes still comes in. The line goes at the press, and comes back if the relay refuses again. A new letter is sent at once, and the line stands while it is on its way. The page also tries again by itself, and the line goes when the relay takes a letter. |
 | Refused by this phone | When the device has no usable time, the words stay in the box: "Not sent: the clock of this device is not set. Set it, then send again." |
 | Done | "Arrived" under the last message that got there with all that was written before it. No later one says "Arrived" while an earlier one has not. |
 | Undone | Not offered. The other person keeps what arrived, and a button must not say otherwise. |
@@ -423,10 +424,6 @@ the two sets of part 1. *What goes:* the guess from signed events, and a limit i
 **A position.** *Meaning:* a place in one run of the relay's list. *Already there:* the browser's event stream has it, as
 the id of an event. *Law:* reading again from any earlier position gives the same talk. *What goes:* nothing. Without it each opening would read 14 days again.
 
-**`Asked`.** *Meaning:* who asked for the try of the relay that is on its way. *Already there:* the library says that there is a
-try, and not who asked. The page says "Trying…" for the person's alone, so its words stand still while it tries by itself.
-*Law:* only an answer ends the person's. *What goes:* nothing.
-
 ### What the person sees
 
 | State | What the person sees |
@@ -486,8 +483,8 @@ of what that holder is not known to have, and its line posts one letter at a tim
 - When the line opens, the letter **begins**: it tells all that is held here, and is always answered. So what was lost goes
   again when either of the two connects.
 - After that a letter brings only what is new. A letter that the relay took and lost waits until a line opens.
-- A line that was refused, or not reached, opens again after about 5 seconds, or when the browser is online, or when the
-  person presses "Try now".
+- A line that is not reached opens again after about 5 seconds, or when the browser is online, or when the person presses
+  "Try now". A line that refused a letter stays open, and the letter goes again at the same times.
 - A request that nobody answers is given up after 5 seconds, and later for a large letter (`web/page/mail.ts`).
 - The relay refuses a letter and not one message, so "Not sent." is said once, at the foot, while a message of mine waits.
 
@@ -504,8 +501,10 @@ Since prosopon#197 the talk is a `Live<Talk>` of the library (`viewtree::live`) 
 what the device lacks, sends what the other program lacks, and says of each write who has it, and of each holder where it is.
 This program is a sum of pages, and a `Room` holds the `Live` in each page that has a seat.
 
-- **What stands at the foot is read, and not kept.** `Live::other` says whether the relay is reached and whether it refused.
-  `Live::device` says whether the device took everything, and if not, why.
+- **Where the relay and the device are is read from the `Live`.** `Live::other` says whether the relay is reached and whether
+  it refused, and `Live::device` why the device took nothing. A try that the library makes by itself changes neither, and a
+  press on "Try now" reads as `Trying`. This program keeps one fact beside them: what the device answered about the seat,
+  which is no part of the talk.
 - **A source is named by its talk** (`MailId`): the talk's name, and for whom its letters are. When somebody is taken, a new
   talk begins with the same name on the same device, and an answer to the talk before is heard by nobody.
 - **Each page that has a seat holds one.** While nobody is taken it holds the keys that register, and the person's letters

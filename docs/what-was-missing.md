@@ -278,13 +278,14 @@ view that nothing drew, the part `now` and the second reading of each input are 
 
 ### 64. A page does not say what it knows of its holders
 
-*Served by [prosopon#197](https://github.com/fulfilium/prosopon/pull/197), but for one part: `Live::device` and `Live::other` say where each holder is, and why it took
-nothing. `Network`, its `after` and the guess "no room" are gone here. Still missing: `Reach::Trying` does not say who asked.*
+*Served by [prosopon#197](https://github.com/fulfilium/prosopon/pull/197): `Live::device` and `Live::other` say where each
+holder is, and why it took nothing. A try that the library makes by itself changes no words, and a press is `live::Msg::Try`.
+`Network`, its `after` and the guess "no room" are gone here.*
 
-- **Still missing:** the library enters `Trying` for each try that it makes by itself, and for a press on "Try now". With a
-  relay that is down such a try takes some seconds, so a page that says "Trying…" for each one changes its words for as long
-  as the relay is away. `Room::asked` holds who asked. **Would serve:** that fact inside `Trying`.
-
+- **A fault that is left:** a relay that refused, and is asked again, counts as `Here` when the other person's letter comes
+  before its answer. "Not sent." then goes, and comes back when the relay refuses again. `Line::after` in `live.rs` keeps a
+  refusal while the line rests, and not while it is retried. **Would serve:** that a refusal ends only when the holder takes
+  the letter.
 - **Cost:** 91 lines that listen beside the page.
 - **Wanted:** "No connection", "Not sent." and "This phone could not keep that", in the chat's words.
 - **Looked:** `KnownPart::reach` is one word for all holders. `Running::unkept` is private, and has the host's words where
@@ -316,6 +317,10 @@ nothing. `Network`, its `after` and the guess "no room" are gone here. Still mis
 
   `Model::kept`, `Model::read`, `keep`, `keeps`, `sits` and the asks `Seat` and `Read` would go. The law: what the
   device has is what the page has, less what it has refused, for both kinds of things alike.
+- **What the two ways of keeping still allow:** a phone with no room says so twice when somebody is taken, because the new seat
+  is refused by itself after the talk was. And the page tells of a delivery beside its letters, with no name of a talk
+  (`mail.ts`): when the letter in it makes the page take somebody, the new talk hears the place of a letter that it never
+  heard. It can then say that something could not be opened. The missing objects come when both connect.
 
 ### 67. What a line says first after each letter is not news
 

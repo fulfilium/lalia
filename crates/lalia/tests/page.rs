@@ -193,6 +193,20 @@ fn the_notice_goes_when_nothing_is_unkept() {
     assert_eq!(page.own(place).effects, []);
 }
 
+/// Another page of the same person kept what this one could not. Nothing is lost then, and nothing says so.
+#[test]
+fn what_another_page_kept_is_kept() {
+    let [mut page, mut bo] = two();
+    writes(&mut bo, "one", 1);
+    meet(&mut page, &mut bo);
+    let told = |page: &Phone| Lalia::view(page.model()).words().contains("could not keep");
+    let things = asks(&page);
+    full(&mut page);
+    assert!(told(&page));
+    line(&mut page, Holder::Device, Line::Heard { things });
+    assert!(!told(&page));
+}
+
 /// What is no letter changes nothing that is read, and the person is told once.
 #[test]
 fn what_is_no_letter_is_left_out() {
