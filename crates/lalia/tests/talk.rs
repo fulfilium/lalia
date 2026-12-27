@@ -193,8 +193,9 @@ fn talked() -> Schedule {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// Nothing but their own move takes a row that a person has in view, or moves it. Two cases are known where this
-    /// does not hold, both in the library, and these schedules seldom draw them (`docs/what-was-missing.md`, 74 and 75).
+    /// Nothing but their own move takes a row that a person has in view, or moves it. Two schedules are known that fail
+    /// this law, each through a fault in the library, and these strategies seldom draw them
+    /// (`docs/what-was-missing.md`, 74 and 75).
     #[test]
     fn what_a_person_has_in_view_holds_still(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
         laws::holds_still(System::new(Relay::default()).run(talked()), &turns);

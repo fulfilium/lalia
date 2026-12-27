@@ -8,7 +8,9 @@ use viewtree::{Moment, News, Program};
 
 mod people;
 use people::world::names::*;
-use people::world::{Action, Event as Happens, Relay, Schedule, Who, arrives, meets, met, talks};
+use people::world::{
+    Action, Event as Happens, Relay, Schedule, Who, arrives, going, meets, met, talks,
+};
 use people::{Phone, hears, meet, posts, relay, room, said, says, see_all, two, writes};
 
 /// The messages on `page`, the model that its lists are a view of: what waits is not among them.
@@ -72,11 +74,11 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
     let mut system = system;
     for writes in [Writes(20, "next"), Writes(21, "and next")] {
         system = system.run(all_arrives());
-        assert_eq!(Lalia::unanswered(system.model(Bo)).len(), 0);
+        assert!(going(&system, Bo).is_empty());
         system = system.run([Act(Bo, writes)]);
     }
     let system = system.run(all_arrives());
-    assert_eq!(Lalia::unanswered(system.model(Bo)).len(), 0);
+    assert!(going(&system, Bo).is_empty());
     assert_eq!(
         (shown(system.seen(Ada)).len(), system.news(Ada)),
         (2, News::New { rows: 3 })
@@ -99,22 +101,23 @@ fn a_mark_does_not_wait() {
     );
 }
 
-/// Ada loses the network once her message of second 9 is at the relay. Bo hears it, and what she missed comes to her in
-/// one delivery: the message of second 5 and his mark. The mark answers her, so all of it is shown, and the late message
-/// is told as new until it is in view.
+/// Bo has no network while her message of second 9 reaches the relay. Once back he hears it, and the letter that he had
+/// sent by then is lost. The one he sends next brings the message of second 5 and his mark. It answers her, so all of it
+/// is shown, and the late message is told as new until it is in view.
 #[test]
-fn a_mark_brings_the_late_message_that_comes_in_the_same_delivery() {
-    let missed = vec![
+fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
+    let lost = vec![
+        Cut(Bo),
         Arrive(Request(Ada, 0)),
-        Cut(Ada),
+        Back(Bo),
         Arrive(Frame(Bo)),
-        Arrive(Request(Bo, 0)),
-        Arrive(Answer(Bo, 0)),
-        Arrive(Request(Bo, 0)),
-        Back(Ada),
-        Arrive(Frame(Ada)),
+        Lose(Request(Bo, 0)),
+        Wait(6_000),
     ];
-    let system = talking().run([crossed(), missed].concat());
+    let system = talking().run([crossed(), lost].concat());
+    let posted = system.world().posted;
+    let system = system.run([Arrive(Request(Bo, 0)), Arrive(Frame(Ada))]);
+    assert_eq!(system.world().posted - posted, 1);
     assert_eq!(Lalia::unanswered(system.seen(Ada)).len(), 0);
     assert_eq!(
         (shown(system.seen(Ada)), system.news(Ada)),

@@ -997,7 +997,8 @@ phone: this relay refuses only a letter too large.*
   model and shown, with whatever rows it brings. `laws::holds_still` counts the answer to an ask, not to such a key. The
   chat keeps a message in `unanswered` until it arrived, as that method says to: without that, "Arrived" waits for a press
   whenever its message is in view.
-- **Did:** nothing. With `use people::world::names::*`, this fails `holds_still` at its last move:
+- **Did:** nothing. In a test with `people::world::{Relay, met, names::*}` and `simulator::{System, laws}`, this fails at
+  its last move:
 
 ```rust
 let hi = |second| Writes(second, "Hi");
