@@ -115,7 +115,7 @@ fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
 }
 
 /// What the relay refuses is said at once, and what the other person writes is heard meanwhile. The letter goes again only
-/// for a try.
+/// for a try, or as a part of another one.
 #[test]
 fn a_refusal_does_not_wait_and_the_other_person_is_still_heard() {
     let [mut page, mut bo] = two();
@@ -127,14 +127,18 @@ fn a_refusal_does_not_wait_and_the_other_person_is_still_heard() {
     assert_eq!(room(&page).relay(), Ok(&Reach::Failed(no())));
     assert_eq!((posts(&mut page).len(), page.news()), (0, News::None));
     refused(&mut page);
+    // Another letter goes at once, and what was said of the first stands until the relay answers.
+    writes(&mut page, "and one", 10);
+    assert_eq!(room(&page).relay(), Ok(&Reach::Trying(no())));
+    refused(&mut page);
     page.own(Msg::TryNow);
     assert_eq!(room(&page).relay(), Ok(&Reach::Trying(no())));
     assert_eq!(posts(&mut page).len(), 1);
     assert_eq!(room(&page).relay(), Ok(&Reach::Here));
     refused(&mut page);
-    writes(&mut bo, "two", 10);
+    writes(&mut bo, "two", 11);
     hears(&mut page, posts(&mut bo));
-    assert_eq!(shown(&page), ["one", "two"]);
+    assert_eq!(shown(&page), ["one", "and one", "two"]);
 }
 
 #[test]
