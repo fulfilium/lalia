@@ -613,7 +613,7 @@ fn seats_are_kept(system: &System<Relay>, refused: &BTreeSet<Who>) {
         let Some(room) = model.stage.room() else {
             continue;
         };
-        let seat = Held::of(&system.seen(who)).seat;
+        let seat = Held::of(&system.things(who)).seat;
         let writing = system
             .on_their_way()
             .any(|parcel| parcel == Parcel::Keep(who));
