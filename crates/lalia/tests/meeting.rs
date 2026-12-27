@@ -19,7 +19,7 @@ use viewtree::node::On;
 
 mod people;
 use people::world::names::*;
-use people::world::{Code, Relay, Schedule, Who, arrives, devices_keep, meets, open, talks};
+use people::world::{Code, Relay, Schedule, Who, arrives, meets, open, talks};
 use people::{
     Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, posts, room, said,
     seated, shared, started,
@@ -437,19 +437,21 @@ fn between() -> impl Strategy<Value = Schedule> {
     let words = prop::sample::select(&["Hi", "Tea?"][..]);
     let writes = (prop::sample::select(TABS), 0..10_i64, words)
         .prop_map(|(who, second, words)| Act(who, Writes(second, words)));
-    schedules(TABS, writes, 12).prop_map(devices_keep)
+    schedules(TABS, writes, 12)
 }
 
-/// Each page's device has the seat that the page stands on, or a later one. A page says so where it says nothing else.
+/// Each page's device has the seat that the page stands on, or a later one, or the page says that it is not kept. A
+/// device that is barred after its page opened still shows that page what it holds.
 fn seats_are_kept(system: &System<Relay>) {
     for (who, model) in system.pages() {
         let Some(room) = model.stage.room() else {
             continue;
         };
-        let held = Held::read(system.held(who).things()).seat;
+        let held = Held::read(&system.seen(who)).seat;
         assert!(
-            held >= Some(Kept::from(&room.seat)),
-            "{who:?} shows a seat that its device lacks"
+            held >= Some(Kept::from(&room.seat))
+                || page(system, who).contains("gone when you close"),
+            "{who:?} shows a seat that its device lacks, and does not say so"
         );
     }
 }
@@ -469,10 +471,11 @@ fn a_meeting() -> impl Strategy<Value = (bool, Schedule)> {
     })
 }
 
-/// After `so_far`, whoever has the invite's link and both devices does the steps of the meeting again, and gets in.
+/// After `so_far`, the network is back and both devices keep again. Whoever has the invite's link and both devices does
+/// the steps of the meeting again, and gets in.
 /// Each page's device has the seat that the page shows after every move, and nothing that a page had is lost.
 fn still_gets_in(by_sight: bool, mut so_far: Schedule) {
-    so_far.extend(TABS.iter().map(|&who| Back(who)));
+    so_far.extend(TABS.iter().flat_map(|&who| [Back(who), Device(who, Kept)]));
     for step in meets(by_sight) {
         so_far.extend(step.into_iter().chain(arrives(TABS, 6)));
     }

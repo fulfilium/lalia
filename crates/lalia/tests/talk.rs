@@ -10,11 +10,11 @@ use prodrome::exchange::{self, Place, Report, SignedReport};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
 use proptest::prelude::*;
-use prosopon::Thing;
+use prosopon::{Keeping, Thing};
 use simulator::{Move, Parcel, System, laws, schedules};
 
 mod people;
-use people::world::{Action, Event as Happens, Relay, Who, devices_keep, going, met, open};
+use people::world::{Action, Event as Happens, Relay, Who, going, met, open};
 use people::{
     Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, shared, two, words, writes,
 };
@@ -81,15 +81,19 @@ proptest! {
     /// time, and no mark of a message comes back or stays.
     #[test]
     fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
-        let turns = devices_keep(turns);
         let both = [Who::Ada, Who::Bo];
         // Both pages are open, and then each one's line opens anew. Without it nothing sends again what the relay dropped.
-        let anew = [both.map(Move::Open), both.map(Move::Cut)].concat();
+        let keep = both.map(|who| Move::Device(who, Keeping::Kept));
+        let anew = [keep, both.map(Move::Open), both.map(Move::Cut)].concat();
         let schedule = [met(), turns.clone(), anew.clone()].concat();
         laws::converges(&Relay::default(), &schedule);
         laws::keeps(&Relay::default(), &schedule);
 
         let mut system = System::new(Relay::default()).run(met());
+        // A device that refuses loses what nobody else holds when its page reloads, as its page says. So each write is
+        // counted only where every device keeps. What any page holds at the end, both read (`laws::converges`).
+        let refuses = |happens: &_| matches!(happens, Move::Device(_, Keeping::Unkept(_)));
+        let all_kept = !turns.iter().any(refuses);
         let mut written = 0;
         for happens in turns {
             if let Move::Act(who, Action::Writes(..)) = happens
@@ -114,7 +118,8 @@ proptest! {
         let letters = system.world().posted - posted;
         prop_assert!(letters <= 8, "{} letters", letters);
         for who in both {
-            prop_assert_eq!(said(&system.model(who).stage).len(), written);
+            let read = said(&system.model(who).stage).len();
+            prop_assert!(read <= written && (!all_kept || read == written), "{} of {}", read, written);
             prop_assert!(going(&system, who).is_empty());
         }
     }

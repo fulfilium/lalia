@@ -589,10 +589,3 @@ pub fn met() -> Schedule {
     schedule.extend(arrives(&[Ada, Bo], 4));
     schedule
 }
-
-/// `schedule` without the refusals of a device, because Prosopon loses a message when a late letter comes after a reload
-/// on a device that refused.
-pub fn devices_keep(mut schedule: Schedule) -> Schedule {
-    schedule.retain(|happens| !matches!(happens, Move::Device(..)));
-    schedule
-}
