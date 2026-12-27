@@ -10,13 +10,15 @@ use components::{
 use prodrome::sign::PublicKey;
 use prosopon::Keeping;
 use viewtree::Attr::{Class, Data};
+use viewtree::gap::{UNREAD, Unkept};
+use viewtree::live::{Fault, Reach};
 use viewtree::node::Handler;
 use viewtree::optic::All;
 use viewtree::{Moment, Node, When, view};
 
-use crate::app::{Astray, Fold, Model, Msg, Network, Stage};
+use crate::app::{Astray, Fold, Model, Msg, Stage};
 use crate::meeting::Numbers;
-use crate::room::{Room, Stands, key_of};
+use crate::room::{Asked, Room, Stands, key_of};
 use crate::said::{Unfit, Words};
 use crate::talk::{Place, Read};
 
@@ -89,10 +91,10 @@ fn seated(model: &Model, room: &Room) -> Page {
     let numbers = |them| Numbers::of(seat.shared.genesis(), them, seat.key.public());
     match room.stands() {
         Stands::Inviting { offered } => {
-            meeting(model, inviting(fold, shown(), offered, &room.typed))
+            meeting(model, room, inviting(fold, shown(), offered, &room.typed))
         }
-        Stands::Answering(them) => meeting(model, answering(fold, shown(), numbers(them))),
-        Stands::Asked(them) => meeting(model, asked(fold, numbers(them))),
+        Stands::Answering(them) => meeting(model, room, answering(fold, shown(), numbers(them))),
+        Stands::Asked(them) => meeting(model, room, asked(fold, numbers(them))),
         Stands::Late => told(
             "This invite was already used",
             "It works for one phone. Ask for a new one.",
@@ -268,7 +270,7 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
         .with("there", label("The other person keeps everything that has arrived."))
         .with("leave", leaves("Leave"));
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let (me, going) = (room.seat.key.public(), room.going());
+    let (me, going) = (room.seat.key.public(), room.talk().unanswered());
     let mine = read.said.keys().filter(|place| place.root == *me);
     // Most often none is going, and then no name has to be made.
     let mut mine = mine.filter(|_| !going.is_empty());
@@ -293,54 +295,61 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
     });
     let unopened =
         (room.unopened > 0).then(|| line(UNOPENED, [button("All right", Go::Act(Msg::LeftOut))]));
-    let keeping = model.keeping;
-    let words = match keeping {
-        Keeping::Kept => AWAY,
-        Keeping::NoRoom | Keeping::Barred => AWAY_UNKEPT,
-    };
+    let unkept = unkept(model);
+    let words = unkept.map_or(AWAY, |_| AWAY_UNKEPT);
     let foot = pinned(vec![
         another,
         unopened,
-        loss(keeping),
-        away(model.network, words),
-        refused(model.network, first),
+        unkept.map(|words| line(words, [])),
+        relay(room, words, first.map(|_| NOT_SENT)),
     ]);
     let body = view! { Div [leave, messages] };
     let body = Body::Writing(body, write(room));
     view! { Div [frame("Talk", Back::Nowhere, body), foot] }
 }
 
-/// What a person loses who closes the page now, when the device answered a keep with `keeping`.
-pub(crate) fn unkept(keeping: Keeping) -> Option<&'static str> {
-    match keeping {
-        Keeping::Kept => None,
-        Keeping::NoRoom => Some(NO_ROOM),
-        Keeping::Barred => Some(BARRED),
+/// What a person loses who closes the page now.
+pub(crate) fn unkept(model: &Model) -> Option<&'static str> {
+    let room = model.stage.room()?;
+    if !model.sits() {
+        return match model.keeping {
+            Keeping::Kept => None,
+            Keeping::Unkept(Unkept::NoRoom) => Some(NO_ROOM),
+            Keeping::Unkept(Unkept::Barred) => Some(BARRED),
+        };
+    }
+    match room.talk().device() {
+        Err(_) | Ok(Reach::Here) => None,
+        Ok(Reach::Failed(fault) | Reach::Trying(fault)) => match fault {
+            Fault::Away => None,
+            Fault::Garbled => Some(UNREAD),
+            Fault::Refused(Unkept::NoRoom) => Some(NO_ROOM),
+            Fault::Refused(Unkept::Barred) => Some(BARRED),
+        },
     }
 }
 
-fn loss(keeping: Keeping) -> Option<Page> {
-    unkept(keeping).map(|words| line(words, []))
+/// The line about the relay. `away` is said when it is not reached, and `refused` when it would not take the last letter.
+/// While the page tries again by itself, the line stands still.
+fn relay(room: &Room, away: &str, refused: Option<&str>) -> Option<Page> {
+    let words = match (room.relay(), room.asked) {
+        (Err(_) | Ok(Reach::Here), _) => None,
+        (Ok(Reach::Trying(_)), Asked::Person) => return Some(line("Trying…", [])),
+        (Ok(Reach::Trying(fault)), Asked::Itself) | (Ok(Reach::Failed(fault)), _) => match fault {
+            Fault::Away | Fault::Garbled => Some(away),
+            Fault::Refused(_) => refused,
+        },
+    };
+    words.map(|words| line(words, [button("Try now", Go::Act(Msg::TryNow))]))
 }
 
-fn away(network: Network, words: &str) -> Option<Page> {
-    match network {
-        // `refused` speaks for what a person wrote, and a meeting has nothing of theirs.
-        Network::Here | Network::Refused => None,
-        Network::Trying => Some(line("Trying…", [])),
-        Network::Away => Some(line(words, [button("Try now", Go::Act(Msg::TryNow))])),
-    }
-}
-
-/// The relay would not take the last letter, and a message of mine waits.
-fn refused(network: Network, waits: Option<&Place>) -> Option<Page> {
-    let waits = waits.filter(|_| network == Network::Refused);
-    waits.map(|_| line(NOT_SENT, [button("Try now", Go::Act(Msg::TryNow))]))
-}
-
-/// A page of the first meeting, which needs the network.
-fn meeting(model: &Model, page: Page) -> Page {
-    let lines = vec![loss(model.keeping), away(model.network, AWAY_FIRST)];
+/// A page of the first meeting, which needs the network. Nothing on it is the person's own to send, so a refusal says
+/// nothing to them.
+fn meeting(model: &Model, room: &Room, page: Page) -> Page {
+    let lines = vec![
+        unkept(model).map(|words| line(words, [])),
+        relay(room, AWAY_FIRST, None),
+    ];
     view! { Div [page, pinned(lines)] }
 }
 

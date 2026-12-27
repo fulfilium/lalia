@@ -10,6 +10,7 @@ use serde::{Serialize, Serializer};
 
 use crate::device::Position;
 use crate::key::{Key, Shown};
+use crate::talk::name_of;
 
 /// What the invite gives to both people and to nobody else: 32 random bytes. The talk is named by it, and the page derives
 /// from it where letters go and how they are sealed.
@@ -63,6 +64,11 @@ pub struct Mail {
     /// The letter that is read on from.
     after: Option<Position>,
 }
+
+/// Which talk of this page: its name, and for whom its letters are. When somebody is taken, another talk of the same
+/// name begins, and what was asked for the first is not for it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct MailId(Hash, PublicKey);
 
 /// Whose letters a direction holds. The page knows them by these names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -128,6 +134,11 @@ impl Seat {
             shared: self.shared.clone(),
             after: self.after.clone(),
         }
+    }
+
+    #[must_use]
+    pub fn id(&self) -> MailId {
+        MailId(name_of(self.shared.genesis()), self.reader().clone())
     }
 
     /// Whom this person's letters are for. One who took nobody yet knows no reader, and writes to their own key: the other

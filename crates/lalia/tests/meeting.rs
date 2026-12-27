@@ -1,6 +1,8 @@
 //! How two people meet, and who can take whose place.
 
-use lalia::app::{Astray, Msg, Stage};
+use std::collections::BTreeMap;
+
+use lalia::app::{Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Position};
 use lalia::flags::{Device, Fresh};
 use lalia::key::Key;
@@ -9,6 +11,9 @@ use lalia::room::Stands;
 use lalia::talk::name_of;
 use proptest::prelude::*;
 use prosopon::{Effect, Thing};
+use serde_json::{Value, json};
+use viewtree::host::Host;
+use viewtree::node::On;
 
 mod people;
 use people::{
@@ -384,4 +389,59 @@ proptest! {
         page.apply();
         prop_assert_eq!(said(&page.model().stage), ["bo's"]);
     }
+}
+
+/// The handles of the lines of a talk that start now, by their holder.
+fn lines(host: &mut Host<Lalia>) -> BTreeMap<String, Value> {
+    let subs = host.subs().expect("subs write");
+    let subs: Vec<Value> = serde_json::from_str(&subs).expect("subs read");
+    let started = subs.iter().filter(|sub| sub["type"] == "Start");
+    let holder = |sub: &Value| (sub["source"]["holder"].to_string(), sub["slot"].clone());
+    let talks = started.filter(|sub| sub["source"]["mail"].is_object());
+    talks.map(holder).collect()
+}
+
+/// The talk that begins when somebody is taken has the name and the device of the talk before it. What the first one asked
+/// for is not for the second.
+#[test]
+fn a_late_answer_to_the_talk_before_is_heard_by_nobody() {
+    let seat = |whom| Thing::from(Fact::Seat(Kept::from(&Seat::new(ada(), shared(), whom))));
+    let fresh = "1".repeat(64);
+    let flags = json!({
+        "address": "",
+        "link": shows(&invited().1),
+        "fresh": {"secret": fresh, "shared": fresh},
+        "device": {"type": "Lasting", "things": [seat(Whom::Awaited)]},
+    });
+    let (mut host, _) = Host::<Lalia>::start(&flags.to_string()).expect("flags");
+    let before = lines(&mut host);
+    assert_eq!(before.len(), 2, "the device and the relay");
+
+    // Only one press on this page asks the device to keep something: "Yes, open the talk".
+    let takes = |id: &u32| {
+        host.event(*id, On::Click.code(), String::new(), None);
+        host.effects().expect("effects write").contains("Keep")
+    };
+    assert!((1..100).find(takes).is_some());
+    let mut after = lines(&mut host);
+    let changed = json!({"type": "Changed", "ask": 0, "whose": "Person", "gone": [], "things": [seat(took_by_sight())]});
+    host.input(&changed.to_string()).expect("it reads");
+    after.extend(lines(&mut host));
+    assert_eq!(after.len(), 2);
+
+    let mut hears = |line: &Value| {
+        let lost = json!({"type": "Unreached", "ask": line});
+        host.input(&lost.to_string()).expect("it reads").is_some()
+    };
+    assert!(!before.values().any(&mut hears), "the talk before");
+    assert!(after.values().all(hears), "the talk that runs");
+}
+
+/// Another talk begins when somebody is taken. The same one goes on when a person learns that they were.
+#[test]
+fn a_talk_is_named_by_whom_it_is_with() {
+    let id = |whom| Seat::new(ada(), shared(), whom).id();
+    let them = || bo().public().clone();
+    assert_ne!(id(Whom::Awaited), id(took_by_voice()));
+    assert_eq!(id(Whom::Inviter(them())), id(Whom::TakenBy(them())));
 }

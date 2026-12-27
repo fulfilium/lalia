@@ -265,11 +265,25 @@ scene("the relay will not take a message, the foot of the talk says so, and \"Tr
   await stands(ada, ["Arrived", "", ""])
   await quiet(ada, AWAY)
   await picture("refused", ada)
+  // What bo writes is still heard.
+  await bo.navigate(address)
+  await reads(bo, ["theirs: Good morning", "theirs: Are you there"])
+  await write(bo, "Good morning to you")
+  await reads(ada, ["mine: Good morning", "mine: Are you there", "mine: Good night", "theirs: Good morning to you"])
+  await says(ada, "Not sent.")
+  await picture("refused-and-heard", ada)
+  // Longer than the page waits before it tries again by itself. All that time the line stands still.
+  const still = await ada.evaluate<string[]>(`new Promise(done => {
+    const seen = new Set()
+    const look = () => seen.add(document.querySelector(".prosopon-pinned").textContent)
+    const timer = setInterval(look, 20)
+    setTimeout(() => (clearInterval(timer), done([...seen])), 7000)
+  })`)
+  assert.deepEqual(still, ["Not sent.Try now"])
   await ada.resumeRequests()
   await act(ada, "Try now")
   await quiet(ada, "Not sent.")
-  await bo.navigate(address)
-  await reads(bo, ["theirs: Good morning", "theirs: Are you there", "theirs: Good night"])
+  await bo.waitFor(`${talk}.includes("theirs: Good night")`)
   await arrived(ada)
 })
 

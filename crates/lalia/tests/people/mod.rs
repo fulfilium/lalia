@@ -12,7 +12,7 @@ use lalia::said::Words;
 use prodrome::genesis::Genesis;
 use prosopon::{Effect, Line, Thing};
 use prosopon_store::signed::person;
-use viewtree::page::{Heard, Source, Syncing, Telling};
+use viewtree::live::{self, Heard, Refusal, Source, Syncing, Telling};
 use viewtree::program::Hearing;
 use viewtree::state::Holder;
 use viewtree::{Covered, Moment, Program, Runtime};
@@ -108,7 +108,7 @@ fn told(phone: &Phone, to: &Holder) -> Vec<Thing> {
             ..
         } if holder == to => match syncing {
             Syncing::Send { letter, .. } => Some(letter.iter().map(|root| root.thing.clone())),
-            Syncing::Wait => None,
+            Syncing::Listen { .. } | Syncing::Wait => None,
         },
         Sub::Talk { .. } | Sub::Own(_) => None,
     });
@@ -119,11 +119,16 @@ pub fn relay(phone: &Phone) -> Holder {
     person(room(phone).seat.reader())
 }
 
-/// The line to `holder` says `line`.
-pub fn line(phone: &mut Phone, holder: Holder, line: Line) -> Effects {
-    let msg = Msg::Talk(holder, Heard::Took(line));
+/// The line to `holder` says `heard`.
+pub fn says(phone: &mut Phone, holder: Holder, heard: Heard<Line, Refusal>) -> Effects {
+    let spoken = live::Slot::Store(holder).hears(heard);
+    let msg = Msg::Talk(spoken.expect("a reason of this holder"));
     let heard = phone.hear(msg, Hearing::Reading, &Covered::default());
     heard.0.effects
+}
+
+pub fn line(phone: &mut Phone, holder: Holder, line: Line) -> Effects {
+    says(phone, holder, Heard::Took(line))
 }
 
 /// The line to the relay opens.

@@ -1,47 +1,23 @@
 //! The program of one phone: the page that stands, and what it does with what it is told.
 
 use std::collections::BTreeSet;
-use std::convert::Infallible;
 
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
 use prosopon::{Keeping, Line, Never, Politeness, Root, Thing, ToastKind};
 use serde::Serialize;
 use viewtree::host::Hosted;
-use viewtree::page::{self, Heard, Paged};
+use viewtree::live::{self, Heard, Refusal, Spoken};
+use viewtree::page;
 use viewtree::state::{Holder, ObjectKey};
 use viewtree::{Beside, Handle, Kinded, Moment, Node, Program, Scroll, Subs, Whose};
 
 use crate::device::{Fact, Held, Position};
 use crate::flags::{Device, Flags, Fresh};
-use crate::meeting::{Broken, How, Kept, Link, Mail, Numbers, Seat, Whom};
+use crate::meeting::{Broken, How, Kept, Link, Mail, MailId, Numbers, Seat, Whom};
 use crate::room::{Room, Stands};
-use crate::talk::{Talk, name_of};
+use crate::talk::name_of;
 use crate::view;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Network {
-    Here,
-    /// The person asked for it, and nothing has answered yet.
-    Trying,
-    Away,
-    /// It was reached, and would not take the last letter.
-    Refused,
-}
-
-impl Network {
-    /// What it is once the line to the relay has said `heard`. A line that opens again has not taken the letter that was
-    /// refused.
-    fn after(self, heard: &Heard<Line>) -> Self {
-        match (self, heard) {
-            (_, Heard::Online)
-            | (Self::Refused, Heard::Took(Line::Opened { .. } | Line::Heard { .. })) => self,
-            (_, Heard::Took(_)) => Self::Here,
-            (_, Heard::Unreached) => Self::Away,
-            (_, Heard::Refused(_)) => Self::Refused,
-        }
-    }
-}
 
 /// What a person seldom wants stands shut, one at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,15 +59,14 @@ pub enum Stage {
 #[derive(Clone)]
 pub struct Model {
     pub address: String,
-    pub network: Network,
     pub fold: Option<Fold>,
     pub stage: Stage,
     /// The greatest state of the seat that the device has.
     kept: Option<Kept>,
     /// How far the mailbox was read, until the device has all that the letters brought.
     read: Option<Position>,
-    /// Whether the device has everything, or why it refused the last keep.
-    pub keeping: Keeping,
+    /// What the device answered to the last keep of a seat.
+    pub(crate) keeping: Keeping,
 }
 
 /// What the mailbox brought beside the letters, which go to the talk.
@@ -132,10 +107,10 @@ pub enum Msg {
     Added(Held),
     Delivered(Delivered),
     /// What a holder of the talk said.
-    Talk(Holder, Heard<Line>),
+    Talk(Spoken<Line>),
 }
 
-/// What is asked of the device for this program itself. The talk is kept by the library's page.
+/// What is asked of the device for this program itself. The talk asks for its own things.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Seat,
@@ -152,25 +127,25 @@ pub enum Stream {
 
 viewtree::kinded!(Stream: Device);
 
-/// A source of this program, or of the library's page of the talk.
+/// A source of this program, or of a talk.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Slot {
     Own(prosopon::Slot<Never, Ask, Stream>),
-    Talk(page::Slot<Infallible>),
+    Talk(MailId, live::Slot),
 }
 
 impl Slot {
     fn own(self) -> Option<prosopon::Slot<Never, Ask, Stream>> {
         match self {
             Self::Own(slot) => Some(slot),
-            Self::Talk(_) => None,
+            Self::Talk(..) => None,
         }
     }
 
-    fn heard(self, heard: Heard<Line>) -> Option<Msg> {
+    fn hears(self, heard: Heard<Line, Refusal>) -> Option<Msg> {
         match self {
-            Self::Talk(page::Slot::Store(holder)) => Some(Msg::Talk(holder, heard)),
-            Self::Talk(page::Slot::Asked(_) | page::Slot::Undo(_)) | Self::Own(_) => None,
+            Self::Own(_) => None,
+            Self::Talk(_, slot) => slot.hears(heard).map(Msg::Talk),
         }
     }
 }
@@ -179,7 +154,7 @@ impl Kinded for Slot {
     fn kind(&self) -> &'static str {
         match self {
             Self::Own(slot) => slot.kind(),
-            Self::Talk(_) => "Talk",
+            Self::Talk(..) => "Talk",
         }
     }
 }
@@ -192,7 +167,7 @@ pub enum Sub {
     Talk {
         mail: Mail,
         #[serde(flatten)]
-        source: page::Source<Vec<Root>>,
+        source: live::Source<Vec<Root>>,
     },
 }
 
@@ -210,9 +185,8 @@ fn keep(seat: &Seat) -> Effect {
     let thing = |seat: &Seat| Thing::from(Fact::Seat(Kept::from(seat)));
     Effect::Keep {
         ask: Ask::Seat,
-        whose: Whose::Person,
         instead: seat.before().iter().map(|it| thing(it).name()).collect(),
-        roots: vec![thing(seat).into()],
+        roots: vec![Root::of(Whose::Person, thing(seat))],
     }
 }
 
@@ -339,32 +313,16 @@ impl Model {
         }
     }
 
-    /// The device would not keep something. The person is told once.
-    fn refused(&mut self, why: Keeping) -> Vec<Effect> {
-        let told = std::mem::replace(&mut self.keeping, why) == why;
-        let words = view::unkept(why).filter(|_| !told);
-        let said = words.map(|words| Effect::Announce {
+    /// Does `hear`, and says aloud what the device does not keep, when that is news.
+    fn told(&mut self, hear: impl FnOnce(&mut Self)) -> Vec<Effect> {
+        let was = view::unkept(self);
+        hear(self);
+        let news = view::unkept(self).filter(|words| was != Some(*words));
+        let said = news.map(|words| Effect::Announce {
             words: words.to_owned(),
             politeness: Politeness::Assertive,
         });
         said.into_iter().collect()
-    }
-
-    fn hear(&mut self, holder: Holder, heard: Heard<Line>) -> Vec<Effect> {
-        let effects = match (&holder, &heard) {
-            // Its words do not name a kind. A browser that keeps nothing has said so of the seat, which goes first.
-            (Holder::Device, Heard::Refused(_)) => self.refused(Keeping::NoRoom),
-            (Holder::Device, Heard::Took(_) | Heard::Unreached | Heard::Online) => Vec::new(),
-            (Holder::Other(_), _) => {
-                self.network = self.network.after(&heard);
-                Vec::new()
-            }
-        };
-        if let Some(room) = self.stage.room_mut() {
-            room.hear(holder, heard);
-        }
-        self.compare();
-        effects
     }
 
     /// A seat that this page does not have was taken on another one, and this page starts again from it.
@@ -464,16 +422,13 @@ impl Model {
                 }
             }
             Msg::TryNow => {
-                self.network = Network::Trying;
                 if let Some(room) = self.stage.room_mut() {
                     room.look();
                 }
             }
-            Msg::Answered(Ask::Seat, why @ (Keeping::NoRoom | Keeping::Barred)) => {
-                return self.refused(why);
-            }
+            Msg::Answered(Ask::Seat, keeping) => return self.told(|model| model.keeping = keeping),
             // A device that has forgotten starts the page again itself, so only a refusal is left to show.
-            Msg::Answered(Ask::Forget, Keeping::NoRoom | Keeping::Barred) => {
+            Msg::Answered(Ask::Forget, Keeping::Unkept(_)) => {
                 if let Stage::Left(left) = &self.stage {
                     self.stage = (**left).clone();
                     let words = view::NOT_REMOVED.to_owned();
@@ -481,9 +436,8 @@ impl Model {
                     return vec![Effect::Toast { words, kind }];
                 }
             }
-            // What the device has comes as `Added`. A letter whose place was not kept is read again.
-            Msg::Answered(Ask::Seat | Ask::Forget, Keeping::Kept) | Msg::Answered(Ask::Read, _) => {
-            }
+            // A letter whose place was not kept is read again.
+            Msg::Answered(Ask::Forget, Keeping::Kept) | Msg::Answered(Ask::Read, _) => {}
             Msg::Added(held) => return self.added(held),
             Msg::Delivered(Delivered { read, unopened }) => {
                 if let Some(room) = self.stage.room_mut() {
@@ -491,13 +445,20 @@ impl Model {
                     self.read = Some(read);
                 }
             }
-            Msg::Talk(holder, heard) => return self.hear(holder, heard),
+            Msg::Talk(spoken) => {
+                return self.told(|model| {
+                    if let Some(room) = model.stage.room_mut() {
+                        room.hear(spoken);
+                    }
+                    model.compare();
+                });
+            }
         }
         Vec::new()
     }
 
     /// Whether the device has the seat that stands. Until then the talk is not kept, so no device has a talk with no seat.
-    fn sits(&self) -> bool {
+    pub(crate) fn sits(&self) -> bool {
         self.kept == self.stage.seat()
     }
 
@@ -513,12 +474,10 @@ impl Model {
         if !room.is_kept() {
             return Vec::new();
         }
-        self.keeping = Keeping::Kept;
         let read = self.read.take().map(|read| Effect::Keep {
             ask: Ask::Read,
-            whose: Whose::Outside,
             instead: Vec::new(),
-            roots: vec![Thing::from(Fact::Read(read)).into()],
+            roots: vec![Root::of(Whose::Outside, Fact::Read(read).into())],
         });
         read.into_iter().collect()
     }
@@ -541,7 +500,6 @@ impl Program for Lalia {
         };
         let mut model = Model {
             address: flags.address,
-            network: Network::Here,
             fold: None,
             stage: open(flags.device, flags.link),
             kept,
@@ -567,7 +525,9 @@ impl Program for Lalia {
     /// What I wrote that has not arrived. A letter that says that something has arrived answers me, so it is not held back as
     /// news that would move the page.
     fn unanswered(model: &Model) -> BTreeSet<ObjectKey> {
-        model.stage.room().map(Room::going).unwrap_or_default()
+        let room = model.stage.room();
+        room.map(|room| room.talk().unanswered())
+            .unwrap_or_default()
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Sub> {
@@ -577,17 +537,21 @@ impl Program for Lalia {
         }
         let (slot, device) = prosopon::device(Stream::Device);
         let mut subs = Subs::new().with(Slot::Own(slot), Sub::Own(device));
-        if let Some(room) = model.stage.room()
-            && let Some(talk) = room.talk()
-        {
-            let talk = Paged::<Talk>::subscriptions(talk);
-            let sits = model.sits();
-            let lines = talk.iter();
-            let lines =
-                lines.filter(|(slot, _)| sits || **slot != page::Slot::Store(Holder::Device));
-            for (slot, source) in lines {
-                let (mail, source) = (room.seat.mail(), source.clone());
-                subs = subs.with(Slot::Talk(slot.clone()), Sub::Talk { mail, source });
+        if let Some(room) = model.stage.room() {
+            let (id, mail) = (room.seat.id(), room.seat.mail());
+            let talk = room.talk().sources().map(
+                |slot| Slot::Talk(id.clone(), slot),
+                |source| Sub::Talk {
+                    mail: mail.clone(),
+                    source,
+                },
+            );
+            let device = Slot::Talk(id.clone(), live::Slot::Store(Holder::Device));
+            let lines = talk
+                .iter()
+                .filter(|(slot, _)| model.sits() || **slot != device);
+            for (slot, sub) in lines {
+                subs = subs.with(slot.clone(), sub.clone());
             }
         }
         subs
@@ -597,7 +561,7 @@ impl Program for Lalia {
 type Input<A, S> = prosopon::Input<Delivered, Never, A, S, Beside>;
 
 /// What the page says, read once. What this program did not ask for is not heard.
-fn heard(input: Input<Ask, Stream>) -> Option<Msg> {
+fn own(input: Input<Ask, Stream>) -> Option<Msg> {
     match input {
         prosopon::Input::Context(delivered) => Some(Msg::Delivered(delivered)),
         prosopon::Input::Changed { things, .. } => Some(Msg::Added(Held::read(&things))),
@@ -614,11 +578,9 @@ impl Hosted for Lalia {
 
     type Input = page::Input<prosopon::Input<Delivered, Handle, Handle, Handle, Beside>>;
     fn input(input: Self::Input, ask: impl FnOnce(Handle) -> Option<Slot>) -> Option<Msg> {
-        match input {
-            page::Input::Unreached(handle) => ask(handle)?.heard(Heard::Unreached),
-            page::Input::Refused(handle, words) => ask(handle)?.heard(Heard::Refused(words)),
-            page::Input::Online(handle) => ask(handle)?.heard(Heard::Online),
-            page::Input::Page(input) => heard(input.resolve(|handle| ask(handle)?.own())?),
+        match input.heard() {
+            Ok((handle, heard)) => ask(handle)?.hears(heard),
+            Err(input) => own(input.resolve(|handle| ask(handle)?.own())?),
         }
     }
 
@@ -628,12 +590,9 @@ impl Hosted for Lalia {
         text: Vec<u8>,
         ask: impl FnOnce(Handle) -> Option<Slot>,
     ) -> Option<Msg> {
-        match reply {
-            page::Reply::Store(handle, ..) => {
-                let line = prodrome_json::from_slice(&text);
-                ask(handle)?.heard(line.map_or(Heard::Unreached, Heard::Took))
-            }
-            page::Reply::Page(never) => match never {},
+        match reply.stored() {
+            Ok((handle, _)) => ask(handle)?.hears(Heard::read(&text)),
+            Err(never) => match never {},
         }
     }
 }
