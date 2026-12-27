@@ -265,11 +265,39 @@ scene("the relay will not take a message, the foot of the talk says so, and \"Tr
   await stands(ada, ["Arrived", "", ""])
   await quiet(ada, AWAY)
   await picture("refused", ada)
+  // What bo writes is still heard.
+  await bo.navigate(address)
+  await reads(bo, ["theirs: Good morning", "theirs: Are you there"])
+  await write(bo, "Good morning to you")
+  await reads(ada, ["mine: Good morning", "mine: Are you there", "mine: Good night", "theirs: Good morning to you"])
+  await says(ada, "Not sent.")
+  await picture("refused-and-heard", ada)
+  // Longer than the page waits before it tries again by itself. All that time the line stands still.
+  const still = await ada.evaluate<string[]>(`new Promise(done => {
+    const seen = new Set()
+    const look = () => seen.add(document.querySelector(".prosopon-pinned").textContent)
+    const timer = setInterval(look, 20)
+    setTimeout(() => (clearInterval(timer), done([...seen])), 7000)
+  })`)
+  assert.deepEqual(still, ["Not sent.Try now"])
   await ada.resumeRequests()
   await act(ada, "Try now")
   await quiet(ada, "Not sent.")
-  await bo.navigate(address)
-  await reads(bo, ["theirs: Good morning", "theirs: Are you there", "theirs: Good night"])
+  await bo.waitFor(`${talk}.includes("theirs: Good night")`)
+  await arrived(ada)
+
+  // A letter of bo's that comes while a refused one is tried again takes nothing back: the relay has not answered yet.
+  await ada.refuseRequests([RELAY], "the relay will not take it")
+  await write(ada, "Sleep well")
+  await says(ada, "Not sent.")
+  const release = await ada.holdRequests([RELAY])
+  await ada.untilHeld(1)
+  await write(bo, "You too")
+  await ada.waitFor(`${talk}.includes("theirs: You too")`)
+  assert.equal(await ada.evaluate(`document.querySelector(".prosopon-pinned").textContent`), "Not sent.Try now")
+  await release()
+  await quiet(ada, "Not sent.")
+  // It belongs above what bo wrote last, so his page may hold it back. His program says that it has it.
   await arrived(ada)
 })
 
@@ -495,6 +523,22 @@ scene("a talk that the phone will not let go of stays, and one that it never kep
   await says(ada, NOBODY)
   await quiet(ada, "Not removed")
   await open()
+})
+
+scene("a browser that stops keeping things says that, and not that there is no room", async () => {
+  await meet()
+  await write(ada, "Good night")
+  await arrived(ada)
+  await ada.evaluate(`IDBObjectStore.prototype.put = () => { throw new DOMException("no", "UnknownError") }`)
+  await write(ada, "Sleep well")
+  await says(ada, "This browser has stopped keeping things.")
+  await quiet(ada, "Free some space")
+  await arrived(ada)
+  await picture("stopped-keeping", ada)
+  await ada.network(OFFLINE)
+  await says(ada, "Keep this page open until then.")
+  await picture("stopped-keeping-away", ada)
+  await ada.network(null)
 })
 
 scene("two pages of one person hold one talk", async () => {

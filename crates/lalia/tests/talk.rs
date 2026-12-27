@@ -91,9 +91,9 @@ fn play(phones: &mut [Phone; 2], turns: Vec<Turn>) -> usize {
                 if !stays {
                     under_way.swap_remove(which);
                 }
-                let before = room(&phones[to]).going();
+                let before = room(&phones[to]).talk().unanswered();
                 hears(&mut phones[to], vec![torn(&letter, &cut, short)]);
-                let after = room(&phones[to]).going();
+                let after = room(&phones[to]).talk().unanswered();
                 assert!(after.is_subset(&before), "a mark went away");
             }
             Turn::Lose { which } if !under_way.is_empty() => {
@@ -153,7 +153,7 @@ proptest! {
         for phone in [ada, bo] {
             phone.apply();
             prop_assert_eq!(read(phone).len(), written);
-            prop_assert!(room(phone).going().is_empty());
+            prop_assert!(room(phone).talk().unanswered().is_empty());
         }
         prop_assert_eq!(read(&phones[0]), read(&phones[1]));
     }
@@ -167,7 +167,7 @@ proptest! {
         for second in 0..count {
             writes(&mut ada, &format!("mine {second}"), second.into());
         }
-        let target = room(&ada).going().pop_first().expect("a message").0;
+        let target = room(&ada).talk().unanswered().pop_first().expect("a message").0;
         let target = Hash::new(target).expect("a name");
         meet(&mut ada, &mut bo);
         let before = read(&ada);
@@ -180,7 +180,7 @@ proptest! {
             hears(phone, vec![letter.clone()]);
         }
         meet(&mut ada, &mut bo);
-        prop_assert!(room(&ada).going().is_empty());
+        prop_assert!(room(&ada).talk().unanswered().is_empty());
         for phone in [&mut ada, &mut bo] {
             phone.apply();
             let mine: Vec<_> = read(phone).into_iter().filter(|it| it != "a lie").collect();

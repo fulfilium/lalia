@@ -1,20 +1,17 @@
 //! What a person who has a seat is in: the seat, and the talk that it begins.
 
-use std::collections::BTreeSet;
-
 use chrono::DateTime;
 use prodrome::exchange::{self, SignedReport};
 use prodrome::fpl::datetime_of;
 use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
-use prosopon_store::signed::person;
-use viewtree::page::{Heard, Model, Msg, Paged, Slot, Source, Syncing, Telling};
+use viewtree::Moment;
+use viewtree::live::{Heard, Live, Msg, Reach, Slot, Source, Spoken, Syncing, Telling};
 use viewtree::state::{Holder, ObjectKey};
-use viewtree::{Moment, Program as _};
 
 use crate::meeting::{How, Numbers, Seat, Whom};
 use crate::said::{Says, Unfit, Words};
-use crate::talk::{Place, Read, Talk, TalkKnown, Write, begin, name_of};
+use crate::talk::{Place, Read, Talk, begin, name_of};
 
 type Letter = exchange::Letter<SignedReport>;
 
@@ -34,8 +31,7 @@ enum Taken {
 #[derive(Clone)]
 pub struct Room {
     pub seat: Seat,
-    /// The library's page of the talk, or why there is none.
-    talk: Result<Model<Talk>, String>,
+    talk: Live<Talk>,
     /// What stands in the box of this page: numbers while nobody was taken, then a message.
     pub typed: String,
     /// How many letters could not be opened since the person last said that they know.
@@ -56,7 +52,7 @@ pub enum Stands<'a> {
     /// The person who invited took another phone.
     Late,
     Talking(&'a Read),
-    /// The library's page has stopped, and says why.
+    /// The talk has stopped at a write that it could not make, and says why.
     Broke(&'a str),
 }
 
@@ -64,10 +60,9 @@ impl Room {
     /// The talk of `seat`, with what the device holds of it and nothing typed.
     #[must_use]
     pub fn enter(seat: Seat, things: Vec<Thing>) -> Self {
-        let talk = begin(&seat, things).map(|shelf| Paged::<Talk>::init(shelf).0);
         let mut room = Self {
+            talk: begin(&seat, things),
             seat,
-            talk,
             typed: String::new(),
             unopened: 0,
         };
@@ -75,19 +70,27 @@ impl Room {
         room
     }
 
-    /// The library's page of this talk, for the program that hands on what it listens to.
-    pub(crate) fn talk(&self) -> Option<&Model<Talk>> {
-        self.talk.as_ref().ok()
+    #[must_use]
+    pub fn talk(&self) -> &Live<Talk> {
+        &self.talk
     }
 
-    fn known(&self) -> Result<&TalkKnown, &str> {
-        self.talk.as_ref().map_err(String::as_str)?.known()
+    fn read(&self) -> Result<&Read, &str> {
+        self.talk.known().map(|known| &known.said.value)
+    }
+
+    /// Where the relay is.
+    ///
+    /// # Errors
+    /// The talk has stopped, in these words.
+    pub fn relay(&self) -> Result<Reach<String>, &str> {
+        self.talk.other(self.seat.reader().as_str())
     }
 
     #[must_use]
     pub fn stands(&self) -> Stands<'_> {
-        let read = match self.known() {
-            Ok(known) => &known.said.value,
+        let read = match self.read() {
+            Ok(read) => read,
             Err(words) => return Stands::Broke(words),
         };
         match &self.seat.whom {
@@ -135,8 +138,7 @@ impl Room {
     /// Only a camera opens the talk by itself. After numbers the page asks, because a person who changed the invite could
     /// have typed them too.
     fn sit(&mut self) {
-        let known = self.known().ok();
-        if known.is_some_and(|known| self.taken(&known.said.value) == Taken::MeBySight) {
+        if self.read().map(|read| self.taken(read)) == Ok(Taken::MeBySight) {
             self.believe();
         }
     }
@@ -144,7 +146,7 @@ impl Room {
     /// Who offered and has the numbers that were typed, when there is one.
     #[must_use]
     pub fn same(&self) -> Option<PublicKey> {
-        let (typed, read) = (Numbers::read(&self.typed)?, &self.known().ok()?.said.value);
+        let (typed, read) = (Numbers::read(&self.typed)?, self.read().ok()?);
         let (genesis, me) = (self.seat.shared.genesis(), self.seat.key.public());
         let same = |them: &&PublicKey| typed == Numbers::of(genesis, me, them);
         self.offers(read).find(same).cloned()
@@ -156,13 +158,13 @@ impl Room {
         Self::enter(self.seat.clone().with(Whom::Took(them, how)), Vec::new())
     }
 
-    /// What `holder` said. A thing in the mailbox that is no letter was opened, and says nothing.
-    pub fn hear(&mut self, holder: Holder, heard: Heard<Line>) {
-        if let (Holder::Other(_), Heard::Took(Line::Heard { things })) = (&holder, &heard) {
+    /// What a holder said. A thing in the mailbox that is no letter was opened, and says nothing.
+    pub fn hear(&mut self, spoken: Spoken<Line>) {
+        if let Spoken::Other(_, Heard::Took(Line::Heard { things })) = &spoken {
             let reads = |thing: &Thing| thing.text().is_ok_and(|it| Letter::parse(it).is_ok());
             self.missed(things.iter().filter(|thing| !reads(thing)).count());
         }
-        self.step(Msg::Store(holder, heard));
+        self.talk.step(Msg::Heard(spoken));
         self.sit();
     }
 
@@ -176,22 +178,13 @@ impl Room {
     /// Whether the device has said that it has all of the talk.
     #[must_use]
     pub fn is_kept(&self) -> bool {
-        let lines = self.talk().map(Paged::<Talk>::subscriptions);
-        let device = lines
-            .as_ref()
-            .and_then(|lines| lines.get(&Slot::Store(Holder::Device)));
-        matches!(device, Some(Source::Store(Telling { syncing: Syncing::Send { letter, .. }, .. })) if letter.is_empty())
+        let lines = self.talk.sources();
+        matches!(lines.get(&Slot::Store(Holder::Device)), Some(Source::Store(Telling { syncing: Syncing::Send { letter, .. }, .. })) if letter.is_empty())
     }
 
-    /// Looks for the network now.
+    /// The person asks for the relay now.
     pub fn look(&mut self) {
-        self.step(Msg::Store(person(self.seat.reader()), Heard::Online));
-    }
-
-    fn step(&mut self, msg: Msg<Talk>) {
-        if let Ok(talk) = &mut self.talk {
-            Paged::<Talk>::update(talk, msg);
-        }
+        self.talk.step(Msg::Try);
     }
 
     /// The message in the box, or why there is none to send.
@@ -206,18 +199,10 @@ impl Room {
         let Some(at) = u64::try_from(pressed.0).ok().filter(|_| fits) else {
             return false;
         };
-        self.step(Msg::Act(Write(Says::Said { text }, at)));
+        self.talk
+            .step(Msg::Write(Talk::said(Says::Said { text }), at));
         self.typed.clear();
         true
-    }
-
-    /// Each write of mine that the other person's program has not said that it has.
-    #[must_use]
-    pub fn going(&self) -> BTreeSet<ObjectKey> {
-        let own = self.known().ok().map(|known| known.said.own.values());
-        let own = own.into_iter().flatten().flatten();
-        let going = own.filter(|(_, write)| !write.standing.arrived());
-        going.map(|(name, _)| name.clone()).collect()
     }
 
     /// Whether a phone of neither person has registered itself in the talk.

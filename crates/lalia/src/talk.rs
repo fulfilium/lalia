@@ -1,6 +1,6 @@
-//! The talk of one seat, as a page of shared state.
+//! The talk of one seat, as shared parts of the library.
 //!
-//! A talk is one set of signed objects, and each device and each program holds a part of it. The library's page keeps
+//! A talk is one set of signed objects, and each device and each program holds a part of it. The library's [`Live`] keeps
 //! what the device lacks, sends what the other program lacks, and says of each write who has it. What is here is what
 //! the objects mean, read under one key at a time: with two in one list each could speak for the other.
 
@@ -16,10 +16,10 @@ use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
 use prosopon_store::shelf::Recorded;
 use prosopon_store::signed::{Shelf, Writer, added};
-use viewtree::page::{Expresses, Writing};
-use viewtree::replica::{Computes, Folds, Store as _};
-use viewtree::state::{Holder, Part, Set, Writers};
-use viewtree::{Parts, view};
+use viewtree::Parts;
+use viewtree::live::{Heard, Live, Msg, Spoken};
+use viewtree::replica::{Computes, Folds};
+use viewtree::state::{Part, Writers};
 
 use crate::meeting::{How, Seat, Whom};
 use crate::said::{Event, Says, Words};
@@ -71,10 +71,6 @@ impl Part for Said {
 impl Recorded for Said {
     type Kind = Event;
 
-    fn vocabulary() -> Result<Constructors<Says>, String> {
-        Ok(Constructors::default())
-    }
-
     /// One key writes one message at one instant, so the two name it. Whom it took it says once.
     fn print(says: &Says, at: Datetime, actor: &str) -> Result<String, String> {
         let message = match says {
@@ -116,40 +112,13 @@ impl Folds<Said> for Shelf<Said> {
     }
 }
 
-/// The page's state: what both write, and the instant of the last press.
+/// What the two people share.
 #[derive(Parts)]
 #[store(Shelf<Said>)]
 #[expect(dead_code, reason = "a struct of parts is never a value")]
 pub struct Talk {
     #[place(shared = "talk")]
     said: Said,
-    #[place(view)]
-    now: Set<u64>,
-}
-
-/// What a person writes, at the instant of their press, in ms since 1970.
-#[derive(Clone)]
-pub struct Write(pub Says, pub u64);
-
-impl Expresses for Talk {
-    type State = Talk;
-    type Act = Write;
-    type Effect = ();
-    type Flags = Shelf<Said>;
-
-    fn page() -> Writing<Talk, Write, (), Shelf<Said>> {
-        Writing {
-            init: |_| (Vec::new(), Vec::new()),
-            act: |_, Write(says, at)| (Talk::now(at).then(Talk::said(says)), Vec::new()),
-            // The program that holds this page draws it, with what it knows of the seat.
-            view: |_| view! { Div [] },
-            replica: |shelf| TalkReplica {
-                store: shelf.clone(),
-                said: Computes::tab(),
-            },
-            now: |known| known.now.value,
-        }
-    }
 }
 
 /// The name of the talk that `genesis` begins.
@@ -160,12 +129,9 @@ pub fn name_of(genesis: &Genesis) -> Hash {
 
 /// The talk that `seat` begins, with what the device holds of it. A person who took the other one says so in it, at no
 /// time of its own, so each program of theirs writes the same object.
-///
-/// # Errors
-/// Those of the library's shelf.
-pub fn begin(seat: &Seat, things: Vec<Thing>) -> Result<Shelf<Said>, String> {
-    let (genesis, me) = (seat.shared.genesis(), &seat.key);
-    let them = seat.reader();
+#[must_use]
+pub fn begin(seat: &Seat, things: Vec<Thing>) -> Live<Talk> {
+    let (genesis, me, them) = (seat.shared.genesis(), &seat.key, seat.reader());
     let writer = Writer {
         actor: me.actor().clone(),
         secret: me.secret(),
@@ -174,22 +140,26 @@ pub fn begin(seat: &Seat, things: Vec<Thing>) -> Result<Shelf<Said>, String> {
         letter: PRINTS,
     };
     let mine = [(me.actor().clone(), me.public().clone())];
-    let first = added(genesis, &me.secret(), &mine);
-    let mut shelf = Shelf::new(
-        writer,
-        genesis.clone(),
-        first,
-        [them.clone()],
-        [them.clone()],
-    )?;
+    let mut talk = Live::start(TalkReplica {
+        store: Shelf::new(
+            Constructors::default(),
+            writer,
+            genesis.clone(),
+            added(genesis, &me.secret(), &mine),
+            [them.clone()],
+            [them.clone()],
+        ),
+        said: Computes::tab(),
+    });
     if let Whom::Took(root, how) = &seat.whom {
         let root = root.clone();
         let took = match *how {
             How::Sight(sight) => Says::TookBySight { root, sight },
             How::Voice => Says::TookByVoice { root },
         };
-        shelf.seal(&took, 0)?;
+        talk.step(Msg::Write(Talk::said(took), 0));
     }
-    shelf.join(&Holder::Device, &Line::Opened { things })?;
-    Ok(shelf)
+    let held = Heard::Took(Line::Opened { things });
+    talk.step(Msg::Heard(Spoken::Device(held)));
+    talk
 }
