@@ -991,6 +991,15 @@ clear of its ring.*
 - **Did:** kept the stories as they were.
 - **Would serve:** `System::seen(who)` and `System::news(who)`, and a move `Looks(who, rows)` that says what is in view.
 
+### 72. A run can be drawn, and not made from another run
+
+- **Cost:** 2 lines of `talk.rs`, and the thought that it is sound.
+- **Wanted:** a second run inside one load of a page, for the talk that begins when somebody is taken, with an empty store.
+- **Looked:** `prosopon_store::run::Run`. It is read from 32 bytes or from their hex, and `name` is private.
+- **Did:** hashed the load's run, printed, with the reader's key, and made a `Run` of the digest.
+- **Would serve:** `Run::within(self, part: &[u8]) -> Run`, with the law that two parts give two runs. Or a shelf that
+  takes the place of another and names its own run.
+
 ## How long the way was
 
 I kept no clock for each step, so this is counted from the entries and the commits. From Prosopon's `README.md` to a
