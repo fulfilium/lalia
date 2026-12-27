@@ -67,7 +67,7 @@ impl Room {
     pub fn enter(seat: Seat, held: Held, things: Vec<Thing>, run: Run) -> Self {
         let talk = begin(&seat, held, things, run);
         let facts = talk.facts().ok();
-        let after = facts.and_then(|held| held.read.get(&seat.id())).cloned();
+        let after = facts.and_then(|held| held.heard.get(&seat.id())).cloned();
         let mut room = Self {
             mail: seat.mail(after),
             talk,
@@ -195,7 +195,7 @@ impl Room {
         self.missed(unopened);
         self.talk.learn(Held {
             seat: None,
-            read: [(self.seat.id(), last)].into(),
+            heard: [(self.seat.id(), last)].into(),
         });
     }
 

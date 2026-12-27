@@ -22,7 +22,7 @@ use people::world::names::*;
 use people::world::{Code, Relay, Schedule, Who, arrives, meets, open, talks};
 use people::{
     Phone, ada, asks, bo, does, genesis, hears, is_talking, keeps, key, meet, opens, posts, room,
-    said, seat, seated, shared, started,
+    said, seat, seated, see_all, shared, started, two, writes,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -102,7 +102,7 @@ fn one_write_holds_the_seat_the_talk_and_the_place() {
         let things: Vec<Thing> = asks(ada).into_iter().map(|root| root.thing).collect();
         let held = Held::of(&things);
         let talk = things.iter().any(|thing| Held::read(thing).is_none());
-        (held.seat.is_some(), talk, held.read.len())
+        (held.seat.is_some(), talk, held.heard.len())
     };
     assert_eq!(holds(&ada), (true, true, 0));
     hears(&mut ada, posts(&mut bo));
@@ -146,7 +146,7 @@ fn a_talk_that_begins_is_not_told_the_place_of_a_letter_that_it_never_heard() {
     let (mut ada, mut bo) = invited();
     let heard = |phone: &Phone| {
         let held = room(phone).talk().facts().expect("the talk began");
-        held.read.keys().cloned().collect::<Vec<_>>()
+        held.heard.keys().cloned().collect::<Vec<_>>()
     };
     let before = room(&ada).seat.id();
     ada.own(Msg::Typed(numbers_of(&people::bo())));
@@ -410,6 +410,49 @@ fn a_seat_is_kept_like_this() {
     }
 }
 
+/// The page that opens on `device`, read from flags as a browser gives them.
+fn reopened(device: &[Thing]) -> Phone {
+    let fresh = "1".repeat(64);
+    let flags = json!({
+        "address": "",
+        "link": "",
+        "fresh": {"secret": fresh, "shared": fresh},
+        "device": {"type": "Lasting", "things": device},
+        "run": people::run(9),
+    });
+    let flags = prodrome_json::from_str(&flags.to_string()).expect("flags");
+    let (mut page, _) = Phone::start(flags);
+    see_all(&mut page);
+    page
+}
+
+/// A device that an older build wrote holds a place that names no talk. The talk goes on: the seat is there, so nobody
+/// meets again, the mailbox is read from the start, so no letter is passed over, and the next write removes the old place.
+#[test]
+fn a_talk_that_an_older_build_kept_goes_on() {
+    let [mut ada, mut bo] = two();
+    writes(&mut bo, "one", 1);
+    meet(&mut ada, &mut bo);
+    let mut device = Vec::new();
+    keeps(&mut ada, &mut device);
+    let old = Thing::from(json!({ "read": "9999-z" }).to_string());
+    device.push(old.clone());
+    writes(&mut bo, "two", 2);
+    let unheard = posts(&mut bo);
+
+    let mut ada = reopened(&device);
+    assert!(is_talking(&ada));
+    assert_eq!(said(&ada.model().stage), ["one"]);
+    assert_eq!(json!(room(&ada).mail)["after"], Value::Null);
+    hears(&mut ada, unheard);
+    assert_eq!(said(&ada.model().stage), ["one", "two"]);
+    let talk = room(&ada).seat.id();
+    delivers(&mut ada, &talk, "1001-a");
+    keeps(&mut ada, &mut device);
+    assert!(!device.contains(&old));
+    assert_eq!(said(&reopened(&device).model().stage), ["one", "two"]);
+}
+
 /// What the device keeps has no order of its own, and two pages can keep the same fact. The later state of the seat
 /// holds, and the later letter.
 #[test]
@@ -418,7 +461,7 @@ fn kept_facts_say_the_same_in_any_order() {
     let id = |whom| seat(ada(), whom).id();
     let (first, second) = (id(Whom::Awaited), id(took_by_voice()));
     let read = |talk: &MailId, last: &str| {
-        Thing::from(json!({ "read": { "talk": talk, "last": last } }).to_string())
+        Thing::from(json!({ "heard": { "talk": talk, "last": last } }).to_string())
     };
     let facts: [Thing; 6] = [
         sat(Whom::TakenBy(them())),

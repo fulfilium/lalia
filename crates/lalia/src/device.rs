@@ -24,7 +24,9 @@ enum Fact {
     /// A state of the seat. Of those that the device holds, the greatest is the seat.
     Seat(Kept),
     /// The last letter of a delivery to this talk. The greatest holds.
-    Read { talk: MailId, last: Position },
+    Heard { talk: MailId, last: Position },
+    /// A place as it was kept before it named its talk. It says nothing, so the next write takes it off the device.
+    Read(Position),
 }
 
 /// What this program keeps beside the talk: the facts of one person alone.
@@ -32,14 +34,14 @@ enum Fact {
 pub struct Held {
     pub seat: Option<Kept>,
     /// The last letter that each talk has heard. A talk that begins has heard none, and reads its mailbox from the start.
-    pub read: BTreeMap<MailId, Position>,
+    pub heard: BTreeMap<MailId, Position>,
 }
 
 impl From<&Seat> for Held {
     fn from(seat: &Seat) -> Self {
         Self {
             seat: Some(seat.into()),
-            read: BTreeMap::new(),
+            heard: BTreeMap::new(),
         }
     }
 }
@@ -47,24 +49,25 @@ impl From<&Seat> for Held {
 impl Facts for Held {
     fn read(thing: &Thing) -> Option<Self> {
         let fact = prodrome_json::from_str(thing.text().ok()?).ok()?;
-        let (seat, read) = match fact {
+        let (seat, heard) = match fact {
             Fact::Seat(seat) => (Some(seat), BTreeMap::new()),
-            Fact::Read { talk, last } => (None, [(talk, last)].into()),
+            Fact::Heard { talk, last } => (None, [(talk, last)].into()),
+            Fact::Read(_) => (None, BTreeMap::new()),
         };
-        Some(Self { seat, read })
+        Some(Self { seat, heard })
     }
 
     fn join(mut self, other: Self) -> Self {
-        for (talk, last) in other.read {
-            match self.read.entry(talk) {
+        for (talk, last) in other.heard {
+            match self.heard.entry(talk) {
                 Entry::Vacant(none) => _ = none.insert(last),
-                Entry::Occupied(mut read) if *read.get() < last => _ = read.insert(last),
+                Entry::Occupied(mut heard) if *heard.get() < last => _ = heard.insert(last),
                 Entry::Occupied(_) => {}
             }
         }
         Self {
             seat: self.seat.max(other.seat),
-            read: self.read,
+            heard: self.heard,
         }
     }
 
@@ -74,12 +77,12 @@ impl Facts for Held {
             Root::of(whose, thing)
         };
         let seat = self.seat.iter().cloned().map(Fact::Seat);
-        let read = self.read.iter().map(|(talk, last)| Fact::Read {
+        let heard = self.heard.iter().map(|(talk, last)| Fact::Heard {
             talk: talk.clone(),
             last: last.clone(),
         });
         let seat = seat.map(|fact| root(Whose::Person, fact));
-        seat.chain(read.map(|fact| root(Whose::Outside, fact)))
+        seat.chain(heard.map(|fact| root(Whose::Outside, fact)))
             .collect()
     }
 }
