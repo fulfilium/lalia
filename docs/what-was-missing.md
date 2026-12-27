@@ -50,7 +50,7 @@ person. The two reports that `Talk` kept are gone.*
 - **Wanted:** "kept on this device" and "held by the other person" as two answers about one message.
 - **Looked:** `Shelf::join`, `Shelf::frontier`.
 - **Did:** kept the other side's last report and the union of its reports in `Talk`. The Prodrome's `Peer` keeps both
-  now, and a shelf holds one `Peer`.
+  now, and a shelf held one `Peer` for the other person.
 - **Would serve:** a frontier for each holder, with the holder's name given to `join`. A write then has one gap for
   each holder. The last report must be kept beside the union: the union decides the mark, the last report what to send.
 

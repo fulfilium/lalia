@@ -2,7 +2,7 @@
 
 #![allow(dead_code, reason = "each test uses a part")]
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::cell::Cell;
 
 use lalia::app::{Lalia, Msg, Stage, Sub};
 use lalia::device::Held;
@@ -51,14 +51,15 @@ pub fn run(nth: usize) -> Run {
 }
 
 pub fn started(device: Device, link: Option<&str>) -> (Phone, Effects) {
-    static LOADS: AtomicUsize = AtomicUsize::new(0);
+    // Counted for each test by itself, so that a test draws the same names each time.
+    thread_local!(static LOADS: Cell<usize> = const { Cell::new(0) });
     let link = link.map(Link::read);
     let address = String::new();
     let (mut phone, first) = Runtime::start(Flags {
         address,
         link,
         device,
-        run: run(LOADS.fetch_add(1, Ordering::Relaxed)),
+        run: run(LOADS.replace(LOADS.get() + 1)),
     });
     see_all(&mut phone);
     (phone, first.effects)

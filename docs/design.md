@@ -18,7 +18,7 @@ arrived x     = the other program has reported x and my signature on it
 - **A message** is the word of one root key. The reader labels it by the root that proved it, never by the name that
   the writer gave.
 - **The exchange is a join.** Union does not care about loss that is repaired, repetition or order, so the talk needs no
-  sequence number of its own, no acknowledgement and no retry counter. One letter does both halves:
+  sequence number of its own, no acknowledgement message and no retry counter. One letter does both halves:
   a report of what I hold, and the prints that you lack. The report states its run and its number in that run
   (see "A run"). The library decides what is owed, and the exchange ends when
   neither side owes a letter (see "The exchange is the library's").
@@ -76,13 +76,13 @@ delivered messages, and a conflict rule.
 
 **`Letter`.** *Meaning:* a report of a set, and a part of that set. *Already there:* yes, both halves are functions of the
 two sets, so nothing about it is stored. *Law:* hearing a letter twice is hearing it once, and the order of letters does
-not matter for what is held. *By construction:* it has one parser and no other way in. *What goes:* acknowledgements.
+not matter for what is held. *By construction:* it has one parser and no other way in. *What goes:* acknowledgement messages.
 
 **The reports.** The library's shelf keeps them. *Meaning:* what one run of the other program reported is what that run
 holds, and `reached` is everything that any of them has said it holds. *Already there:* one could be thought to be the
 other, and the frontier of a `Shelf` makes that mistake. A mark must never go away, so it needs `reached`. What to send
 must follow a store that was lost, so it needs the account of the run that lives now. *Law:* `reached` is a monotone join,
-and so is the account of each run, so the order in which letters arrive says nothing. *By construction:* only `hear`
+and so is the account of each run, so the order in which letters arrive says nothing. *By construction:* only the shelf
 writes them. *What goes:* a "sent" flag on each message.
 
 **`Place`.** *Meaning:* where a message stands in the talk. *Already there:* the time, the name and the root are in the
@@ -346,13 +346,17 @@ taken. The second starts with what the device brings, which can be less than the
 own, made from the load's name and the reader's key (`talk::begin`). Without that, a phone of neither person was not heard
 of again after somebody was taken on a device that kept nothing (`tests/meeting.rs`).
 
-`devices_keep`, which took the refusals of a device out of the generated schedules, is deleted. Three laws now say what
-holds where a device refuses:
+The generated schedules have the refusals of a device too, and the laws say what holds then:
 
-- A page's device has its seat, or the page says that it is not kept.
+- A page's device has its seat. Where it refused, the page can say instead that the seat is not kept.
 - The network comes back and the devices keep again before the steps of a meeting are done again.
-- Every write is read where every device keeps. Where one refused, what a page holds at the end is read by both. The
-  letters that repair a bad time were at most 9 in the generated schedules, and at most 8 where every device keeps.
+- Every write is read where every device keeps, and where both pages stay open. A page that reloads on a device that
+  refused loses what nobody else holds. What a page holds at the end is read by both.
+- The letters that repair a bad time are at most 8 where every device keeps, and 9 were seen where one refused.
+
+These laws have one page of each person in a talk. With two tabs of one person and a device that refuses, a message can
+stay in one tab: the device did not keep it, the other person's page is closed, and no path leads from one tab to the
+other (Prosopon's `docs/crossed-letters.md`, section 6).
 
 ## Part 3: the relay and the envelope
 
@@ -361,7 +365,7 @@ holds where a device refuses:
 ```text
 shared      = 32 random bytes that the invite carries
 talk's nonce, two mailbox names, two keys = functions of shared
-letter      = (what I hold, at which letter of which run, prints that you may lack, my signature on that and on the reader)
+letter      = (what I hold, at which letter of which run, which of yours I heard, prints you may lack, my signature)
 letters     : a list of letters means the union of their prints, and of the reports that the other person signed, by run
 sealed      = nonce, AES-256-GCM(key of the direction, padded letter)
 relay       = a list of (mailbox, sealed bytes), from which it may drop anything at any time

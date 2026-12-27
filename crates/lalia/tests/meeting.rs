@@ -1,6 +1,6 @@
 //! How two people meet, and who can take whose place.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use lalia::app::{Astray, Lalia, Msg, Stage};
 use lalia::device::{Fact, Held, Position};
@@ -459,9 +459,10 @@ fn between() -> impl Strategy<Value = Schedule> {
     schedules(TABS, writes, 12)
 }
 
-/// Each page's device has the seat that the page stands on, or a later one, or the page says that it is not kept. A
-/// device that is barred after its page opened still shows that page what it holds.
-fn seats_are_kept(system: &System<Relay>) {
+/// Each page's device has the seat that the page stands on, or a later one. Where that person's device has refused,
+/// the page can say instead that it is not kept. A device that is barred after its page opened still shows that page
+/// what it holds.
+fn seats_are_kept(system: &System<Relay>, refused: &BTreeSet<Who>) {
     for (who, model) in system.pages() {
         let Some(room) = model.stage.room() else {
             continue;
@@ -469,7 +470,8 @@ fn seats_are_kept(system: &System<Relay>) {
         let held = Held::read(&system.seen(who)).seat;
         assert!(
             held >= Some(Kept::from(&room.seat))
-                || page(system, who).contains("gone when you close"),
+                || refused.contains(&who.person())
+                    && page(system, who).contains("gone when you close"),
             "{who:?} shows a seat that its device lacks, and does not say so"
         );
     }
@@ -499,9 +501,13 @@ fn still_gets_in(by_sight: bool, mut so_far: Schedule) {
         so_far.extend(step.into_iter().chain(arrives(TABS, 6)));
     }
     so_far.extend([Open(Ada), Open(Bo)].into_iter().chain(arrives(TABS, 6)));
+    let mut refused = BTreeSet::new();
     let end = so_far.iter().cloned().fold(new(), |system, happens| {
+        if let Device(who, Unkept(_)) = happens {
+            refused.insert(who.person());
+        }
         let system = system.run([happens]);
-        seats_are_kept(&system);
+        seats_are_kept(&system, &refused);
         system
     });
     let end = end.settle();
@@ -543,7 +549,7 @@ fn a_late_answer_to_the_talk_before_is_heard_by_nobody() {
         "link": shows(&invited().1),
         "fresh": {"secret": fresh, "shared": fresh},
         "device": {"type": "Lasting", "things": [seat(Whom::Awaited)]},
-        "run": fresh,
+        "run": people::run(0),
     });
     let (mut host, _) = Host::<Lalia>::start(&flags.to_string()).expect("flags");
     let before = lines(&mut host);
