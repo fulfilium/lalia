@@ -1,6 +1,12 @@
 {
   description = "A small talk between two people, with nobody in the middle who can read it";
 
+  # The builds of the default branch, which `.github/workflows/cache.yml` publishes. Nix asks before it uses them.
+  nixConfig = {
+    extra-substituters = [ "https://bmabsout.cachix.org" ];
+    extra-trusted-public-keys = [ "bmabsout.cachix.org-1:/GhCEayGQ3NHMIlJiUelQrLtHHXVdGjHtyDz32xNAo4=" ];
+  };
+
   inputs = {
     # One revision of Prosopon: the one that Cargo.toml names.
     prosopon.url = "github:fulfilium/prosopon/43565254daba33e471e31bf041621c5403276248";

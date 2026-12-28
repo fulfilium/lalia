@@ -12,8 +12,9 @@ nix run github:fulfilium/lalia
 ```
 
 In a clone of this repository, `nix run .` does the same. If Nix answers that an experimental feature is disabled, add
-`--extra-experimental-features 'nix-command flakes'` after `nix`. The first start compiles the program, which takes some
-minutes, and then prints the address of the page.
+`--extra-experimental-features 'nix-command flakes'` after `nix`. The first time, Nix asks whether it may use this
+project's cache. Say yes, and on x86-64 Linux it downloads the program. Otherwise it compiles it, which takes some minutes. Then
+it prints the address of the page.
 
 It serves the page on `127.0.0.1:8788` and the relay on `127.0.0.1:8789`. Both are on your own machine, and nobody else can
 open them. Two browser windows are two people when the browser keeps them apart, so the second one is a private window:
