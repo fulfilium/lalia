@@ -55,9 +55,13 @@ Four of four parts: two people meet, write to each other over a relay, and each 
 - **There is no forward secrecy.** One secret, the one in the invite, seals every message. Whoever gets hold of it and has
   recorded the sealed messages can read all of them, the old ones too.
 - **Whoever serves the page can change the program.** The page that you open is the program, so you trust the place that it
-  comes from. Today that is your own machine.
-- **Whoever holds your unlocked phone holds the talk.** The messages and your secrets are in the browser's storage, and
-  this program does not lock them. "Leave this talk" removes them from your phone.
+  comes from. A changed page can sign in your name while it is open. Today that is your own machine.
+- **Whoever holds your unlocked phone holds the talk.** The messages and the invite's secret are in the browser's storage,
+  and this program does not lock them. The browser keeps the key that signs what you write, and lets no script read it.
+  Whoever holds the phone, or runs a script in the page, can still have it sign. "Leave this talk" removes all of these
+  from your phone.
+- **A key that was in a page is not moved.** A talk that an earlier version of this page kept is not opened: you are a
+  new device, and need a new invite.
 - **The browser can throw the talk away.** Clearing the site's data removes it. Some browsers do that by themselves when
   a page was not opened for some time, or when space runs low. This program asks the browser not to, and the browser
   decides. The other person's copy is not touched, but a phone that lost its talk needs a new invite.
