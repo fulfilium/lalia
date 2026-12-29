@@ -30,8 +30,8 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 
 ### 1. A write of a shelf cannot be signed
 
-*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): `signed::Shelf::seal` writes the event and the signature on it. The chat stands
-on that shelf, and its own way to write a message is gone.*
+*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): the shelf's `seal` writes the event and the signature on it, and the chat's
+own way to write a message is gone. The shelf is `shelf::Shelf` today, and the device signs what it writes.*
 
 - **Cost:** the first question of the work. A trial over a real `Shelf`, which was thrown away, and a design without
   it. Entries 2 to 6 are of the same trial.
@@ -821,7 +821,7 @@ talk for each root. `Shelf::by` for some names alone, those that `seal` answers,
 - **Cost:** time. In a talk of 1,000 messages a letter that brings one takes 45 ms (native, release build, one run),
   where entry 24 had brought it to 5 ms. I have not measured it in a browser or on a phone.
 - **Wanted:** what entry 24 gave: only what is new is proven.
-- **Looked:** `signed::Shelf::by`. It makes a proof of what is held and one for each holder, at each call.
+- **Looked:** `by` of the signing shelf of that pin. It makes a proof of what is held and one for each holder, at each call.
 - **Did:** the chat reads again only when the shelf has something new, and it adds my own message to the reading by hand,
   which takes 9 ms in the same run in place of 49 ms.
 - **Would serve:** a shelf that holds its proofs and lets `Proof::grow` add to them.
