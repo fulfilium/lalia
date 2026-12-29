@@ -22,7 +22,7 @@ use people::world::names::*;
 use people::world::{Code, Relay, Schedule, Who, arrives, meets, open, talks};
 use people::{
     Phone, ada, bo, genesis, hears, is_talking, keeps, key, meet, opens, posts, room, said, seat,
-    seated, see_all, shared, started, two, writes,
+    seated, see_all, shared, shown, started,
 };
 
 fn phone(device: Device, link: Option<&str>) -> Phone {
@@ -31,7 +31,8 @@ fn phone(device: Device, link: Option<&str>) -> Phone {
 
 fn empty(key: Key) -> Device {
     let shared = shared();
-    Device::Empty(Fresh { key, shared })
+    let shown = people::shown("e");
+    Device::Empty(Fresh { key, shared, shown })
 }
 
 /// The part after `#` of the link that a phone shows.
@@ -52,6 +53,15 @@ fn numbers_of(answerer: &Key) -> String {
     Numbers::of(&genesis(), ada().public(), answerer.public()).to_string()
 }
 
+/// The invite of who has `them` named them, and bo, whose phone shows its own value, has no word yet.
+fn inviter(them: &Key) -> Whom {
+    let them = them.public().clone();
+    Whom::Inviter {
+        them,
+        shown: shown("b"),
+    }
+}
+
 /// What the device keeps of a seat of ada's.
 fn sat(whom: Whom) -> Thing {
     let mut roots = Held::from(&seat(ada(), whom)).roots();
@@ -64,7 +74,7 @@ fn took_by_voice() -> Whom {
 
 /// Ada, whose camera read bo's phone.
 fn took_by_sight() -> Whom {
-    let sight = bo().shown(&name_of(&genesis())).read_by(ada().public());
+    let sight = shown("b").read_by(ada().public());
     Whom::Took(bo().public().clone(), How::Sight(sight))
 }
 
@@ -303,7 +313,7 @@ fn an_offer_alone_takes_nobody() {
     ));
     assert!(matches!(
         stands(&system, BoScans(AdasInvite)),
-        Stands::Answering(_)
+        Stands::Answering(..)
     ));
 }
 
@@ -346,7 +356,7 @@ fn no_letter_holds_what_the_code_of_the_answer_shows() {
         .run([Open(answered), Act(answered, SaysYes)])
         .settle();
     assert!(talks(&system, BoScans(AdasInvite)));
-    let shown = people::bo().shown(&name_of(&genesis())).to_string();
+    let shown = shown("b").to_string();
     assert!(BosAnswer.link().to_string().ends_with(&shown));
     let letters = &system.world().letters;
     assert!(!letters.is_empty());
@@ -360,7 +370,7 @@ fn no_letter_holds_what_the_code_of_the_answer_shows() {
 #[test]
 fn the_word_of_a_camera_holds_for_its_owner_alone() {
     for (taker, opens) in [("a", true), ("c", false)] {
-        let inviter = Whom::Inviter(key(taker).public().clone());
+        let inviter = inviter(&key(taker));
         let mut reader = phone(seated(bo(), inviter, Vec::new()), None);
         let mut taker = phone(seated(key(taker), took_by_sight(), Vec::new()), None);
         meet(&mut taker, &mut reader);
@@ -381,7 +391,7 @@ fn a_link_that_leads_nowhere_says_why_and_the_page_before_comes_back() {
     let answer = Link::Answer {
         genesis,
         answerer: them,
-        shown: key("c").shown(&name_of(&people::genesis())),
+        shown: shown("c"),
     }
     .to_string();
     let met = || seated(ada(), took_by_voice(), Vec::new());
@@ -430,8 +440,12 @@ fn a_seat_is_kept_like_this() {
             format!(r#"{{"taken_by":"{}"}}"#, bo().public().as_str()),
         ),
         (
-            Whom::Inviter(bo().public().clone()),
-            format!(r#"{{"inviter":"{}"}}"#, bo().public().as_str()),
+            inviter(&bo()),
+            format!(
+                r#"{{"inviter":{{"root":"{}","shown":"{}"}}}}"#,
+                bo().public().as_str(),
+                shown("b")
+            ),
         ),
         (
             Whom::Took(bo().public().clone(), How::Voice),
@@ -440,12 +454,12 @@ fn a_seat_is_kept_like_this() {
     ] {
         let thing = sat(whom.clone());
         let text = thing.text().expect("a text");
-        let (secret, shared) = ("a".repeat(64), "0".repeat(64));
-        let kept = format!(r#"{{"secret":"{secret}","shared":"{shared}","whom":{print}}}"#);
+        let shared = "0".repeat(64);
+        let kept = format!(r#"{{"shared":"{shared}","whom":{print}}}"#);
         assert_eq!(text, format!(r#"{{"seat":{kept}}}"#));
         let read = prodrome_json::from_str::<Kept>(&kept)
             .expect("it reads")
-            .read()
+            .read(ada())
             .expect("a seat");
         assert_eq!(read.whom, whom);
     }
@@ -457,7 +471,8 @@ fn reopened(device: &[Thing]) -> Phone {
     let flags = json!({
         "address": "",
         "link": "",
-        "fresh": {"secret": fresh, "shared": fresh},
+        "key": ada().public().as_str(),
+        "fresh": {"shared": fresh, "shown": fresh},
         "device": {"type": "Lasting", "things": device},
         "run": people::run(9),
     });
@@ -465,33 +480,6 @@ fn reopened(device: &[Thing]) -> Phone {
     let (mut page, _) = Phone::start(flags);
     see_all(&mut page);
     page
-}
-
-/// A device that an older build wrote holds a place that names no talk. The talk goes on: the seat is there, so nobody
-/// meets again, the mailbox is read from the start, so no letter is passed over, and the next write removes the old place.
-#[test]
-fn a_talk_that_an_older_build_kept_goes_on() {
-    let [mut ada, mut bo] = two();
-    writes(&mut bo, "one", 1);
-    meet(&mut ada, &mut bo);
-    let mut device = Vec::new();
-    keeps(&mut ada, &mut device);
-    let old = Thing::from(json!({ "read": "9999-z" }).to_string());
-    device.push(old.clone());
-    writes(&mut bo, "two", 2);
-    let unheard = posts(&mut bo);
-
-    let mut ada = reopened(&device);
-    assert!(is_talking(&ada));
-    assert_eq!(said(&ada.model().stage), ["one"]);
-    assert_eq!(json!(room(&ada).mail)["after"], Value::Null);
-    hears(&mut ada, unheard);
-    assert_eq!(said(&ada.model().stage), ["one", "two"]);
-    let talk = room(&ada).seat.id();
-    delivers(&mut ada, &talk, "1001-a");
-    keeps(&mut ada, &mut device);
-    assert!(!device.contains(&old));
-    assert_eq!(said(&reopened(&device).model().stage), ["one", "two"]);
 }
 
 /// What the device keeps has no order of its own, and two pages can keep the same fact. The later state of the seat
@@ -508,7 +496,7 @@ fn kept_facts_say_the_same_in_any_order() {
         sat(Whom::TakenBy(them())),
         read(&first, "1002-a"),
         read(&second, "1001-a"),
-        sat(Whom::Inviter(them())),
+        sat(inviter(&bo())),
         read(&first, "1001-b"),
         "a print".to_owned().into(),
     ];
@@ -528,7 +516,7 @@ proptest! {
     #[test]
     fn a_link_reads_as_what_was_shown(cut in 0..136_usize, noise in ".*", invites in any::<bool>()) {
         let (genesis, root) = (genesis(), bo().public().clone());
-        let link = if invites { Link::Invite { shared: shared(), inviter: root } } else { Link::Answer { genesis, answerer: root, shown: key("c").shown(&name_of(&people::genesis())) } };
+        let link = if invites { Link::Invite { shared: shared(), inviter: root } } else { Link::Answer { genesis, answerer: root, shown: shown("c") } };
         let text = link.to_string();
         prop_assert_eq!(Link::read(&text), Ok(link));
         prop_assert!(Link::read(&text[..cut]).is_err());
@@ -555,7 +543,7 @@ proptest! {
             system = system.run([Open(guests[guest])]).settle();
             prop_assert!(!open(&system, guests[0]) || !late(&system, guests[0]));
             for &other in guests[1..].iter().filter(|&&other| open(&system, other)) {
-                prop_assert!(matches!(stands(&system, other), Stands::Answering(_) | Stands::Late));
+                prop_assert!(matches!(stands(&system, other), Stands::Answering(..) | Stands::Late));
             }
         }
         prop_assert_eq!(talks(&system, guests[0]), by_sight);
@@ -697,7 +685,8 @@ fn a_late_answer_to_the_talk_before_is_heard_by_nobody() {
     let flags = json!({
         "address": "",
         "link": shows(&invited().1),
-        "fresh": {"secret": fresh, "shared": fresh},
+        "key": ada().public().as_str(),
+        "fresh": {"shared": fresh, "shown": fresh},
         "device": {"type": "Lasting", "things": [sat(Whom::Awaited)]},
         "run": people::run(0),
     });
@@ -727,7 +716,7 @@ fn a_talk_is_named_by_whom_it_is_with() {
     let id = |whom| seat(ada(), whom).id();
     let them = || bo().public().clone();
     assert_ne!(id(Whom::Awaited), id(took_by_voice()));
-    assert_eq!(id(Whom::Inviter(them())), id(Whom::TakenBy(them())));
+    assert_eq!(id(inviter(&bo())), id(Whom::TakenBy(them())));
 }
 
 /// A browser that keeps nothing loses the talk. One that kept a seat, and refuses the next one, loses what is new.

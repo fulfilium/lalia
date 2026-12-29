@@ -110,8 +110,9 @@ pub enum Whom {
     Awaited,
     /// I invited, and took them.
     Took(PublicKey, How),
-    /// The invite named them, and I have no word yet that they are who invited me and took me.
-    Inviter(PublicKey),
+    /// The invite named them, and I have no word yet that they are who invited me and took me. Until then my answer
+    /// shows `shown`, which only their camera can have read.
+    Inviter { them: PublicKey, shown: Shown },
     /// The invite named them, and they took me.
     TakenBy(PublicKey),
 }
@@ -140,7 +141,7 @@ impl Seat {
     pub fn mail(&self, after: Option<Position>) -> Mail {
         let writer = match &self.whom {
             Whom::Awaited | Whom::Took(..) => Writer::Inviter,
-            Whom::Inviter(_) | Whom::TakenBy(_) => Writer::Answerer,
+            Whom::Inviter { .. } | Whom::TakenBy(_) => Writer::Answerer,
         };
         Mail {
             talk: self.id(),
@@ -161,7 +162,7 @@ impl Seat {
     pub fn reader(&self) -> &PublicKey {
         match &self.whom {
             Whom::Awaited => self.key.public(),
-            Whom::Took(them, _) | Whom::Inviter(them) | Whom::TakenBy(them) => them,
+            Whom::Took(them, _) | Whom::Inviter { them, .. } | Whom::TakenBy(them) => them,
         }
     }
 
@@ -171,12 +172,11 @@ impl Seat {
     }
 }
 
-/// A seat as the device keeps it. It holds the secret, so it has no `Debug`. A later state of a seat is greater, and of
+/// A seat as the device keeps it. It holds the invite's secret, so it has no `Debug`. A later state of a seat is greater, and of
 /// two seats that two pages took at once each page finds the same one.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, FromJson)]
 pub struct Kept {
     whom: KeptWhom,
-    secret: String,
     shared: String,
 }
 
@@ -185,7 +185,7 @@ pub struct Kept {
 #[serde(rename_all = "snake_case")]
 enum KeptWhom {
     Awaited,
-    Inviter(String),
+    Inviter { root: String, shown: String },
     TookBySight { root: String, sight: String },
     TookByVoice(String),
     TakenBy(String),
@@ -195,11 +195,13 @@ impl From<&Seat> for Kept {
     fn from(seat: &Seat) -> Self {
         let text = |root: &PublicKey| root.as_str().to_owned();
         Self {
-            secret: seat.key.text(),
             shared: seat.shared.to_string(),
             whom: match &seat.whom {
                 Whom::Awaited => KeptWhom::Awaited,
-                Whom::Inviter(root) => KeptWhom::Inviter(text(root)),
+                Whom::Inviter { them, shown } => KeptWhom::Inviter {
+                    root: text(them),
+                    shown: shown.to_string(),
+                },
                 Whom::Took(root, How::Sight(sight)) => KeptWhom::TookBySight {
                     root: text(root),
                     sight: sight.to_hex(),
@@ -213,13 +215,16 @@ impl From<&Seat> for Kept {
 
 impl Kept {
     #[must_use]
-    pub fn read(self) -> Option<Seat> {
+    pub fn read(self, key: Key) -> Option<Seat> {
         Some(Seat {
-            key: Key::read(&self.secret)?,
+            key,
             shared: Shared::read(self.shared)?,
             whom: match self.whom {
                 KeptWhom::Awaited => Whom::Awaited,
-                KeptWhom::Inviter(root) => Whom::Inviter(PublicKey::new(root).ok()?),
+                KeptWhom::Inviter { root, shown } => Whom::Inviter {
+                    them: PublicKey::new(root).ok()?,
+                    shown: Shown::new(&shown).ok()?,
+                },
                 KeptWhom::TookBySight { root, sight } => {
                     let how = How::Sight(Hash::new(sight).ok()?);
                     Whom::Took(PublicKey::new(root).ok()?, how)

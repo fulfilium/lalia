@@ -10,7 +10,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 node --test relay/relay.test.mjs
 
 tree="$(mktemp -d "${TMPDIR:-/tmp}/lalia-web.XXXXXX")"
-mkdir "$tree/page"
+mkdir -p "$tree/page" "$tree/src/prosopon"
+# The harness reads since when a thing stands where it stands, from these files of the page's host.
+cp --no-preserve=mode "$PROSOPON"/web/src/prosopon/{stay,control}.ts "$tree/src/prosopon/"
 cp -r --no-preserve=mode "$PROSOPON/web/harness" "$PROSOPON/web/tsconfig.json" web/e2e web/test "$tree/"
 cp web/page/envelope.ts "$tree/page/"
 tsc -p "$tree"

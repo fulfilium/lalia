@@ -15,12 +15,14 @@ use prodrome::schema::headed::Constructors;
 use prodrome::sign::PublicKey;
 use prosopon::{Line, Thing};
 use prosopon_store::Alongside;
+use prosopon_store::objects::History;
+use prosopon_store::people::People;
+use prosopon_store::proof::{Keys, Signed, Writer, added};
 use prosopon_store::run::Run;
-use prosopon_store::shelf::Recorded;
-use prosopon_store::signed::{Shelf, Writer, added};
+use prosopon_store::shelf::{Folded, Recorded, Shelf};
 use viewtree::Parts;
 use viewtree::live::{Heard, Live, Msg, Spoken};
-use viewtree::replica::{Computes, Folds};
+use viewtree::replica::Computes;
 use viewtree::state::{Part, Writers};
 
 use crate::device::Held;
@@ -90,23 +92,23 @@ impl Recorded for Said {
     }
 }
 
-impl Folds<Said> for Shelf<Said> {
-    fn fold(&self) -> Result<Read, String> {
+impl Folded<Said, Signed> for Said {
+    fn read(history: &History<'_, Event, Signed>) -> Result<Read, String> {
         let mut read = Read::default();
-        for object in self.held().objects().values() {
+        for object in history.dag().held().map(|(_, object)| object) {
             if let Envelope::KeyAdded(added) = object {
                 read.keys.insert(added.key.clone());
             }
         }
-        for root in self.roots() {
-            for write in self.by(root).map_err(|refused| refused.to_string())? {
+        for root in history.roots() {
+            for write in history.by(root).map_err(|refused| refused.to_string())? {
                 match write.event.body() {
                     Says::Said { text } => {
                         let (at, name) = (instant_of(write.event.at()), write.name);
                         let root = root.clone();
                         read.said.insert(Place { at, name, root }, text.clone());
                     }
-                    took if root != self.root() => read.took.push(took.clone()),
+                    took if root != history.root() => read.took.push(took.clone()),
                     Says::TookBySight { .. } | Says::TookByVoice { .. } => {}
                 }
             }
@@ -117,7 +119,7 @@ impl Folds<Said> for Shelf<Said> {
 
 /// What the two people share.
 #[derive(Parts)]
-#[store(Alongside<Shelf<Said>, Held>)]
+#[store(Alongside<Shelf<Said, Signed, People>, Held>)]
 #[expect(dead_code, reason = "a struct of parts is never a value")]
 pub struct Talk {
     #[place(shared = "talk")]
@@ -143,19 +145,21 @@ pub fn begin(seat: &Seat, held: Held, things: Vec<Thing>, run: Run) -> Live<Talk
     let writer = Writer {
         run,
         actor: me.actor().clone(),
-        secret: me.secret(),
-        root: me.public().clone(),
+        key: Keys {
+            key: me.public().clone(),
+            root: me.public().clone(),
+            roots: [them.clone()].into(),
+        },
         epoch: 0,
-        letter: PRINTS,
     };
     let mine = [(me.actor().clone(), me.public().clone())];
-    let shelf = Shelf::new(
-        Constructors::default(),
+    let shelf = Shelf::among(
+        &Constructors::default(),
         writer,
         genesis.clone(),
-        added(genesis, &me.secret(), &mine),
+        added(genesis, &mine),
         [them.clone()],
-        [them.clone()],
+        PRINTS,
     );
     let mut talk = Live::start(TalkReplica {
         store: Alongside::new(shelf, held),

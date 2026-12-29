@@ -25,8 +25,6 @@ enum Fact {
     Seat(Kept),
     /// The last letter of a delivery to this talk. The greatest holds.
     Heard { talk: MailId, last: Position },
-    /// A place as it was kept before it named its talk. It says nothing, so the next write takes it off the device.
-    Read(Position),
 }
 
 /// What this program keeps beside the talk: the facts of one person alone.
@@ -52,7 +50,6 @@ impl Facts for Held {
         let (seat, heard) = match fact {
             Fact::Seat(seat) => (Some(seat), BTreeMap::new()),
             Fact::Heard { talk, last } => (None, [(talk, last)].into()),
-            Fact::Read(_) => (None, BTreeMap::new()),
         };
         Some(Self { seat, heard })
     }
