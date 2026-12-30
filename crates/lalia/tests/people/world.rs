@@ -12,7 +12,7 @@
 //!
 //! What the pages and the people do otherwise here than in a browser, beside what the simulator leaves out:
 //! - A page that is told to start again (`Effect::Leave`) stays.
-//! - A browser draws the same secrets for each of its pages, so a seat that was lost comes back the same. Every invite
+//! - A person's pages draw the same secrets, so a seat that was lost comes back the same. Every invite
 //!   holds one secret, so no page is told that there is room for one talk.
 //! - A code can be read before a page shows it, and an act can be done on a page that has no control for it.
 //! - Opening the tab of a code again reads the code again. A page that reloads has no link, as the person's own tab.
@@ -325,7 +325,8 @@ impl World for Relay {
     type Act = Action;
     type Event = Event;
 
-    /// A person's browser draws the same secrets on each page, so that a code says what their pages hold.
+    /// Each of a person's pages draws the same secrets here, so that a code says what their pages hold. A browser draws them
+    /// anew at each load until a seat is kept.
     fn flags(&self, who: Who, held: &Device, _: i64, nth: usize) -> String {
         let link = who.scanned().map(|code| code.link().to_string());
         let fresh = json!({ "shared": shared(), "shown": shown(who.digit()).to_string() });

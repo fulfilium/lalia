@@ -19,6 +19,9 @@ const opened = (): string => {
   return link
 }
 
+// Read and taken out of the address first: a browser that cannot sign never starts the program.
+const link = opened()
+
 const relay = document.querySelector<HTMLMetaElement>("meta[name=relay]")?.content
 if (relay === undefined) throw new Error("the page names no relay")
 
@@ -37,7 +40,7 @@ const run = (signer: device.Signer): void => {
   const device_ = line.signed(kept, signer)
   plain.mount<sources.Stored | sources.Undone, Sub<never, never> | Talk, mail.Delivered>({
     page: "talk",
-    flags: () => JSON.stringify({ address: location.origin + location.pathname, link: opened(), key: signer.key, fresh: { shared: seed.drawn(), shown: seed.drawn() }, device: kept.held, run: seed.drawn() }),
+    flags: () => JSON.stringify({ address: location.origin + location.pathname, link, key: signer.key, fresh: { shared: seed.drawn(), shown: seed.drawn() }, device: kept.held, run: seed.drawn() }),
     make: flags => new LaliaPage(flags),
     handlers: {
       Leave: ({ href }) => location.assign(href),

@@ -475,8 +475,8 @@ impl Program for Lalia {
         view::page(model)
     }
 
-    /// What I wrote that has not arrived. A letter that says that something has arrived answers me, so it is not held back as
-    /// news that would move the page.
+    /// What I wrote that has not arrived. The word that one has arrived shows at once, and the rows that the same letter
+    /// brings wait as news does.
     fn sealed(model: &Model) -> Sealed {
         let room = model.stage.room();
         room.map(|room| room.talk().sealed()).unwrap_or_default()
