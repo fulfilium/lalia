@@ -29,7 +29,7 @@ arrived x     = the other program has reported x and my signature on it
 
 Yes. In the types of Prosopon `e96b104` it was not yet, and what follows says what stood in the way. We ran a `Shelf`
 over this chat's own events to check. Since Prosopon `54cea83` there is a shelf whose writers sign
-(`prosopon_store::signed::Shelf`), no row of the table holds any more, and this chat stands on it: see "The talk stands on
+(`prosopon_store::shelf::Shelf`, over writers who sign), no row of the table holds any more, and this chat stands on it: see "The talk stands on
 the library's shelf".
 
 What holds: ada seals a message, bo's shelf joins the object, ada's shelf joins an answer with bo's heads and no object,
@@ -55,7 +55,7 @@ So the first chat had no `Shelf`, and did not bend to look like one. What would 
 
 - `Words`: a text that is not blank. A blank draft makes no `Words`, so there is no blank message.
 - `Says::Said { text }`: the one event.
-- `Said`: the shared part that the two write, over the library's signed shelf. `Live<Talk>` of the library holds
+- `Said`: the shared part that the two write, over the library's shelf, whose writers sign. `Live<Talk>` of the library holds
   it, and keeps and sends.
 - `Room`: a seat, and the talk that it begins. It is made from a seat and in no other way. `Room::stands` reads which page
   that is: inviting, answering, asked, late or talking.
@@ -145,7 +145,7 @@ nothing moves at the first letter.
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
 | It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
-| It comes with the word that a message of theirs arrived | Both are shown at once. A talk longer than the window holds the reader's place; a shorter one stands over the box, so a late message moves what is above it. The simulator's law does not allow this: entry 74 of [what was missing](what-was-missing.md). |
+| It comes with the word that a message of theirs arrived | "Arrived" shows at once on its row. The messages of the letter wait behind the same line, "1 new". |
 | It belongs above what they see | Nothing moves. The same line. |
 
 The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the
@@ -170,10 +170,10 @@ since Prosopon `7762b0a`. Without it, a message would push away the line that th
 ### What it means
 
 ```text
-Seat     = what one program holds of its own authority: its secret, the talk's nonce, and whom it writes with
+Seat     = what one program holds of its own authority: its key, the talk's nonce, and whom it writes with
 whom     = Awaited                  I invited, and nobody was taken
          | Took(root, how)          I invited, and took them: by sight or by voice
-         | Inviter(root)            the invite named them, and I do not know yet that they are who invited me
+         | Inviter(root, shown)     the invite named them, and I do not know yet that they are who invited me
          | TakenBy(root)            the invite named them, and they took me
 Invite   = (nonce, root of the inviter)        the link that the inviting phone shows
 Answer   = (nonce, root of the answerer, shown)  the link that the other phone shows back
@@ -185,7 +185,7 @@ device   = a set of things: the state of the seat, how far each talk has read it
 ```
 
 - **A seat is authority, and it is not in the talk.** It holds the only two facts that decide whose word is read: my
-  secret and their root. No letter can write it. Only a link that a person opened, or numbers that a person typed, can
+  key and their root. No letter can write it. Only a link that a person opened, or numbers that a person typed, can
   take a root, and a root that was taken is never replaced.
 - **An answer needs no message of its own.** The program that answers registers its key in the talk, as every writer
   does, and tells its letter. The program that invited reads the roots that offer themselves out of that letter. Each is a claim, and
@@ -262,8 +262,10 @@ which seals and proves the message.
 
 ### The types
 
-- `Seat { key, shared, whom: Whom }`, with one JSON form that the device keeps. It has no `Debug`, so no log or error
-  can print the secret.
+- `Seat { key, shared, whom: Whom }`. The device keeps `shared` and `whom` in one JSON form. It has no `Debug`, so no
+  log or error can print the secret of the invite.
+- `Key`: the public half of the device's key, and the name it writes under. The browser keeps the other half and signs
+  for the page. No script can read it, and the page holds no secret of its own.
 - `Link::Invite | Link::Answer`, read once from the text after `#`. A text that is neither is `Link::Broken`, and the
   page says that a part of the link is missing. The page takes the text out of the address at once, so it does not stay
   in the history.
@@ -355,7 +357,7 @@ The generated schedules have the refusals of a device too, and the laws say what
   to the end keeps no new seat, and a page that reloads on it is where the device was.
 - Where both pages stay open, every write is read. After a page went, every write is read where every device keeps and no
   page went while its device wrote. A page that reloads on a device that refused loses what nobody else holds.
-- At most 8 letters repair a bad time.
+- At most 12 letters repair a bad time (entry 76 of [what was missing](what-was-missing.md)).
 - What a page had read of the other person, it reads when it opens again and the other person never comes back. So no
   device keeps a place past a letter that it lacks. The laws above cannot see that: with both back, the other program
   sends again what a page lacks.
@@ -549,9 +551,6 @@ This program is a sum of pages, and a `Room` holds the `Live` in each page that 
   the device keeps them in one write with the objects (`Held` in `crates/lalia/src/device.rs`). So no device has a talk with
   no seat, or a place past a letter that it lacks. The place is a fact about one talk: a new talk has none, and reads its
   mailbox from the start. When another page of the person keeps a later seat, this page starts again from it.
-- **A talk that an older build kept opens with its seat and its messages.** Its place in the mailbox had no name of a talk,
-  so it is not read, and the mailbox is read again from the start. A notice that something could not be opened can then
-  come once more.
 - **Time.** At Prosopon `a794a69`, in a talk of 1,000 messages a typed character takes 3 ms, my own message 15 ms, a letter that brings one 24 ms,
   and each answer of the device or the relay about 17 ms (native, release build, middle of nine, the slower of two runs).
   The build before took 2, 9, 17 and 5 ms (entry 69). The table in part 2 is of an older program.

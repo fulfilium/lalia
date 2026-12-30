@@ -1,23 +1,19 @@
 //! The program of one phone: the page that stands, and what it does with what it is told.
 
-use std::collections::BTreeSet;
-
 use prodrome::sign::PublicKey;
 use prodrome_json::FromJson;
-use prosopon::{Facts as _, Keeping, Line, Never, Politeness, Root, Thing, ToastKind};
+use prosopon::{Facts as _, Given, Keeping, Line, Never, Politeness, Thing, ToastKind};
 use prosopon_store::run::Run;
 use serde::Serialize;
 use viewtree::host::Hosted;
 use viewtree::live::{self, Heard, Refusal, Spoken};
 use viewtree::page;
-use viewtree::state::ObjectKey;
-use viewtree::{Beside, Handle, Kinded, Moment, Node, Program, Scroll, Subs};
+use viewtree::{Beside, Handle, Kinded, Moment, Node, Program, Scroll, Sealed, Subs};
 
 use crate::device::{Held, Position};
 use crate::flags::{Device, Flags, Fresh};
 use crate::meeting::{Broken, How, Link, Mail, MailId, Numbers, Seat, Whom};
 use crate::room::{Room, Stands};
-use crate::talk::name_of;
 use crate::view;
 
 /// What a person seldom wants stands shut, one at a time.
@@ -156,6 +152,10 @@ impl Kinded for Slot {
     }
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a page has a few of these at a time, and a box would be read by nothing"
+)]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Sub {
@@ -164,7 +164,7 @@ pub enum Sub {
     Talk {
         mail: Mail,
         #[serde(flatten)]
-        source: live::Source<Vec<Root>>,
+        source: live::Source<Vec<Given>>,
     },
 }
 
@@ -206,11 +206,14 @@ fn open(device: Device, link: Option<Result<Link, Broken>>, run: Run) -> Stage {
         Some(Ok(link)) => link,
     };
     match (link, device) {
-        (Link::Invite { shared, inviter }, Device::Empty(Fresh { key, .. })) => {
+        (Link::Invite { shared, inviter }, Device::Empty(Fresh { key, shown, .. })) => {
             let seat = Seat {
                 key,
                 shared,
-                whom: Whom::Inviter(inviter),
+                whom: Whom::Inviter {
+                    them: inviter,
+                    shown,
+                },
             };
             seated(seat, Vec::new(), run)
         }
@@ -236,7 +239,7 @@ fn open(device: Device, link: Option<Result<Link, Broken>>, run: Run) -> Stage {
                     room: Box::new(Room::enter(*seat, Held::default(), things, run)),
                 },
                 Whom::Took(them, _) if here && *them == answerer => seated(*seat, things, run),
-                Whom::Awaited | Whom::Took(..) | Whom::Inviter(_) | Whom::TakenBy(_) => {
+                Whom::Awaited | Whom::Took(..) | Whom::Inviter { .. } | Whom::TakenBy(_) => {
                     astray(Astray::NotMine, Device::Talk(seat, things))
                 }
             }
@@ -277,10 +280,10 @@ impl Model {
                 shared: shared.clone(),
                 inviter: key.public().clone(),
             },
-            Stands::Answering(_) => Link::Answer {
+            Stands::Answering(_, shown) => Link::Answer {
                 genesis: shared.genesis().clone(),
                 answerer: key.public().clone(),
-                shown: key.shown(&name_of(shared.genesis())),
+                shown: shown.clone(),
             },
             Stands::Asked(_) | Stands::Late | Stands::Talking(_) | Stands::Broke(_) => {
                 return None;
@@ -350,7 +353,7 @@ impl Model {
     fn step(&mut self, msg: Msg) -> Vec<Effect> {
         match msg {
             Msg::Invite => {
-                if let Stage::Nobody(Fresh { key, shared }) = self.stage.clone() {
+                if let Stage::Nobody(Fresh { key, shared, .. }) = self.stage.clone() {
                     let whom = Whom::Awaited;
                     self.stage = seated(Seat { key, shared, whom }, Vec::new(), self.run);
                 }
@@ -472,12 +475,11 @@ impl Program for Lalia {
         view::page(model)
     }
 
-    /// What I wrote that has not arrived. A letter that says that something has arrived answers me, so it is not held back as
-    /// news that would move the page.
-    fn unanswered(model: &Model) -> BTreeSet<ObjectKey> {
+    /// What I wrote that has not arrived. The word that one has arrived shows at once, and the rows that the same letter
+    /// brings wait as news does.
+    fn sealed(model: &Model) -> Sealed {
         let room = model.stage.room();
-        room.map(|room| room.talk().unanswered())
-            .unwrap_or_default()
+        room.map(|room| room.talk().sealed()).unwrap_or_default()
     }
 
     fn subscriptions(model: &Model) -> Subs<Slot, Sub> {

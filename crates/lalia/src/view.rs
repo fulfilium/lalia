@@ -4,8 +4,8 @@ use std::num::NonZeroU8;
 
 use components::field::{Heard, Keyed, Said, Typed, Unkeyed};
 use components::{
-    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Reached, Tone, Write,
-    button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
+    Answered, Back, Body, By, Code, Disclosure, Field, Go, Layout, Message, Reached, Tap, Tone,
+    Write, button, code, column, disclosure, field, label, line, page as frame, pinned, talk,
 };
 use prodrome::sign::PublicKey;
 use viewtree::Attr::{Class, Data};
@@ -91,7 +91,7 @@ fn seated(model: &Model, room: &Room) -> Page {
         Stands::Inviting { offered } => {
             meeting(model, room, inviting(fold, shown(), offered, &room.typed))
         }
-        Stands::Answering(them) => meeting(model, room, answering(fold, shown(), numbers(them))),
+        Stands::Answering(them, _) => meeting(model, room, answering(fold, shown(), numbers(them))),
         Stands::Asked(them) => meeting(model, room, asked(fold, numbers(them))),
         Stands::Late => told(
             "This invite was already used",
@@ -268,7 +268,7 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
         .with("there", label("The other person keeps everything that has arrived."))
         .with("leave", leaves("Leave"));
     let leave = folded(model.fold, Fold::Leave, "Leave this talk", leave);
-    let (me, going) = (room.seat.key.public(), room.talk().unanswered());
+    let (me, going) = (room.seat.key.public(), room.talk().sealed().unanswered);
     let mine = read.said.keys().filter(|place| place.root == *me);
     // Most often none is going, and then no name has to be made.
     let mut mine = mine.filter(|_| !going.is_empty());
@@ -283,7 +283,7 @@ fn talking(model: &Model, room: &Room, read: &Read) -> Page {
         message,
         Place::row,
         // No message is refused: the relay answers for a letter, and the foot says so.
-        |_, ()| Msg::TryNow,
+        |_, Tap::Again| Msg::TryNow,
     );
     let another = room.has_another(read).then(|| {
         line(
@@ -376,6 +376,6 @@ fn message(place: &Place, words: &Words, (me, first): &(&PublicKey, Option<&Plac
     Message {
         by,
         at: Moment(place.at.and_utc().timestamp_millis()),
-        words: words.as_str().to_owned(),
+        said: words.as_str().to_owned(),
     }
 }

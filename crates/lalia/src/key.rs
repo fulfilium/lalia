@@ -1,32 +1,25 @@
-//! A person's key.
+//! Who a person is in a talk, and what a camera reads off their phone.
 
 use std::fmt;
-use std::rc::Rc;
 
 use prodrome::event::{Actor, Hash};
 use prodrome::literal::ProdromeError;
-use prodrome::sign::{PublicKey, Secret, Signed};
+use prodrome::sign::PublicKey;
 
-/// A person's secret key. It has no `Debug`, so nothing prints it.
-#[derive(Clone)]
+/// The public half of the key of a person's device. The device signs, and nothing here can read the other half.
+#[derive(Clone, Debug)]
 pub struct Key {
-    secret: Rc<Secret>,
     public: PublicKey,
     actor: Actor,
 }
 
 impl Key {
-    /// The key whose seed is `text`, or nothing: a refusal must not hold the text.
+    /// The key that `text` names, or nothing.
     #[must_use]
     pub fn read(text: &str) -> Option<Self> {
-        let secret = Rc::new(Secret::new(text).ok()?);
-        let public = secret.public();
+        let public = PublicKey::new(text).ok()?;
         let actor = Actor::new(format!("k{}", public.as_str())).ok()?;
-        Some(Self {
-            secret,
-            public,
-            actor,
-        })
+        Some(Self { public, actor })
     }
 
     #[must_use]
@@ -40,33 +33,10 @@ impl Key {
     pub fn actor(&self) -> &Actor {
         &self.actor
     }
-
-    #[must_use]
-    pub fn sign(&self, object: &Hash) -> Signed {
-        self.secret.sign(object)
-    }
-
-    /// For the shelf, which signs the messages and the reports.
-    pub(crate) fn secret(&self) -> Secret {
-        self.secret.as_ref().clone()
-    }
-
-    /// What this person's phone shows in the code of its answer and tells in no letter. The key makes it, so nothing more
-    /// is kept.
-    #[must_use]
-    pub fn shown(&self, genesis: &Hash) -> Shown {
-        let (text, genesis) = (self.text(), genesis.to_hex());
-        Shown(Hash::of_bytes(format!("shown {genesis} {text}").as_bytes()))
-    }
-
-    /// The text that [`Key::read`] takes, for the device.
-    pub(crate) fn text(&self) -> String {
-        self.secret.expose_seed()
-    }
 }
 
-/// What only a camera in front of a phone's answer has read. It has no text in `Debug`, because who knows it can say
-/// that they were there.
+/// What only a camera in front of a phone's answer has read. The phone draws it, so it is known to nobody else. It has no
+/// text in `Debug`, because who knows it can say that they were there.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Shown(Hash);
 
@@ -83,7 +53,7 @@ impl Shown {
     }
 }
 
-/// For the code alone.
+/// For the code and the device alone.
 impl fmt::Display for Shown {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0.to_hex())

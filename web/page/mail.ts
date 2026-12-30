@@ -1,7 +1,7 @@
 // A person's letters over the relay: each leaves sealed for the other's mailbox, and what stands in this person's own is
 // opened and handed over, as many letters at once as have come.
 
-import type { Root, Thing } from "../wire/generated/prosopon"
+import type { Thing } from "../wire/generated/prosopon"
 import effects from "../prosopon/effects"
 import type line from "../prosopon/line"
 import stream from "../prosopon/stream"
@@ -27,9 +27,9 @@ export namespace mail {
     const into = envelope.of(shared, OTHER[writer])
     // The last letter that was handed over. A stream that is opened again reads on from it.
     let read = after ?? ""
-    const post = async ({ thing }: Root): Promise<line.Posted> => {
+    const post = async (letter: Thing): Promise<line.Posted> => {
       const { mailbox, seal } = await out
-      const sealed = await seal(text(thing.thing))
+      const sealed = await seal(text(letter))
       if (sealed === undefined) return { type: "Refused", words: "too large" }
       // The next letter waits for word of this one, so a request that nobody answers is given up.
       const signal = AbortSignal.timeout(PATIENCE + sealed.length / SLOW)
@@ -37,8 +37,8 @@ export namespace mail {
         response.ok ? effects.done(null) : { type: "Refused", status: response.status, words: response.statusText })
     }
     return {
-      post: async letters => {
-        const posted = await Promise.all(letters.map(post))
+      post: async things => {
+        const posted = await Promise.all(things.map(post))
         return posted.find(({ type }) => type === "Unreached") ?? posted.find(({ type }) => type === "Refused") ?? { type: "Done" }
       },
       listen: ear => {

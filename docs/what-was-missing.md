@@ -30,8 +30,8 @@ Each of these changed what was built, or let a fault in that a test or a reader 
 
 ### 1. A write of a shelf cannot be signed
 
-*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): `signed::Shelf::seal` writes the event and the signature on it. The chat stands
-on that shelf, and its own way to write a message is gone.*
+*Served by [prosopon#134](https://github.com/fulfilium/prosopon/pull/134): the shelf's `seal` writes the event and the signature on it, and the chat's
+own way to write a message is gone. The shelf is `shelf::Shelf` today, and the device signs what it writes.*
 
 - **Cost:** the first question of the work. A trial over a real `Shelf`, which was thrown away, and a design without
   it. Entries 2 to 6 are of the same trial.
@@ -814,14 +814,14 @@ the talk no longer counts the messages that have not arrived.*
 
 *Served in part by [prosopon#162](https://github.com/fulfilium/prosopon/pull/162): the shelf keeps its proofs and grows
 them, and a letter that brings one message into a talk of 1,000 takes 7 ms where it took 39 ms (native, release build,
-middle of nine). What is still missing: a reading of what a write added. The chat still adds its own message to the
-reading by hand, because without that my message takes 7.7 ms where it takes 6.9 ms with it: `by` still walks the whole
-talk for each root. `Shelf::by` for some names alone, those that `seal` answers, would serve.*
+middle of nine). What is still missing: a reading of what a write added. The chat no longer adds its own message to
+the reading by hand: `Folded::read` in `crates/lalia/src/talk.rs` reads the whole talk from the shelf. The times here are
+of older pins and were not measured again.*
 
 - **Cost:** time. In a talk of 1,000 messages a letter that brings one takes 45 ms (native, release build, one run),
   where entry 24 had brought it to 5 ms. I have not measured it in a browser or on a phone.
 - **Wanted:** what entry 24 gave: only what is new is proven.
-- **Looked:** `signed::Shelf::by`. It makes a proof of what is held and one for each holder, at each call.
+- **Looked:** `by` of the signing shelf of that pin. It makes a proof of what is held and one for each holder, at each call.
 - **Did:** the chat reads again only when the shelf has something new, and it adds my own message to the reading by hand,
   which takes 9 ms in the same run in place of 49 ms.
 - **Would serve:** a shelf that holds its proofs and lets `Proof::grow` add to them.
@@ -851,13 +851,15 @@ is marked. The argument is asked for all the same.*
 
 ### 54. One letter cannot be heard as two messages
 
-*Served in part by [prosopon#157](https://github.com/fulfilium/prosopon/pull/157): a delivery is heard, parsed and
+*Served by [prosopon#157](https://github.com/fulfilium/prosopon/pull/157): a delivery is heard, parsed and
 answered once, and the second hand-over in `mail.ts` is gone. What is still missing is what it was for: a letter that
 says that a message arrived now shows what it brings at once, also a late message that belongs further up. The library
-holds the reader's place then, but in a talk shorter than the window that message moves what stands above it.*
+holds the reader's place then, but in a talk shorter than the window that message moves what stands above it. That is
+served by [prosopon#250](https://github.com/fulfilium/prosopon/pull/250): the marks show at once, and the messages wait
+behind "1 new".*
 
-- **Cost:** at first a delivery that was parsed twice, and sometimes one more small letter. Now a late message that is
-  shown with the answer and no longer waits.
+- **Cost:** at first a delivery that was parsed twice, and sometimes one more small letter. Before prosopon#250, a late message was
+  also shown with the answer and no longer waited.
 - **Wanted:** the marks of a letter shown at once, and its messages waiting.
 - **Looked:** `Hosted::input`, which gives one message for one input, and `Shelf::exchange`, the one way to hear a report,
   which also answers it.
@@ -990,6 +992,10 @@ phone: this relay refuses only a letter too large.*
 
 ### 74. A delivery that answers brings its rows into view with it
 
+*Served by [prosopon#250](https://github.com/fulfilium/prosopon/pull/250): "Arrived" shows at once on its row, and the rows that the same letter brings wait
+behind "1 new". The test `a_letter_that_brings_arrived_moves_no_row_in_view` in `crates/lalia/tests/talk.rs` is the run
+below, with the moves in which a device now signs.*
+
 - **Cost:** `laws::holds_still` does not hold of the chat. A message dated before one that its reader has in view goes
   in above it, when it arrives with the word that a message of theirs arrived. Two letters that cross are enough.
 - **Wanted:** the word "Arrived" at once, and the late message waiting behind "1 new".
@@ -1014,6 +1020,10 @@ laws::holds_still(System::new(Relay::default()).run(met()), &[
 
 ### 75. `holds_still` can record rows that the page was not told of
 
+*Served by [prosopon#250](https://github.com/fulfilium/prosopon/pull/250): the law records the rows that `Look` named. The test
+`rows_that_a_person_was_not_told_of_are_not_held_as_in_view` in `crates/lalia/tests/talk.rs` is the run below, with the
+moves in which a device now signs.*
+
 - **Cost:** `holds_still` can fail where no page is at fault.
 - **Wanted:** the law to hold a page to the rows that it was told are in view.
 - **Looked:** `simulator`. `Move::Look` names the rows that the page draws before the move. A range past the last one
@@ -1030,6 +1040,27 @@ laws::holds_still(System::new(Relay::default()).run(met()), &[
 ```
 
 - **Would serve:** a law that records the rows that `Look` named. Its test is the schedule above.
+
+### 76. A device that signs sends more letters after a bad time
+
+- **Cost:** a looser bound in `tests/talk.rs`, and more requests for each person after their line was cut.
+- **Wanted:** what two people lack after a bad time in as few letters as before.
+- **Looked:** `prosopon_store::shelf::Shelf`. A letter leaves once the device has kept what it holds, signed it and kept
+  what it signed. The test drew at most 7 letters in about 400 cases with a key in the page, and up to 10 in about 380
+  cases with a key on the device.
+- **Did:** raised the bound from 8 letters to 12.
+- **Would serve:** a shelf that holds a letter until what is being signed is signed, with the law that a signing device
+  sends no more letters than a page with its key.
+
+### 77. A signature that the device refuses stops the line
+
+- **Cost:** read in the source, not seen to happen. If `signer.sign` rejects, `post` of `line.of` rejects, `posting` stays
+  true, and no letter leaves for that holder until its stream opens again. The person is told nothing.
+- **Wanted:** a refusal to sign to be an answer of the post, as a refusal of the carrier is.
+- **Looked:** `web/src/prosopon/line.ts`, `over` and `of`, at this pin.
+- **Did:** nothing.
+- **Would serve:** `send` answering `Refused` with the device's words, under the law that `post` leaves `posting` false
+  whatever `send` does.
 
 ## How long the way was
 

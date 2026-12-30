@@ -82,7 +82,7 @@ const picture = async (name: string, who: Page): Promise<void> => {
 // is drawn in the next frames.
 const keptAll = (who: Page): Promise<unknown> =>
   who.evaluate(`new Promise((done, failed) => {
-    const opening = indexedDB.open("kept talk")
+    const opening = indexedDB.open("kept lalia")
     opening.onerror = failed
     opening.onsuccess = () => {
       const tx = opening.result.transaction(["things"], "readwrite")
@@ -255,7 +255,11 @@ scene("the relay will not take a message, the foot of the talk says so, and \"Tr
   await arrived(ada)
   // The relay takes this one, and nobody is there to hear it.
   await bo.navigate("about:blank")
+  // A letter leaves once the device has signed it, so the scene sees it leave before it stops the relay.
+  const sent = await ada.holdRequests([RELAY])
   await write(ada, "Are you there")
+  await ada.untilHeld(1)
+  await sent()
   await stands(ada, ["Arrived", ""])
   await quiet(ada, "Not sent.")
   await ada.refuseRequests([RELAY], "the relay will not take it")
@@ -283,6 +287,9 @@ scene("the relay will not take a message, the foot of the talk says so, and \"Tr
   await ada.resumeRequests()
   await act(ada, "Try now")
   await quiet(ada, "Not sent.")
+  // "Good night" is older than bo's last line, which bo has in view, so it waits for a press.
+  await bo.waitFor(line("1 new"))
+  await act(bo, "Show")
   await bo.waitFor(`${talk}.includes("theirs: Good night")`)
   await arrived(ada)
 

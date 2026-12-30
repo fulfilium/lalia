@@ -9,7 +9,7 @@ use prodrome::change::mk_change;
 use prodrome::event::{Actor, Envelope, Hash, canonical_envelope, seal_hash};
 use prodrome::exchange::{self, Place, Report, SignedReport};
 use prodrome::fpl::datetime_of;
-use prodrome::sign::{KeyAdded, Secret, mk_key_revoked};
+use prodrome::sign::{KeyAdded, mk_key_revoked};
 use proptest::prelude::*;
 use prosopon::{Keeping, Thing};
 use simulator::{Move, Parcel, System, laws, schedules};
@@ -17,7 +17,8 @@ use simulator::{Move, Parcel, System, laws, schedules};
 mod people;
 use people::world::{Action, Event as Happens, Relay, Schedule, Who, arrives, going, met, open};
 use people::{
-    Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, shared, two, words, writes,
+    Phone, ada, bo, genesis, hears, meet, opens, posts, room, said, secret, shared, two, words,
+    writes,
 };
 
 type Letter = exchange::Letter<SignedReport>;
@@ -50,7 +51,7 @@ fn harm(which: usize, target: Hash) -> Vec<String> {
                 .expect("a revocation"),
         ),
     };
-    let signature = Envelope::<Event>::Signed(bo().sign(&seal_hash(&object)));
+    let signature = Envelope::<Event>::Signed(secret("b").sign(&seal_hash(&object)));
     vec![canonical_envelope(&object), canonical_envelope(&signature)]
 }
 
@@ -74,8 +75,9 @@ fn happens() -> impl Strategy<Value = Move<Who, Action, Happens>> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
-    /// The laws of the library hold, and what the two write is read, at most 8 letters carry what they lack after a bad
-    /// time, and no mark of a message comes back or stays.
+    /// The laws of the library hold, and what the two write is read, at most 12 letters carry what they lack after a bad
+    /// time, and no mark of a message comes back or stays. A letter leaves once the device has signed what it holds, so
+    /// what one letter could hold may go in several (entry 76 of `docs/what-was-missing.md`).
     #[test]
     fn both_read_the_same_talk(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
         let both = [Who::Ada, Who::Bo];
@@ -134,7 +136,7 @@ proptest! {
         let posted = system.world().posted;
         let system = system.settle();
         let letters = system.world().posted - posted;
-        prop_assert!(letters <= 8, "{} letters", letters);
+        prop_assert!(letters <= 12, "{} letters", letters);
         for who in both {
             for author in both {
                 let written = written.get(&author).copied().unwrap_or(0);
@@ -155,7 +157,7 @@ proptest! {
         for second in 0..count {
             writes(&mut ada, &format!("mine {second}"), second.into());
         }
-        let target = room(&ada).talk().unanswered().pop_first().expect("a message").0;
+        let target = room(&ada).talk().sealed().unanswered.pop_first().expect("a message").0;
         let target = Hash::new(target).expect("a name");
         meet(&mut ada, &mut bo);
         let before = read(&ada);
@@ -163,14 +165,13 @@ proptest! {
         let place = Place { run: name_of(&genesis()), at: 0 };
         let (heard, both, more) = (BTreeMap::new(), BTreeSet::new(), BTreeSet::new());
         let report = Report::Begin { place, heard, both, more };
-        let secret = Secret::new(&"b".repeat(64)).expect("64 digits");
-        let letter = exchange::Letter { report, prints }.sign(&secret, people::ada().public());
+        let letter = exchange::Letter { report, prints }.sign(&secret("b"), people::ada().public());
         let letter = Thing::from(letter.print());
         for phone in [&mut ada, &mut bo] {
             hears(phone, vec![letter.clone()]);
         }
         meet(&mut ada, &mut bo);
-        prop_assert!(room(&ada).talk().unanswered().is_empty());
+        prop_assert!(room(&ada).talk().sealed().unanswered.is_empty());
         for phone in [&mut ada, &mut bo] {
             phone.apply();
             let mine: Vec<_> = read(phone).into_iter().filter(|it| it != "a lie").collect();
@@ -193,9 +194,8 @@ fn talked() -> Schedule {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
-    /// Nothing but their own move takes a row that a person has in view, or moves it. Two schedules are known that fail
-    /// this law, each through a fault in the library, and these strategies seldom draw them
-    /// (`docs/what-was-missing.md`, 74 and 75).
+    /// Nothing but their own move takes a row that a person has in view, or moves it. The two tests
+    /// at the end of this file are orders that these strategies seldom draw.
     #[test]
     fn what_a_person_has_in_view_holds_still(turns in schedules(&[Who::Ada, Who::Bo], happens(), 40)) {
         laws::holds_still(System::new(Relay::default()).run(talked()), &turns);
@@ -312,4 +312,48 @@ fn the_print_of_a_message_is_this() {
         change.replace(&key, "KEY").replace(&genesis, "GENESIS"),
         r#"Change(genesis='GENESIS', deps=(), event=Said(message='KEY-1000000', at=datetime(1970, 1, 1, 0, 0, 1), actor='KEY', text="it's late\ngood night"))"#
     );
+}
+
+/// `who` writes, and their device keeps the message, signs it, and keeps what it signed.
+fn signed(who: Who, second: i64) -> Schedule {
+    let keeps = std::iter::repeat_n(Move::Arrive(Parcel::Keep(who)), 3);
+    [Move::Act(who, Action::Writes(second, "Hi"))]
+        .into_iter()
+        .chain(keeps)
+        .collect()
+}
+
+#[test]
+fn a_letter_that_brings_arrived_moves_no_row_in_view() {
+    use people::world::names::*;
+    let steps = [
+        signed(Ada, 0),
+        signed(Bo, 35),
+        vec![Arrive(Request(Ada, 0)), Arrive(Request(Bo, 0))],
+        signed(Ada, 0),
+        vec![
+            Arrive(Frame(Ada)),
+            Arrive(Answer(Ada, 0)),
+            Arrive(Request(Ada, 0)),
+        ],
+        vec![Look(Bo, 0..1), Arrive(Frame(Bo)), Arrive(Frame(Bo))],
+    ];
+    laws::holds_still(System::new(Relay::default()).run(met()), &steps.concat());
+}
+
+#[test]
+fn rows_that_a_person_was_not_told_of_are_not_held_as_in_view() {
+    use people::world::names::*;
+    let steps = [
+        signed(Ada, 33),
+        signed(Bo, 0),
+        signed(Bo, 0),
+        signed(Bo, 0),
+        vec![Arrive(Request(Bo, 0)), Arrive(Answer(Bo, 0))],
+        signed(Bo, 0),
+        vec![Arrive(Frame(Ada)), Look(Ada, 0..2), Arrive(Request(Bo, 0))],
+        vec![Arrive(Answer(Bo, 0)), Arrive(Frame(Ada)), Look(Ada, 2..4)],
+        vec![Arrive(Request(Bo, 0)), Arrive(Frame(Ada))],
+    ];
+    laws::holds_still(System::new(Relay::default()).run(met()), &steps.concat());
 }

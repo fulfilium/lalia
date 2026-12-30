@@ -12,7 +12,7 @@
 //!
 //! What the pages and the people do otherwise here than in a browser, beside what the simulator leaves out:
 //! - A page that is told to start again (`Effect::Leave`) stays.
-//! - A browser draws the same secrets for each of its pages, so a seat that was lost comes back the same. Every invite
+//! - A person's pages draw the same secrets, so a seat that was lost comes back the same. Every invite
 //!   holds one secret, so no page is told that there is room for one talk.
 //! - A code can be read before a page shows it, and an act can be done on a page that has no control for it.
 //! - Opening the tab of a code again reads the code again. A page that reloads has no link, as the person's own tab.
@@ -25,7 +25,8 @@ use lalia::meeting::{self, Link, Numbers};
 use lalia::room::{Room, Stands};
 use lalia::talk::{Read, name_of};
 use prodrome::exchange::{self, SignedReport};
-use prosopon::{Device, Never, Root, Thing};
+use prosopon::{Device, Never, Thing, Unsigned};
+use prosopon_store::proof;
 use serde_json::json;
 use simulator::{
     Brought, Deed, Frame, Listening, Listens, Mail, Move, Parcel, Pushed, Reads, Request, Served,
@@ -33,7 +34,7 @@ use simulator::{
 };
 use viewtree::{Answer, Moment, Program, Text};
 
-use super::{genesis, key, run, shared};
+use super::{genesis, key, run, secret, shared, shown};
 
 /// A page: the tab of a person, or the tab that their camera or a message opened on a code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,7 +79,7 @@ impl Who {
         }
     }
 
-    /// The digit that their browser's secret is made of.
+    /// The digit that their browser's secrets are made of.
     fn digit(self) -> &'static str {
         match self {
             Ada | AdaScans(_) => "a",
@@ -118,7 +119,7 @@ impl Code {
         let answer = |who: Who| Link::Answer {
             genesis: genesis(),
             answerer: who.key().public().clone(),
-            shown: who.key().shown(&name_of(&genesis())),
+            shown: shown(who.digit()),
         };
         match self {
             AdasInvite => invite(Ada),
@@ -324,13 +325,15 @@ impl World for Relay {
     type Act = Action;
     type Event = Event;
 
-    /// A person's browser draws the same secrets on each page, so that a code says what their pages hold.
+    /// Each of a person's pages draws the same secrets here, so that a code says what their pages hold. A browser draws them
+    /// anew at each load until a seat is kept.
     fn flags(&self, who: Who, held: &Device, _: i64, nth: usize) -> String {
         let link = who.scanned().map(|code| code.link().to_string());
-        let fresh = json!({ "secret": who.digit().repeat(64), "shared": shared() });
+        let fresh = json!({ "shared": shared(), "shown": shown(who.digit()).to_string() });
         let link = link.unwrap_or_default();
         let run = run(nth);
-        json!({ "address": "", "link": link, "fresh": fresh, "device": held, "run": run })
+        let key = who.key().public().as_str().to_owned();
+        json!({ "address": "", "link": link, "key": key, "fresh": fresh, "device": held, "run": run })
             .to_string()
     }
 
@@ -384,9 +387,13 @@ impl World for Relay {
     }
 
     /// Each thing of a letter of the page is a letter of the relay (`mail.ts`).
-    fn letters(&self, letter: &[Root]) -> Vec<String> {
-        let print = |root: &Root| serde_json::to_string(&root.thing).expect("a thing prints");
+    fn letters(&self, letter: &[Thing]) -> Vec<String> {
+        let print = |thing: &Thing| serde_json::to_string(thing).expect("a thing prints");
         letter.iter().map(print).collect()
+    }
+
+    fn signs(&self, who: Who, unsigned: &Unsigned) -> Thing {
+        proof::signed(unsigned, &secret(who.digit())).expect("a shelf made it")
     }
 
     fn serve(
@@ -470,7 +477,7 @@ fn talk(model: &Model) -> Option<(&Room, &Read)> {
     match room.stands() {
         Stands::Talking(read) => Some((room, read)),
         Stands::Inviting { .. }
-        | Stands::Answering(_)
+        | Stands::Answering(..)
         | Stands::Asked(_)
         | Stands::Late
         | Stands::Broke(_) => None,
@@ -534,7 +541,7 @@ pub fn talks(system: &System<Relay>, who: Who) -> bool {
 
 /// The messages of `who`'s page that have not arrived.
 pub fn going(system: &System<Relay>, who: Who) -> BTreeSet<String> {
-    let going = Lalia::unanswered(system.model(who));
+    let going = Lalia::sealed(system.model(who)).unanswered;
     going.into_iter().map(|key| key.0).collect()
 }
 

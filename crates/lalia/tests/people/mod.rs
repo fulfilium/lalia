@@ -6,14 +6,17 @@ use std::cell::Cell;
 
 use lalia::app::{Lalia, Msg, Stage, Sub};
 use lalia::flags::{Device, Flags};
-use lalia::key::Key;
+use lalia::key::{Key, Shown};
 use lalia::meeting::{Link, Seat, Shared, Whom};
 use lalia::room::{Room, Stands};
 use lalia::said::Words;
+use prodrome::event::Hash;
 use prodrome::genesis::Genesis;
-use prosopon::{Line, Root, Thing};
+use prodrome::sign::Secret;
+use prosopon::{Given, Line, Root, Thing, Unsigned};
+use prosopon_store::people::person;
+use prosopon_store::proof;
 use prosopon_store::run::Run;
-use prosopon_store::signed::person;
 use viewtree::live::{self, Heard, Refusal, Source, Syncing, Telling};
 use viewtree::program::Hearing;
 use viewtree::state::Holder;
@@ -32,8 +35,29 @@ pub fn genesis() -> Genesis {
     shared().genesis().clone()
 }
 
+/// The secret that the browser of this digit keeps, which no page reads.
+pub fn secret(digit: &str) -> Secret {
+    Secret::new(&digit.repeat(64)).expect("64 digits")
+}
+
 pub fn key(digit: &str) -> Key {
-    Key::read(&digit.repeat(64)).expect("64 digits")
+    Key::read(secret(digit).public().as_str()).expect("a public key")
+}
+
+/// What the browser of this digit draws to show a camera.
+pub fn shown(digit: &str) -> Shown {
+    let drawn = Hash::of_bytes(format!("shown {digit}").as_bytes());
+    Shown::new(&drawn.to_hex()).expect("64 digits")
+}
+
+/// `unsigned` as the device of the phone signs it.
+fn signs(phone: &Phone, unsigned: &Unsigned) -> Thing {
+    let me = room(phone).seat.key.public();
+    let digit = ["a", "b", "c", "d"]
+        .into_iter()
+        .find(|digit| secret(digit).public() == *me);
+    let secret = secret(digit.expect("a key of these tests"));
+    proof::signed(unsigned, &secret).expect("a shelf made it")
 }
 
 pub fn ada() -> Key {
@@ -114,10 +138,14 @@ pub fn words(text: &str) -> Words {
 /// The person writes `text`, and presses "Send" at `second`.
 pub fn writes(phone: &mut Phone, text: &str, second: i64) -> Effects {
     phone.own(Msg::Typed(text.to_owned()));
-    phone.own(Msg::Send(Moment(second * 1000))).effects
+    let effects = phone.own(Msg::Send(Moment(second * 1000))).effects;
+    if phone.model().stage.room().is_some() {
+        device_signs(phone);
+    }
+    effects
 }
 
-fn told(phone: &Phone, to: &Holder) -> Vec<Root> {
+fn told(phone: &Phone, to: &Holder) -> Vec<Given> {
     let subs = Lalia::subscriptions(phone.model());
     let letters = subs.iter().filter_map(|(_, sub)| match sub {
         Sub::Talk {
@@ -154,13 +182,32 @@ pub fn opens(phone: &mut Phone) {
     line(phone, relay(phone), Line::Opened { things });
 }
 
-/// What the phone leaves on the relay.
-pub fn posts(phone: &mut Phone) -> Vec<Thing> {
-    let to = relay(phone);
-    let things: Vec<Thing> = told(phone, &to)
+/// The device signs what the page asked it to, whether or not it keeps anything.
+fn device_signs(phone: &mut Phone) {
+    let unsigned = |given| match given {
+        Given::Unsigned(unsigned) => Some(signs(phone, &unsigned)),
+        Given::Root(_) | Given::Replace { .. } => None,
+    };
+    let things: Vec<Thing> = told(phone, &Holder::Device)
         .into_iter()
-        .map(|root| root.thing)
+        .filter_map(unsigned)
         .collect();
+    if !things.is_empty() {
+        line(phone, Holder::Device, Line::Signed { things });
+    }
+}
+
+/// What the phone leaves on the relay, once its device has signed what it was asked to.
+pub fn posts(phone: &mut Phone) -> Vec<Thing> {
+    device_signs(phone);
+    let to = relay(phone);
+    let thing = |given| match given {
+        Given::Root(root) => Some(root.thing),
+        Given::Unsigned(unsigned) => Some(signs(phone, &unsigned)),
+        // Only the device has roots to replace.
+        Given::Replace { .. } => None,
+    };
+    let things: Vec<Thing> = told(phone, &to).into_iter().filter_map(thing).collect();
     let took = things.clone();
     line(phone, to, Line::Took { things: took });
     things
@@ -189,8 +236,8 @@ pub fn meet(one: &mut Phone, other: &mut Phone) -> Vec<Thing> {
     panic!("the exchange did not end");
 }
 
-/// The device writes the letter `roots`.
-pub fn does(device: &mut Vec<Thing>, roots: &[Root]) {
+/// The device keeps `roots`, in the place of those that they replace.
+fn does(device: &mut Vec<Thing>, roots: &[Root]) {
     device.retain(|thing| {
         !roots
             .iter()
@@ -199,15 +246,25 @@ pub fn does(device: &mut Vec<Thing>, roots: &[Root]) {
     device.extend(roots.iter().map(|root| root.thing.clone()));
 }
 
-/// The device keeps what the page asks it to, and says so.
+/// The device does what the page asks of it: it keeps, then signs, and says so.
 pub fn keeps(phone: &mut Phone, device: &mut Vec<Thing>) {
-    let roots = asks(phone);
+    let (mut roots, mut signed) = (Vec::new(), Vec::new());
+    for given in told(phone, &Holder::Device) {
+        match given {
+            Given::Root(root) => roots.push(root),
+            Given::Unsigned(unsigned) => signed.push(signs(phone, &unsigned)),
+            Given::Replace { root, by } => {
+                if let Some(at) = device.iter().position(|thing| thing.name() == root) {
+                    device.remove(at);
+                    roots.extend(by);
+                }
+            }
+        }
+    }
     does(device, &roots);
+    if !signed.is_empty() {
+        line(phone, Holder::Device, Line::Signed { things: signed });
+    }
     let things = roots.into_iter().map(|root| root.thing).collect();
     line(phone, Holder::Device, Line::Took { things });
-}
-
-/// What the page asks the device to keep.
-pub fn asks(phone: &Phone) -> Vec<Root> {
-    told(phone, &Holder::Device)
 }

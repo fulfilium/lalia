@@ -30,7 +30,7 @@ fn reads() -> Move<Who, Action, Happens> {
 
 /// Everything between the two tabs arrives.
 fn all_arrives() -> Schedule {
-    arrives(&[Ada, Bo], 4)
+    arrives(&[Ada, Bo], 6)
 }
 
 #[test]
@@ -55,6 +55,13 @@ fn crossed() -> Schedule {
         Act(Ada, Writes(9, "last")),
         reads(),
         Act(Bo, Writes(5, "late")),
+        // Each device keeps what it was given, signs, and keeps what it signed.
+        Arrive(Keep(Ada)),
+        Arrive(Keep(Ada)),
+        Arrive(Keep(Ada)),
+        Arrive(Keep(Bo)),
+        Arrive(Keep(Bo)),
+        Arrive(Keep(Bo)),
     ];
     [first, all_arrives(), then].concat()
 }
@@ -93,19 +100,22 @@ fn a_late_message_waits_for_a_press_and_the_exchange_does_not() {
 #[test]
 fn a_mark_does_not_wait() {
     let system = talking().run([Act(Ada, Writes(1, "good night")), reads()]);
-    assert_eq!(Lalia::unanswered(system.seen(Ada)).len(), 1);
+    assert_eq!(Lalia::sealed(system.seen(Ada)).unanswered.len(), 1);
     let system = system.run(all_arrives());
     assert_eq!(
-        (Lalia::unanswered(system.seen(Ada)).len(), system.news(Ada)),
+        (
+            Lalia::sealed(system.seen(Ada)).unanswered.len(),
+            system.news(Ada)
+        ),
         (0, News::None)
     );
 }
 
 /// Bo has no network while her message of second 9 reaches the relay. Once back he hears it, and the letter that he had
-/// sent by then is lost. The one he sends next brings the message of second 5 and his mark. It answers her, so all of it
-/// is shown, and the late message is told as new until it is in view.
+/// sent by then is lost. The one he sends next brings the message of second 5 and his mark. The mark shows at once, and
+/// the late message waits until a person asks for it.
 #[test]
-fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
+fn a_late_message_waits_also_in_the_letter_that_brings_a_mark() {
     let lost = vec![
         Cut(Bo),
         Arrive(Request(Ada, 0)),
@@ -118,11 +128,11 @@ fn a_mark_brings_the_late_message_that_comes_in_the_same_letter() {
     let posted = system.world().posted;
     let system = system.run([Arrive(Request(Bo, 0)), Arrive(Frame(Ada))]);
     assert_eq!(system.world().posted - posted, 1);
-    assert_eq!(Lalia::unanswered(system.seen(Ada)).len(), 0);
+    assert_eq!(Lalia::sealed(system.model(Ada)).unanswered.len(), 0);
     assert_eq!(
         (shown(system.seen(Ada)), system.news(Ada)),
         (
-            vec!["first".to_owned(), "late".to_owned(), "last".to_owned()],
+            vec!["first".to_owned(), "last".to_owned()],
             News::New { rows: 1 }
         )
     );
@@ -225,6 +235,9 @@ fn the_notice_goes_when_nothing_is_unkept() {
     let system = talking().run([
         Device(Ada, Unkept(NoRoom)),
         Act(Ada, Writes(1, "one")),
+        // The device keeps what it was given, signs, and then keeps what it signed.
+        Arrive(Keep(Ada)),
+        Arrive(Keep(Ada)),
         Arrive(Keep(Ada)),
     ]);
     assert_eq!(
@@ -237,6 +250,8 @@ fn the_notice_goes_when_nothing_is_unkept() {
     let system = system.run([
         Device(Ada, Kept),
         Act(Ada, Writes(3, "three")),
+        Arrive(Keep(Ada)),
+        Arrive(Keep(Ada)),
         Arrive(Keep(Ada)),
     ]);
     assert_eq!(device(&system), Ok(Reach::Here));

@@ -5,7 +5,7 @@ use prosopon::{Facts as _, Thing};
 use prosopon_store::run::Run;
 
 use crate::device::Held;
-use crate::key::Key;
+use crate::key::{Key, Shown};
 use crate::meeting::{Broken, Link, Seat, Shared};
 
 pub struct Flags {
@@ -26,11 +26,12 @@ pub enum Device {
     Talk(Box<Seat>, Vec<Thing>),
 }
 
-/// Drawn once by the page from the browser's own randomness, for one talk.
+/// What a first talk is made of: the device's key, and what the page draws once from the browser's own randomness.
 #[derive(Clone)]
 pub struct Fresh {
     pub key: Key,
     pub shared: Shared,
+    pub shown: Shown,
 }
 
 #[derive(FromJson)]
@@ -38,15 +39,17 @@ struct Wire {
     address: String,
     /// The part after `#`, empty when there is none.
     link: String,
-    fresh: Fresh,
+    /// The public half of the key that the device signs with.
+    key: String,
+    fresh: FreshWire,
     device: prosopon::Device,
     run: Run,
 }
 
 #[derive(FromJson)]
 struct FreshWire {
-    secret: String,
     shared: String,
+    shown: String,
 }
 
 /// A refusal names the field and never its text, which may be a secret.
@@ -54,25 +57,23 @@ fn bad(field: &str) -> Refused {
     Refused::message(&format!("the page's {field} cannot be read"))
 }
 
-impl FromJson for Fresh {
-    fn read(at: At<'_>) -> Result<Self, Refused> {
-        let FreshWire { secret, shared } = FreshWire::read(at)?;
-        Ok(Self {
-            key: Key::read(&secret).ok_or_else(|| bad("secret"))?,
-            shared: Shared::read(shared).ok_or_else(|| bad("shared secret"))?,
-        })
-    }
-}
-
 impl FromJson for Flags {
     fn read(at: At<'_>) -> Result<Self, Refused> {
         let wire = Wire::read(at)?;
+        let key = Key::read(&wire.key).ok_or_else(|| bad("key"))?;
         let things = wire.device.things();
         let held = Held::of(things);
         let device = match held.seat {
-            None => Device::Empty(wire.fresh),
+            None => {
+                let FreshWire { shared, shown } = wire.fresh;
+                Device::Empty(Fresh {
+                    key,
+                    shared: Shared::read(shared).ok_or_else(|| bad("shared secret"))?,
+                    shown: Shown::new(&shown).map_err(|_| bad("shown value"))?,
+                })
+            }
             Some(seat) => {
-                let seat = seat.read().ok_or_else(|| bad("seat"))?;
+                let seat = seat.read(key).ok_or_else(|| bad("seat"))?;
                 Device::Talk(Box::new(seat), things.to_vec())
             }
         };

@@ -11,9 +11,10 @@ use viewtree::live::{Heard, Live, Msg, Reach, Spoken};
 use viewtree::state::ObjectKey;
 
 use crate::device::{Held, Position};
+use crate::key::Shown;
 use crate::meeting::{How, Kept, Mail, Numbers, Seat, Whom};
 use crate::said::{Says, Unfit, Words};
-use crate::talk::{Place, Read, Talk, begin, name_of};
+use crate::talk::{Place, Read, Talk, begin};
 
 type Letter = exchange::Letter<SignedReport>;
 
@@ -50,7 +51,7 @@ pub enum Stands<'a> {
         offered: bool,
     },
     /// The person who invited took nobody, as far as is known here.
-    Answering(&'a PublicKey),
+    Answering(&'a PublicKey, &'a Shown),
     /// Numbers were typed on the phone of whoever sent the invite, and only the person can hear whether that is the one
     /// they are talking to.
     Asked(&'a PublicKey),
@@ -106,8 +107,8 @@ impl Room {
                 offered: self.offers(read).next().is_some(),
             },
             Whom::Took(..) | Whom::TakenBy(_) => Stands::Talking(read),
-            Whom::Inviter(them) => match self.taken(read) {
-                Taken::Nobody => Stands::Answering(them),
+            Whom::Inviter { them, shown } => match self.taken(read, shown) {
+                Taken::Nobody => Stands::Answering(them, shown),
                 Taken::Another => Stands::Late,
                 // `sit` has taken a camera's word already.
                 Taken::MeByVoice | Taken::MeBySight => Stands::Asked(them),
@@ -121,9 +122,9 @@ impl Room {
         read.keys.iter().filter(move |key| *key != me)
     }
 
-    fn taken(&self, read: &Read) -> Taken {
+    /// Whom the other person has signed that they took. `shown` is what this phone's answer shows.
+    fn taken(&self, read: &Read, shown: &Shown) -> Taken {
         let me = self.seat.key.public();
-        let shown = self.seat.key.shown(&name_of(self.seat.shared.genesis()));
         let sight_of_me = shown.read_by(self.seat.reader());
         let taken = read.took.iter().map(|says| match says {
             Says::Said { .. } => Taken::Nobody,
@@ -138,7 +139,7 @@ impl Room {
 
     /// The person who invited me has taken me, and it is them.
     pub fn believe(&mut self) {
-        if let Whom::Inviter(them) = &self.seat.whom {
+        if let Whom::Inviter { them, .. } = &self.seat.whom {
             self.seat.whom = Whom::TakenBy(them.clone());
             self.talk.learn(Held::from(&self.seat));
         }
@@ -147,7 +148,10 @@ impl Room {
     /// Only a camera opens the talk by itself. After numbers the page asks, because a person who changed the invite could
     /// have typed them too.
     fn sit(&mut self) {
-        if self.read().map(|read| self.taken(read)) == Ok(Taken::MeBySight) {
+        let Whom::Inviter { shown, .. } = &self.seat.whom else {
+            return;
+        };
+        if self.read().map(|read| self.taken(read, shown)) == Ok(Taken::MeBySight) {
             self.believe();
         }
     }
