@@ -145,7 +145,7 @@ nothing moves at the first letter.
 | Reading the end of the talk | The new message stands under the last one, and the talk follows. |
 | Reading further up | Nothing moves. The library's line at the foot: "1 new", with "Show", which goes to it. |
 | It belongs between two messages that they see | Nothing moves. The same line, and "Show" puts it in its place. |
-| It comes with the word that a message of theirs arrived | Both are shown at once. A talk longer than the window holds the reader's place; a shorter one stands over the box, so a late message moves what is above it. The simulator's law does not allow this: entry 74 of [what was missing](what-was-missing.md). |
+| It comes with the word that a message of theirs arrived | "Arrived" shows at once on its row. The messages of the letter wait behind the same line, "1 new". |
 | It belongs above what they see | Nothing moves. The same line. |
 
 The library decides what may move, and tells of what is not in view. The program hears every letter at once, so the
@@ -173,7 +173,7 @@ since Prosopon `7762b0a`. Without it, a message would push away the line that th
 Seat     = what one program holds of its own authority: its key, the talk's nonce, and whom it writes with
 whom     = Awaited                  I invited, and nobody was taken
          | Took(root, how)          I invited, and took them: by sight or by voice
-         | Inviter(root)            the invite named them, and I do not know yet that they are who invited me
+         | Inviter(root, shown)     the invite named them, and I do not know yet that they are who invited me
          | TakenBy(root)            the invite named them, and they took me
 Invite   = (nonce, root of the inviter)        the link that the inviting phone shows
 Answer   = (nonce, root of the answerer, shown)  the link that the other phone shows back
@@ -357,7 +357,7 @@ The generated schedules have the refusals of a device too, and the laws say what
   to the end keeps no new seat, and a page that reloads on it is where the device was.
 - Where both pages stay open, every write is read. After a page went, every write is read where every device keeps and no
   page went while its device wrote. A page that reloads on a device that refused loses what nobody else holds.
-- At most 8 letters repair a bad time.
+- At most 12 letters repair a bad time (entry 76 of [what was missing](what-was-missing.md)).
 - What a page had read of the other person, it reads when it opens again and the other person never comes back. So no
   device keeps a place past a letter that it lacks. The laws above cannot see that: with both back, the other program
   sends again what a page lacks.
