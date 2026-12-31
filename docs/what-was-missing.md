@@ -1062,6 +1062,16 @@ laws::holds_still(System::new(Relay::default()).run(met()), &[
 - **Would serve:** `send` answering `Refused` with the device's words, under the law that `post` leaves `posting` false
   whatever `send` does.
 
+### 78. The harness presses once only at a point
+
+- **Cost:** 6 lines in `web/e2e/talk.test.ts`, for the one press that shows that the first press on a new page counts.
+- **Wanted:** one raw press on the button that says some words, which fails where the page drops it.
+- **Looked:** `web/harness/cdp.ts` at `30f9e285`. `click` and `clickText` press again until the page takes the press, so
+  a dropped press never shows. `drag` and `pointer` press once, at a point, and the method that finds the box of an
+  element is private.
+- **Did:** the scene finds the button, takes the middle of its box, and calls `drag` with that one point.
+- **Would serve:** `Page.pressOnce(selector, text)`, which presses once and does not wait for the page to take it.
+
 ## How long the way was
 
 I kept no clock for each step, so this is counted from the entries and the commits. From Prosopon's `README.md` to a
