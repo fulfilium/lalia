@@ -38,8 +38,8 @@ jobs:
             run: scripts/web.sh
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-      # The caches that this run may start from: one of the same lock files, else one of the same tools. A move of the pin of
-      # Prosopon keeps the tools, so the revisions in `flake.nix` and the lock node `prosopon` are left out of their name.
+      # The caches that this run may start from: one of the same lock files, else one of the same tools. The revisions in
+      # `flake.nix` and the lock node `prosopon` are left out of the tools' name, so a move of that pin alone keeps it.
       - name: Name the caches
         id: names
         shell: bash
