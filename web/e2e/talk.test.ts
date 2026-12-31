@@ -38,11 +38,7 @@ after(() => bos.close())
 const bo = bos.page
 await bo.viewport(...PHONE)
 
-// A press within half a second after its button moved is no press, so wait as long as a person takes to aim.
-const act = async (who: Page, words: string): Promise<void> => {
-  await new Promise(done => setTimeout(done, 600))
-  await who.clickText("button", words)
-}
+const act = (who: Page, words: string): Promise<void> => who.clickText("button", words)
 const says = (who: Page, words: string): Promise<void> => who.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`)
 const quiet = (who: Page, words: string): Promise<void> => who.waitFor(`!document.body.innerText.includes(${JSON.stringify(words)})`)
 const type = async (who: Page, selector: string, words: string): Promise<void> => {
