@@ -10,11 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 node --test relay/relay.test.mjs
 
 tree="$(mktemp -d "${TMPDIR:-/tmp}/lalia-web.XXXXXX")"
-mkdir -p "$tree/page" "$tree/src/prosopon"
-# The harness reads since when a thing stands where it stands, from these files of the page's host. No file of Prosopon's
-# changelog.d says it: "A program that runs the harness also copies web/src/prosopon/{stay,control}.ts to ../src/prosopon/."
-# is the sentence that was missing.
-cp --no-preserve=mode "$PROSOPON"/web/src/prosopon/{stay,control}.ts "$tree/src/prosopon/"
+mkdir "$tree/page"
 cp -r --no-preserve=mode "$PROSOPON/web/harness" "$PROSOPON/web/tsconfig.json" web/e2e web/test "$tree/"
 cp web/page/envelope.ts "$tree/page/"
 tsc -p "$tree"
