@@ -38,10 +38,14 @@ after(() => bos.close())
 const bo = bos.page
 await bo.viewport(...PHONE)
 
-// A press within half a second after its button moved is no press, so wait as long as a person takes to aim.
-const act = async (who: Page, words: string): Promise<void> => {
-  await new Promise(done => setTimeout(done, 600))
-  await who.clickText("button", words)
+const act = (who: Page, words: string): Promise<void> => who.clickText("button", words)
+// One press, the moment the button is there. `click` of the harness presses again until the page takes it, which would hide
+// a press that was dropped.
+const pressAtOnce = async (who: Page, words: string): Promise<void> => {
+  const button = `[...document.querySelectorAll("button")].find(it => it.textContent.trim() === ${JSON.stringify(words)})`
+  await who.waitFor(`${button} !== undefined`)
+  const at = await who.evaluate<[number, number]>(`(({ x, y, width, height }) => [x + width / 2, y + height / 2])(${button}.getBoundingClientRect())`)
+  await who.drag([at], "Mouse")
 }
 const says = (who: Page, words: string): Promise<void> => who.waitFor(`document.body.innerText.includes(${JSON.stringify(words)})`)
 const quiet = (who: Page, words: string): Promise<void> => who.waitFor(`!document.body.innerText.includes(${JSON.stringify(words)})`)
@@ -433,7 +437,8 @@ scene("a message from a phone whose clock is slow waits for a press, and writing
 
 scene("two people who are not in one room read numbers, and a second phone is not let in", async () => {
   await anew()
-  await act(ada, "Invite someone")
+  await ada.reload()
+  await pressAtOnce(ada, "Invite someone")
   const invite = await link(ada)
   await opens(bo, invite)
   await act(bo, "They are somewhere else")
