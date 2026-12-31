@@ -38,6 +38,15 @@ jobs:
             run: scripts/web.sh
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      # The caches that this run may start from: one of the same lock files, else one of the same tools. The revisions in
+      # `flake.nix` and the lock node `prosopon` are left out of the tools' name, so a move of that pin alone keeps it.
+      - name: Name the caches
+        id: names
+        shell: bash
+        run: |
+          tools=$({ sed -E 's/[0-9a-f]{40}//g' flake.nix; jq -S 'del(.nodes.prosopon)' flake.lock; } | sha256sum | cut -d ' ' -f 1)
+          echo "tools=ci-${{ matrix.name }}-$tools-" >> "$GITHUB_OUTPUT"
+          echo "locks=ci-${{ matrix.name }}-$tools-${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}-" >> "$GITHUB_OUTPUT"
       # What a run before this one compiled. It only saves time.
       - name: Restore what was compiled
         id: cache
@@ -48,8 +57,14 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ci-${{ matrix.name }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
-          restore-keys: ci-${{ matrix.name }}-${{ hashFiles('flake.nix', 'flake.lock') }}-${{ hashFiles('Cargo.lock') }}-
+          key: ${{ steps.names.outputs.locks }}${{ github.sha }}
+          restore-keys: |
+            ${{ steps.names.outputs.locks }}
+            ${{ steps.names.outputs.tools }}
+      # The default branch saves what it has, so what other lock files compiled would pile up there.
+      - name: Drop what other lock files compiled
+        if: github.ref == 'refs/heads/main' && !startsWith(steps.cache.outputs.cache-matched-key, steps.names.outputs.locks)
+        run: rm -rf ~/.cargo/registry ~/.cargo/git target
       - run: mkdir -p "$HOME/nix-cache"
       - uses: cachix/install-nix-action@2126ae7fc54c9df00dd18f7f18754393182c73cd # v31.9.1
         with:
